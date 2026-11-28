@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Phase 1 gate table: reads every result-*.json under a directory (ci/report.py output) and prints one
+row per OS/arch. Exit 1 if any row failed or if an expected row is missing.
+
+    python ci/gate.py DIR EXPECTED_NAME [EXPECTED_NAME ...]
+"""
+import glob
+import json
+import os
+import sys
+
+sys.dont_write_bytecode = True
+COLS = ["twxc lite built", "twxc full built", "T1 lite", "T1 full", "lint", "FPCUnit", "T2", "T4", "selftest"]
+
+
+def main():
+    d, expected = sys.argv[1], sys.argv[2:]
+    recs = {}
+    for p in sorted(glob.glob(os.path.join(d, "**", "ci-result-*.json"), recursive=True)):
+        r = json.load(open(p))
+        recs[r["name"]] = r
+    rows = ["| OS / arch | gate | " + " | ".join(COLS) + " |", "|---|---|" + "---|" * len(COLS)]
+    ok = True
+    for n in sorted(set(expected) | set(recs)):
+        r = recs.get(n)
+        if r is None:
+            rows.append("| %s | MISSING (job failed before reporting) | " % n + " | ".join("-" for _ in COLS) + " |")
+            ok = False
+            continue
+        ok &= r["ok"]
+        cells = []
+        for c in COLS:
+            i = r["items"].get(c)
+            cells.append("-" if i is None else ("%s%s" % ("" if i["ok"] else "FAIL ", i["text"])))
+        rows.append("| %s (%s) | %s | %s |" % (n, r["target"], "PASS" if r["ok"] else "FAIL", " | ".join(cells)))
+    text = "## Phase 1 gate\n\n" + "\n".join(rows) + "\n"
+    skipped = sorted({s for r in recs.values() for s in r["skipped"]})
+    if skipped:
+        text += "\nSkipped everywhere (optional local inputs, see tests/t2/README.md and tests/traps/README.md):\n" + \
+                "".join("- `%s`\n" % s for s in skipped)
+    text += "\n**Gate: %s**\n" % ("PASS" if ok else "FAIL")
+    print(text)
+    sp = os.environ.get("GITHUB_STEP_SUMMARY")
+    if sp:
+        with open(sp, "a") as f:
+            f.write(text)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
