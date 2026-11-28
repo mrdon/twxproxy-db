@@ -25,6 +25,8 @@ Text loading with Delphi 2007 semantics (the original is an ANSI build):
   LoadTextFile          TStrings.LoadFromFile: raw bytes, no BOM/encoding detection, no
                         transcoding; error text as Delphi's EFOpenError.
   SetStringsText        TStrings.SetTextStr: CR, LF and CRLF each end a line, a #0 ends the text.
+  SaveTextFile          TStrings.SaveToFile on Windows: every line followed by CRLF, raw bytes,
+                        fmCreate (an existing file of any case is overwritten).
 }
 unit TWXFiles;
 
@@ -51,6 +53,7 @@ function MatchesMask(const Name, Mask: string): Boolean;
 
 procedure SetStringsText(List: TStrings; const Value: string);
 procedure LoadTextFile(List: TStrings; const FileName: string);
+procedure SaveTextFile(List: TStrings; const FileName: string);
 
 implementation
 
@@ -440,6 +443,25 @@ begin
   end;
 
   SetStringsText(List, S);
+end;
+
+procedure SaveTextFile(List: TStrings; const FileName: string);
+var
+  S: string;
+  I: Integer;
+  Stream: TFileStream;
+begin
+  // Delphi 2007 TStrings.GetTextStr with sLineBreak = CRLF (the Windows original)
+  S := '';
+  for I := 0 to List.Count - 1 do
+    S := S + List[I] + #13#10;
+  Stream := TFileStream.Create(ResolvePath(FileName), fmCreate);
+  try
+    if (Length(S) > 0) then
+      Stream.WriteBuffer(Pointer(S)^, Length(S));
+  finally
+    Stream.Free;
+  end;
 end;
 
 end.
