@@ -1,0 +1,7 @@
+oracle build: 2.7.00a (image twx/twx-original)
+cwd of every compile: /s (program dir). Command: twxc.exe scripts\<rel>.ts
+pro211-dist: /s/scripts = copy of corpus/scripts/pro211-dist; overlays: Extras/XBotCmd.ts=XBotCmd.ts
+twxp27-2.7.00a: /s/scripts = copy of corpus/scripts/twxp27-2.7.00a; overlays: none
+twxp27-2.6.21a: /s/scripts = copy of corpus/scripts/twxp27-2.6.21a; overlays: none
+twxs27: /s/scripts = copy of corpus/scripts/twxs27; overlays: SupG/SupGInclude=SupGInclude
+source-twx27: /s/scripts = copy of Source/TWX27/Scripts; overlays: none
