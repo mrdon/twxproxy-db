@@ -2368,16 +2368,16 @@ var
 }
   Line,
   FileDate  : Integer;
-  LastReadFileData : WIN32_FILE_ATTRIBUTE_DATA;
+  LastReadFileData : Int64; // was WIN32_FILE_ATTRIBUTE_DATA; only ftLastWriteTime was used
 begin
   // CMD: read <file> storageVar <line>
-  if (GetFileAttributesEx(PChar(Params[0].Value), GetFileExInfoStandard, @LastReadFileData)) then
+  if (FileWriteTime(ResolvePath(Params[0].Value), LastReadFileData)) then
   begin
     // If the file name or timestamp has changed, update the constants
-    if (Params[0].Value <> LastReadFilename) or (Int64(LastReadFileData.ftLastWriteTime) <> LastReadModTime) then
+    if (Params[0].Value <> LastReadFilename) or (LastReadFileData <> LastReadModTime) then
     begin
       LastReadFilename := Params[0].Value;
-      LastReadModTime := Int64(LastReadFileData.ftLastWriteTime);
+      LastReadModTime := LastReadFileData;
       if not Assigned(LastReadStrings) then
         LastReadStrings := TStringList.Create;  // Destroyed in the Unit's Finalize section
       LoadTextFile(LastReadStrings, Params[0].Value);
@@ -2936,7 +2936,8 @@ function CmdSound(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sound <filename>
 
-  PlaySound(PChar(Params[0].Value), 0, SND_NODEFAULT);
+  // was PlaySound(PChar(Params[0].Value), 0, SND_NODEFAULT)
+  TWXGUIBackend.PlaySound(Params[0].Value);
   Result := caNone;
 end;
 
@@ -3914,8 +3915,8 @@ begin
     P := P + Params[I].Value + ' ';
 
   // CMD: OpenInstance <filename> <script>
-  ShellExecute(0,'open', pchar(TWXGUI.ProgramDir + '\twxp.exe'),
-  pchar(P), nil, SW_SHOWNORMAL) ;
+  // was ShellExecute(0, 'open', TWXGUI.ProgramDir + '\twxp.exe', P, nil, SW_SHOWNORMAL)
+  NotPorted('OPENINSTANCE (starting another proxy instance): ' + P);
 
   Result := caNone;
 end;
@@ -3925,11 +3926,10 @@ const
   WM_CLOSE = $0010;
   WM_QUIT = $0012;
 var
-  ProcessID    : DWORD;
+  ProcessID    : Cardinal;
   Instance     : String;
   InstanceList : TStringList;
   IniFile      : TIniFile;
-  Handle       : THandle;
 begin
   if Params[0].Value = 'SELF' then
     TWXMenu.OpenMenu('TWX_EXIT', 0);
@@ -3947,11 +3947,10 @@ begin
         Inifile.DeleteKey('Instances', Instance);
 
         // Make sue instance is not the current instance
-        if GetCurrentProcessId() <> ProcessID then
+        if GetProcessID() <> ProcessID then
         begin
-          Handle := OpenProcess(PROCESS_TERMINATE, FALSE, ProcessID);
-          if Handle > 0 then
-            TerminateProcess(Handle, 0);
+          // was OpenProcess(PROCESS_TERMINATE, ...) + TerminateProcess
+          TerminateProcessID(ProcessID);
 
             // MB - I would prefer to send WM_CLOSE or WM_QUIT
             //      but TWXP ignores these messages
@@ -3985,9 +3984,8 @@ begin
 
       Inifile.DeleteKey('Instances', Instance);
 
-      Handle := OpenProcess(PROCESS_TERMINATE, FALSE, ProcessID);
-        if Handle > 0 then
-          TerminateProcess(Handle, 0);
+      // was OpenProcess(PROCESS_TERMINATE, ...) + TerminateProcess
+      TerminateProcessID(ProcessID);
     finally
       IniFile.Free;
     end;
@@ -4087,8 +4085,8 @@ begin
   Source := StripFileExtension(ShortFilename(Params[0].Value));
   Dest   := StripFileExtension(ShortFilename(Params[1].Value));
 
-  CopyFile(pchar(TWXGUI.ProgramDir + '\data\' + Source + '.xdb'),
-           pchar(TWXGUI.ProgramDir + '\data\' + Dest + '.xdb'), FALSE);
+  TWXFiles.CopyFile(TWXGUI.ProgramDir + '\data\' + Source + '.xdb',
+           TWXGUI.ProgramDir + '\data\' + Dest + '.xdb', FALSE);
 
   Result := caNone;
 end;
@@ -4149,7 +4147,6 @@ end;
 function CmdDeleteDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   DB, Database : String;
-  HFileRes : HFile;
 begin
   // CMD: DeleteDatabase <filename> <script>
 
@@ -4167,14 +4164,12 @@ begin
 
 
   // MB - check to see if the database is open in another instance
-  HFileRes := CreateFile(PChar('data\' + Database + '.xdb'),GENERIC_READ or GENERIC_WRITE,0,nil,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-  if HFileRes = INVALID_HANDLE_VALUE then
+  // (was CreateFile(..., share mode 0, OPEN_EXISTING, ...) + CloseHandle)
+  if not FileOpenExclusive(ResolvePath('data\' + Database + '.xdb')) then
   begin
     TWXServer.ClientMessage('Error: ' + ANSI_7 + Database + ' is open in another instance.');
     Exit;
   End;
-
-  CloseHandle(HFileRes);
 
   // delete selected database and refresh headers held in memory
   TWXServer.ClientMessage('Deleting database: ' + ANSI_7 + Database);
@@ -4282,7 +4277,6 @@ var
   DB, Database : String;
   F            : File;
   Head         : TDataHeader;
-  HFileRes     : HFile;
 begin
   // CMD: ResetDatabase <Database> [ScriptData]
 
@@ -4299,13 +4293,12 @@ begin
   End;
 
   // MB - check to see if the database is open in another instance
-  HFileRes := CreateFile(PChar('data\' + Database + '.xdb'),GENERIC_READ or GENERIC_WRITE,0,nil,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-  if HFileRes = INVALID_HANDLE_VALUE then
+  // (was CreateFile(..., share mode 0, OPEN_EXISTING, ...) + CloseHandle)
+  if not FileOpenExclusive(ResolvePath('data\' + Database + '.xdb')) then
   begin
     TWXServer.ClientMessage('Error: ' + ANSI_7 + Database + ' is open in another instance.');
     Exit;
   End;
-  CloseHandle(HFileRes);
 
   try
     AssignFile(F, ResolvePath('data\' + Database + '.xdb'));
@@ -4463,7 +4456,8 @@ begin
         end;
       except
         on E: Exception do begin
-          MessageBox(0, PChar(E.message), 'Error', MB_ICONERROR or MB_OK);
+          // was MessageBox(0, PChar(E.message), 'Error', MB_ICONERROR or MB_OK)
+          MessageDlg(E.message, mtError, [mbOK], 0);
         end;
       end;
     end;
