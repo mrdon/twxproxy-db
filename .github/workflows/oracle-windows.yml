@@ -47,3 +47,21 @@ jobs:
           name: settings-${{ matrix.build }}-${{ matrix.exit }}-${{ matrix.variant }}
           path: ${{ runner.temp }}\collect
           if-no-files-found: warn
+  twxc:
+    name: twxc native cross-check vs T1 goldens
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract MSI
+        id: x
+        shell: powershell
+        run: ci\windows\extract-msi.ps1 -Msi 'oracle/TWXP27-2.7.00a.msi' -Target "$env:RUNNER_TEMP\twx" -Md5 '7bd9b86e37974398658a0231f117e500'
+      - name: Compile corpus and compare
+        shell: powershell
+        run: ci\windows\twxc-crosscheck.ps1 -ProgDir '${{ steps.x.outputs.progdir }}' -Repo . -Out "$env:RUNNER_TEMP\twxc-out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: twxc-crosscheck
+          path: ${{ runner.temp }}\twxc-out
