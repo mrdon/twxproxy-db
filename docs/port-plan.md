@@ -8,7 +8,7 @@ Status: ready to execute, written 2026-11-28. Read this file and `CLAUDE.md` bef
 2. **Primary deliverable: a Lazarus GUI build** that looks and behaves as close to the original Windows app as possible: same forms, menus and tray behavior.
 3. **Secondary deliverable: a headless daemon `twxpd`**, where the in-game telnet menu is the only UI. It is built from the same core units.
 4. **Runs on three OSes:** Linux x86_64, macOS (arm64 and x86_64) and Windows x64. Every OS gets both the GUI and the headless build.
-5. **Hard requirement: file compatibility.** Files produced by Windows TWX must be read and written unchanged. That covers `.xdb` databases, compiled `.cts` scripts, `.ts`/`.inc` sources (including the encrypted Pack2 includes), `.cap` captures, `TWXSetup.dat` and `.TWX` export files.
+5. **Hard requirement: file compatibility.** Files produced by Windows TWX must be read and written unchanged. That covers `.xdb` databases, compiled `.cts` scripts, `.ts`/`.inc` sources (including the encrypted Pack2 includes), `.cap` captures, settings files (`TWX2401.dat`, older `TWX27.dat`/`TWX26.dat`/`TWXSetup.dat`) and `.TWX` export files.
 6. **Everything reproducible in Docker:**
    - toolchain
    - original-TWX oracle
@@ -57,10 +57,15 @@ Status: ready to execute, written 2026-11-28. Read this file and `CLAUDE.md` bef
 ## 4. Why 2.7.00, and what we know about it
 - **Version lineage:** Xide 2.03 → ElderProphet 2.04/2.05 → MicroBlaster 2.06 → 2.6.21 → **2.7.00**, last commit 2024-02. The Pro 2.10/2.11 releases are a 2005 dead-end branch.
 - **Community usage:** current community scripts and data files target 2.06/2.07. TWX 3.0 also defines "compatibility" as 2.7 behavior.
-- **Decision gate:** a base-version study (2.03 vs 2.05 vs 2.7) is being done separately. If it changes the base, this section gets updated before Phase 0 starts. Check `docs/decisions.md`.
+- **The base-version study confirmed 2.7.00.** It is the only version that:
+  - reads current users' v9 `.xdb` files
+  - runs the v2–v6 `.cts` files on disk with the correct ID tables
+  - provides what Mombot 4.x and Zedbot 2.5 need (2.06+)
+
+  Full findings, per-version command/sysconst tables and `.cts` scanning tools are in `docs/research/base-version/`. Use 2.05.73 (`Source/TWX25`) and 2.03b13 (remote `xide`) as cleaner references where 2.7 edits look suspect.
 
 **Facts about the 2.7 code:**
-- **Compiler:** built with **Delphi 10.1 Berlin** (`.dproj` ProjectVersion 18.2), so `string` is UnicodeString.
+- **Compiler: the shipped binaries are ANSI builds** from Delphi 2006/2007 (see the `.bdsproj` files). The `.dproj` is only a later IDE upgrade. `string` = AnsiString, `Char` = 1 byte, and strings are written to files as raw bytes. FPC `{$mode delphi}{$H+}` matches this directly, so there is no Unicode work.
 - **Networking:** VCL `ScktComp` (`TServerSocket`/`TClientSocket`, `TCP.pas:32`); ICS is commented out. Neither exists in FPC.
 - **Event model:** single-threaded and event-driven.
   - Notifications go through `PostMessage(WM_USER)` and are dispatched from `Application.OnMessage`.
@@ -83,6 +88,13 @@ Status: ready to execute, written 2026-11-28. Read this file and `CLAUDE.md` bef
   - Backslashes are hard-coded in about 30 places.
   - Scripts include each other with backslashes and mismatched case, e.g. `include "include\playerInfo"` for the file `PlayerInfo.ts`.
 - **Tests:** none.
+- **More 64-bit hazards:** `Script.pas:1807` fakes a dynamic array length via `Dec(PLongint(Ptr))`. FPC stores the length as a SizeInt at a different offset, so replace this with an explicit count.
+- **File formats the port must handle:**
+  - `.xdb` v9 only (strict equality check, `Database.pas:395`). Optionally add read-only import of v7/v8.
+  - `.cts` v2–v6. Freeze 2.7's command and sysconst ID tables exactly, including the duplicate `SECTOR.ANOMOLY`/`ANOMALY` entries.
+  - Settings file is `TWX2401.dat` (2.7 GUI build). Also read `TWX27.dat`, `TWX26.dat` and legacy `TWXSetup.dat`.
+- **Windows-only extras in 2.7:** `OPENINSTANCE` uses ShellExecute of `twxp.exe` (`ScriptCmd.pas:3918`); there are also `TWXP.dll`, FindWindow/SendMessage remnants, `OutputDebugString`, the icon chooser and the update checker.
+- **Known upstream bugs:** #58, #60, #61 and #33 at github.com/TW2002/twxp/issues. Preserve the behavior unless the owner decides otherwise.
 
 ## 5. Lessons from the failed Aug 2025 attempt (owner's `~/dev/twxp`, branch `lazarus-spike`)
 
@@ -142,7 +154,7 @@ All images are defined in `docker/`. `docker compose` (file `docker/compose.yaml
 | T1 | Compiler | Compile every `.ts` in `corpus/` with oracle TWXC and with port TWXC | `.cts` byte-identical, 100% |
 | T2 | DB read | Open every `.xdb` (fixtures/private + oracle-generated) and dump it to canonical JSON | Dump identical to the oracle-side dump |
 | T3 | DB write | Replay a `.cap` through the parser into a fresh `.xdb` (oracle vs port) | Byte-identical `.xdb` |
-| T4 | Setup | Load `TWXSetup.dat`, save it, reload it | Round-trip identical; the original reads the port's output |
+| T4 | Setup | Load the settings file (`TWX2401.dat`, plus older `TWX27.dat`, `TWX26.dat`, `TWXSetup.dat`), save it, reload it | Round-trip identical; the original reads the port's output |
 | T5 | Proxy/telnet | Fake game server replays a capture; a terminal connects through the proxy | Byte streams both directions identical to the oracle run |
 | T6 | VM | Scripts run against capture replay (deterministic) | Bytes sent, echo output and final variable dump identical to the oracle |
 | T7 | Live | Scripted sessions against dockerized TWGS through oracle and port (identical reset state) | Structural equivalence: DB dump, menu outputs, script results |
@@ -192,7 +204,12 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
 
 ### Phase 0: Environment, oracle, TWGS
 - Build the `toolchain`, `wine-base`, `twx-original` and `twgs` images and `docker/compose.yaml`.
-- Confirm the oracle version matches `Source/TWX27` (About box / `ProgramVersion`). Record the result in `docs/decisions.md`.
+- **Confirm the oracle version matches `Source/TWX27`.** Known problem: `Source/Installer/TWXP27/TWXP27/TWXP.exe` reports **v2.6.21a**, not 2.7.00. Check what `msi/TWXP27.msi` contains. 2.6.21 and 2.7 share `.xdb` v9 and `.cts` v6, but 2.7 adds about 20 commands.
+  - If no 2.7.00 binary exists, use the 2.6.21a binary as the oracle for formats and shared commands.
+  - For 2.7-only commands, cover them with tests derived from the source and the wiki.
+  - Ask the owner whether to try building 2.7.00 with a Delphi 2006/2007 (or Delphi 7 / Turbo Delphi Explorer) compiler under Wine.
+
+  Record the outcome in `docs/decisions.md`.
 - Get a TWGS test game running and reachable from `runner`. Write the login helper and `make reset-twgs`.
 - Prove the full **oracle path** end to end: `runner` → oracle TWXProxy (Wine) → TWGS. That means: log in, `$` menu, run a Pack1 script, export the DB.
 - Measure persisted record layouts (sizes and field offsets for `.xdb`, the `.cts` header and `TWXSetup.dat`). Cross-check against TWX 3.0's C# readers, and write `docs/file-formats.md`.
@@ -202,10 +219,7 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
 
 ### Phase 1: Core compiles under FPC, no LCL
 - Restructure with `git mv` into `core/`, `gui/` and `apps/`. Add `ITWXGUI` (the old `TModGUI` becomes an interface, with `TNullGUI` for headless and tests). Remove `Windows`, `Forms` and `Dialogs` from core, and stub the Auth module with `NotPorted`.
-- **String/Char audit, then a language mode decision** in `docs/decisions.md`. The default is `{$mode delphi}{$H+}` with AnsiString/RawByteString and 1-byte `Char`:
-  - the protocol and file strings are bytes
-  - LCL is UTF-8 AnsiString
-  - audit every `SizeOf(Char)`, `PChar`, `Move` and `SendText`/`ReceiveText` site (about 94)
+- **Language mode is `{$mode delphi}{$H+}`.** `string` = AnsiString and `Char` = 1 byte, which matches the ANSI original. Make sure FPC never applies codepage conversion to protocol or file strings: set `DefaultSystemCodePage` to CP_NONE/raw, or use RawByteString where it matters. Test this with high-bit/CP437 bytes.
 - Use `{$PACKRECORDS}`/`{$PACKENUM}` as measured in Phase 0, plus compile-time `SizeOf`/offset asserts for every persisted record.
 - Fix the 64-bit pointer issues with `PtrUInt`/`PtrInt`.
 - Add `ResolvePath()`: normalize `\` to `/` and resolve each segment case-insensitively. Route all file access in core through it, and add a test that fails if core calls raw file APIs.
@@ -247,14 +261,14 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
 **Rough effort:** 9–13 human-weeks. Phases 1–2 carry the most technical risk; the macOS GUI and packaging carry the most platform risk.
 
 ## 10. Top risks
-1. **Unicode-era assumptions in 2.7.** Code may assume 2-byte `Char`, or ANSI↔Unicode conversion inside `ScktComp`. Covered by the Phase 1 audit and decision gate.
+1. **Oracle version mismatch.** The available binary is 2.6.21a, while the source is 2.7.00. Covered by the Phase 0 decision. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests.
 2. **Record layout drift.** Covered by layout asserts plus byte-exact goldens.
 3. **Telnet/buffering/timing parity.** Covered by T5/T6 byte comparisons.
 4. **Re-entrancy and ordering** assumptions from the Windows message pump. Covered by keeping single-threaded FIFO ordering.
 5. **Case-insensitive paths** failing silently. Covered by `ResolvePath` everywhere and the raw-file-API lint test.
 6. **TWXSetup.dat** is a Delphi component stream; FPC's reader is mostly compatible. T4 runs early.
 7. **TWGS under Wine in Docker.** It may need GUI interaction or registration. Phase 0 de-risks this first; fall back to capture replay if blocked, and ask the owner.
-8. **The oracle MSI might not match the source version.** Checked in Phase 0.
+8. **Script ID tables.** Any drift in command or sysconst ordering silently breaks shipped `.cts` files. Freeze the tables and run `tools/ctsscan.py`-based tests over every shipped `.cts` (Mombot, Zedbot, TWXS27).
 
 ## 11. Open questions for the owner
 - Which real data files (`.xdb`, `TWXSetup.dat`, captures) can go in `fixtures/private/`?
