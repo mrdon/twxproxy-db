@@ -13,6 +13,15 @@ Win32 API stand-ins used by core, with the Windows signatures so call sites keep
                                32-bit Windows tick (.cap timestamps, Log.pas)
   OutputDebugString            debugger output: invisible unless a debugger listens (Windows);
                                elsewhere written to stderr only when TWX_DEBUGLOG is set
+  FileWriteTime                a file's last-write time at full resolution (FILETIME on
+                               Windows, st_mtime + nanoseconds elsewhere); only compared
+  FileOpenExclusive            the "is it open in another instance" probe: CreateFile with share
+                               mode 0 on Windows; no mandatory locks elsewhere (NotPorted)
+  TerminateProcessID           OpenProcess + TerminateProcess (CLOSEINSTANCE); NotPorted
+                               off Windows
+  htonl/ntohl/htons/ntohs       the Winsock byte-order helpers with Winsock's parameter types
+                               (u_long = Longint, u_short = Word), used by TWXExport
+Paths given to these are real paths (already resolved by TWXFiles.ResolvePath).
 }
 unit TWXPlat;
 
@@ -26,6 +35,14 @@ function QueryPerformanceCounter(var Count: Int64): Boolean;
 function QueryPerformanceFrequency(var Frequency: Int64): Boolean;
 function GetTickCount: Cardinal;
 procedure OutputDebugString(Text: PChar);
+function FileWriteTime(const RealPath: string; out Time: Int64): Boolean;
+function FileOpenExclusive(const RealPath: string): Boolean;
+function TerminateProcessID(ProcessID: Cardinal): Boolean;
+
+function htonl(HostLong: Longint): Longint;
+function ntohl(NetLong: Longint): Longint;
+function htons(HostShort: Word): Word;
+function ntohs(NetShort: Word): Word;
 
 implementation
 
@@ -121,6 +138,96 @@ begin
   except
   end;
 {$ENDIF}
+end;
+
+function FileWriteTime(const RealPath: string; out Time: Int64): Boolean;
+{$IF DEFINED(MSWINDOWS)}
+var
+  Data: WIN32_FILE_ATTRIBUTE_DATA;
+begin
+  Result := GetFileAttributesEx(PChar(RealPath), GetFileExInfoStandard, @Data);
+  if Result then
+    Time := Int64(Data.ftLastWriteTime)
+  else
+    Time := 0;
+end;
+{$ELSEIF DEFINED(UNIX)}
+var
+  Info: Stat;
+begin
+  Result := (fpStat(PChar(RealPath), Info) = 0);
+  if Result then
+    Time := Int64(Info.st_mtime) * 1000000000 + Info.st_mtime_nsec
+  else
+    Time := 0;
+end;
+{$ELSE}
+begin
+  Result := FileAge(RealPath) <> -1;
+  Time := FileAge(RealPath);
+end;
+{$ENDIF}
+
+function FileOpenExclusive(const RealPath: string): Boolean;
+{$IFDEF MSWINDOWS}
+var
+  H: THandle;
+begin
+  H := CreateFile(PChar(RealPath), GENERIC_READ or GENERIC_WRITE, 0, nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  Result := (H <> INVALID_HANDLE_VALUE);
+  if Result then
+    CloseHandle(H);
+end;
+{$ELSE}
+var
+  H: THandle;
+begin
+  NotPorted('exclusive-open probe (no share-mode locks: another instance using the file is not detected)');
+  H := FileOpen(RealPath, fmOpenReadWrite);
+  Result := (H <> THandle(-1));
+  if Result then
+    FileClose(H);
+end;
+{$ENDIF}
+
+function TerminateProcessID(ProcessID: Cardinal): Boolean;
+{$IFDEF MSWINDOWS}
+var
+  H: THandle;
+begin
+  H := OpenProcess(PROCESS_TERMINATE, FALSE, ProcessID);
+  Result := (H > 0);
+  if Result then
+  begin
+    TerminateProcess(H, 0);
+    CloseHandle(H);
+  end;
+end;
+{$ELSE}
+begin
+  NotPorted('TerminateProcess (CLOSEINSTANCE): process ' + IntToStr(ProcessID) + ' left running');
+  Result := FALSE;
+end;
+{$ENDIF}
+
+function htonl(HostLong: Longint): Longint;
+begin
+  Result := NtoBE(HostLong);
+end;
+
+function ntohl(NetLong: Longint): Longint;
+begin
+  Result := BEtoN(NetLong);
+end;
+
+function htons(HostShort: Word): Word;
+begin
+  Result := NtoBE(HostShort);
+end;
+
+function ntohs(NetShort: Word): Word;
+begin
+  Result := BEtoN(NetShort);
 end;
 
 end.
