@@ -16,6 +16,13 @@ jobs:
       matrix:
         include:
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: none }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: program }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: wmclose, variant: none }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: wmquit, variant: none }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: scriptarg }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: nodatadir }
+          - { build: '2.6.21a', msi: 'msi/TWXP27-Pre1.msi', md5: '8ce85383703645ee244041cb61c66c58', exit: telnet, variant: none }
+          - { build: '2.6.21a', msi: 'msi/TWXP27-Pre1.msi', md5: '8ce85383703645ee244041cb61c66c58', exit: telnet, variant: program }
     steps:
       - uses: actions/checkout@v4
       - name: Extract MSI
@@ -30,7 +37,8 @@ jobs:
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\collect" | Out-Null
-          Copy-Item "${{ steps.x.outputs.progdir }}" "$env:RUNNER_TEMP\collect\program-dir" -Recurse -Force -Exclude Scripts
+          robocopy "${{ steps.x.outputs.progdir }}" "$env:RUNNER_TEMP\collect\program-dir" /E /XD Scripts /NFL /NDL /NJH /NJS | Out-Null
+          $global:LASTEXITCODE = 0
           Copy-Item "$env:RUNNER_TEMP\out" "$env:RUNNER_TEMP\collect\evidence" -Recurse -Force
           Copy-Item "$env:RUNNER_TEMP\msiexec-admin.log" "$env:RUNNER_TEMP\collect\" -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4

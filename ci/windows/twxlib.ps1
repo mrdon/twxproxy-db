@@ -248,6 +248,7 @@ function Invoke-Telnet([int]$port, [string[]]$send, [string]$name, [int]$quietMs
   } catch { [void]$o.AppendLine("telnet error: $_") }
   $o.ToString() | Set-Content $report
   Log "telnet session '$name' -> $report"
+  return $o.ToString()
 }
 
 function List-Files([string]$dir, [string]$label) {

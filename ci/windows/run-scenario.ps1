@@ -13,6 +13,7 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $script:OutDir = (Resolve-Path $Out).Path
 $ProgDir = (Resolve-Path $ProgDir).Path
 $exe = Join-Path $ProgDir 'twxp.exe'
+$menuKey = if ($Variant -eq 'program') { '#' } else { '$' }
 Log "build=$Build exit=$ExitMethod variant=$Variant progdir=$ProgDir"
 Log ("session: user={0} sessionId={1} interactive={2}" -f $env:USERNAME, (Get-Process -Id $PID).SessionId, [Environment]::UserInteractive)
 Log ("screen: {0}" -f [System.Windows.Forms.SystemInformation]::VirtualScreen)
@@ -37,7 +38,7 @@ function Stop-Twx($p, [string]$label) {
   # Returns $true if the program exited by itself.
   switch ($ExitMethod) {
     'telnet' {
-      Invoke-Telnet $ListenPort @('$', 'X', 'Y') "exit-$label" 1500
+      [void](Invoke-Telnet $ListenPort @($menuKey, 'X', 'Y') "exit-$label" 1500)
     }
     'wmclose' {
       foreach ($w in (Get-TwxTop $p.Id)) { Log "WM_CLOSE -> $($w.Cls) '$($w.Text)'"; [Win]::Close($w.H) }
@@ -114,6 +115,12 @@ if ($Variant -eq 'program') {
     $kids = [Win]::Children($setup.H)
     $cb = $kids | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' } | Select-Object -First 1
     if ($cb) { [Win]::BtnClick($cb.H); Log "toggled checkbox '$($cb.Text)'"; Start-Sleep -Milliseconds 500 }
+    $pe = $kids | Where-Object { $_.Cls -eq 'TEdit' -and $_.Vis } | Sort-Object { $_.T }
+    foreach ($e in $pe) { Log "program-tab edit: $e" }
+    if (@($pe).Count -ge 2) {
+      [Win]::SetText($pe[0].H, '#'); [Win]::SetText($pe[1].H, '30'); Start-Sleep -Milliseconds 500
+      Log 'set MenuKey=# and MaxBubbleSize=30'
+    }
     Shot 'program-tab-toggled'
   } catch { Log "program tab step failed: $_" }
 }
@@ -132,7 +139,7 @@ Copy-Item -Path (Join-Path $ProgDir '*.dat') -Destination (Join-Path $script:Out
 if (Test-Path (Join-Path $ProgDir 'TWX2401.dat')) { New-Item -ItemType Directory -Force (Join-Path $script:OutDir 'after-setup-ok') | Out-Null; Copy-Item (Join-Path $ProgDir '*.dat') (Join-Path $script:OutDir 'after-setup-ok') -Force }
 
 if (-not $ok) { Log 'listener never came up; trying exit anyway' }
-Invoke-Telnet $ListenPort @() 'banner1' 1500
+[void](Invoke-Telnet $ListenPort @() 'banner1' 1500)
 Start-Sleep -Seconds 1
 $exited1 = Stop-Twx $p 'gen1'
 if (-not $exited1) { Log 'forcing kill (LAST RESORT, after clean exit failed)'; Stop-Process -Id $p.Id -Force; Start-Sleep 2 }
@@ -156,7 +163,11 @@ Log "gen2: listening on $ListenPort = $listening ; Setup form visible = $([bool]
 Start-Sleep -Seconds 2
 Shot 'gen2-running'
 Dump-Windows 'gen2-running' $p2.Id
-if ($listening) { Invoke-Telnet $ListenPort @() 'banner2' 1500 }
+if ($listening) {
+  $b2 = Invoke-Telnet $ListenPort @() 'banner2' 1500
+  $m = [regex]::Match($b2, 'Press \x1b\[33;1m(.)')
+  Log "gen2 banner terminal-menu key = '$($m.Groups[1].Value)' (expected '$menuKey')"
+}
 if ($setup2 -and -not $listening) { Log 'gen2: Setup form came up -> settings NOT restored'; }
 if (-not $setup2 -and $listening) {
   # prove which values were restored: open Setup? (not needed) -- just record
