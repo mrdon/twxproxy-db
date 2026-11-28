@@ -188,7 +188,8 @@ uses
   Global,
 {$ENDIF}
   Ansi,
-  Encryptor;
+  Encryptor,
+  TWXFiles;
 
 
 // ***************************************************************
@@ -1844,7 +1845,7 @@ begin
           ShiftKey := 78;
         end;
 
-        AssignFile(F, Name);
+        AssignFile(F, ResolvePath(Name));
         Reset(F, 1);
         Len := FileSize(F);
         Buf := AllocMem(Len);
@@ -1858,7 +1859,7 @@ begin
 
         CloseFile(F);
         Encryptor.Decrypt(S);
-        ScriptText.Text := S;
+        SetStringsText(ScriptText, S);
       finally
         Encryptor.Free;
       end;
@@ -1867,7 +1868,7 @@ begin
     end
     else
     try
-      ScriptText.LoadFromFile(Name);
+      LoadTextFile(ScriptText, Name);
     except
       raise EScriptError.Create('Unable to process include file ''' + Filename + '''');
     end;
@@ -1888,7 +1889,7 @@ begin
   ScriptText := TStringList.Create;
 
   try
-    ScriptText.LoadFromFile(Filename);
+    LoadTextFile(ScriptText, Filename);
     IFLabelCount := 0;
     WaitOnCount := 0;
     CompileFromStrings(ScriptText, ShortFilename(Filename));
@@ -1911,9 +1912,10 @@ var
 begin
   // write script to a file to be loaded from later
 
-  AssignFile(F, Filename);
+  AssignFile(F, ResolveCreatePath(Filename));
   ReWrite(F, 1);
 
+  FillChar(Hdr, SizeOf(Hdr), 0); // padding bytes 11, 14, 15 were left uninitialised
   Hdr.ProgramName := 'TWX SCRIPT';
   Hdr.Version := COMPILED_SCRIPT_VERSION;
   Hdr.CodeSize := FCodeSize;
@@ -2018,7 +2020,7 @@ begin
   if (FCodeSize > 0) then
     raise EScriptError.Create('Code already exists - cannot load from file');
 
-  AssignFile(F, Filename);
+  AssignFile(F, ResolvePath(Filename));
   Reset(F, 1);
 
   // read header

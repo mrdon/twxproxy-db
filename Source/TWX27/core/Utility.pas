@@ -59,7 +59,8 @@ implementation
 
 uses
   SysUtils,
-  TWXPlat;
+  TWXPlat,
+  TWXFiles; // FileExists resolves logical Windows-style paths
 
 procedure SetFileExtension(var Filename : String; Extension : String);
 begin
