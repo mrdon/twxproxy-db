@@ -54,7 +54,7 @@ define twxc_rule
 $(OUT)/bin/$(1)/twxc$(EXE_$(1)): $(TWXC_STUBS) FORCE
 	@mkdir -p $(OUT)/bin/$(1) $(OUT)/lib/$(1)/twxc
 	$(FPC) $(FPCCFG) -T$(OS_$(1)) -P$(CPU_$(1)) -dTWXC_LITE \
-	  -FU$(OUT)/lib/$(1)/twxc $(CORE_PATHS) -Fi$(GEN)/twxc \
+	  -FU$(OUT)/lib/$(1)/twxc -Fu$(SRC)/apps/twxc/lite $(CORE_PATHS) -Fi$(GEN)/twxc \
 	  -o$$@ $(SRC)/apps/twxc/twxc.lpr
 endef
 $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
@@ -74,7 +74,7 @@ test: $(TEST_BIN) $(OUT)/bin/linux-x86_64/twxc
 $(TEST_BIN): $(TWXC_STUBS) FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests
 	$(FPC) $(FPCCFG) -T$(OS_$(TEST_T)) -P$(CPU_$(TEST_T)) -dTWXC_LITE \
-	  -FU$(OUT)/lib/$(TEST_T)/twxtests -Fu$(SRC)/tests -Fu$(SRC)/apps/twxc $(CORE_PATHS) -Fi$(GEN)/twxc \
+	  -FU$(OUT)/lib/$(TEST_T)/twxtests -Fu$(SRC)/tests -Fu$(SRC)/apps/twxc/lite -Fu$(SRC)/apps/twxc $(CORE_PATHS) -Fi$(GEN)/twxc \
 	  -o$@ $(SRC)/tests/twxtests.lpr
 
 clean:
