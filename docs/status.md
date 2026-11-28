@@ -3,7 +3,7 @@
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
 | 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28: gate NOT met (clean clone of `6cca242`; `test-results/verify-phase0-20261128-142450/`) | T3/T5/T6 goldens not created; `.TWX` export is GUI-only and not yet automated |
-| 1 Core under FPC | not started | T1 100%, T2/T4 pass, 3 OSes | - | - |
+| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | compiler only so far; rest of core, T2/T4, macOS CI open |
 | 2 Event loop + networking | not started | T3, T5, T6 | - | - |
 | 3 Headless twxpd | not started | T7 vs TWGS | - | - |
 | 4 Lazarus GUI | not started | T1-T7 + T8 screenshots | - | - |
@@ -35,3 +35,16 @@ Fixed after the run: the wrong "only `twcfig.dat` differs" claim in `docker/twgs
 | Corpus | extracted | 5 packs under `corpus/scripts/`, `corpus/MANIFEST.md` |
 | T1 goldens | committed (owner approved) | `fixtures/golden/t1`: 384 `.cts`, 20 recorded rejections; two generator runs byte-identical |
 | T3/T5/T6 goldens | not started | needs capture recording through the oracle and a replay server; owner approval before writing |
+
+## Phase 1 evidence (2026-11-28)
+
+Not done. Only the script compiler is ported.
+
+| Item | State | Evidence |
+|---|---|---|
+| Layout | moved | `core/`, `gui/`, `apps/` (rename-only commits `c1b6682`, `5acac01`, `fef2e3e`) |
+| `twxc` linux-x86_64 | T1 404/404 | `make build && make test`: 17 FPCUnit tests pass; 372 `.cts` identical, 12 identical after the padding mask, 20/20 rejections match (orchestrator run) |
+| `twxc` win64 under Wine | T1 404/404 (worker run only) | `tests/t1/compare.py --twxc out/bin/win64/twxc.exe --runner wine` in `twx/wine-base`; no make target yet |
+| `twxc` macOS | not started | needs CI |
+| Core lint | baselined | `tests/lint/lint_core.py`: 135 findings left, all in unported units |
+| Rest of core, T2, T4 | not started | |
