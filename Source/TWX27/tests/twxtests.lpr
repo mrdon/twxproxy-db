@@ -8,7 +8,9 @@ uses
   Classes,
   consoletestrunner,
   TestTWXFiles,
-  TestCompilerStrings;
+  TestCompilerStrings,
+  TestLayouts,
+  TestPersistence;
 
 var
   App: TTestRunner;

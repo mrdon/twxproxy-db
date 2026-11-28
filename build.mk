@@ -82,8 +82,8 @@ $(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(eval $(call full_rule,$(t),$(
 
 # ---------------------------------------------------------------------------------------------
 # FPCUnit tests (Source/TWX27/tests) and T1 (tests/t1/compare.py vs fixtures/golden/t1), linux only
-# (win64 T1 needs Wine: run compare.py --runner wine in the twx/wine-base image). Tests that need the twxc closure build with
-# the same shim and TWXC_LITE.
+# (win64 T1 needs Wine: run compare.py --runner wine in the twx/wine-base image). The test program links
+# the full core (no shim, no TWXC_LITE).
 
 TEST_T   := linux-x86_64
 TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
@@ -100,10 +100,10 @@ test: lint $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd
 lint:
 	python3 tests/lint/lint_core.py --baseline tests/lint/baseline.json
 
-$(TEST_BIN): $(TWXC_STUBS) FORCE
+$(TEST_BIN): FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests
-	$(FPC) $(FPCCFG) -T$(OS_$(TEST_T)) -P$(CPU_$(TEST_T)) -dTWXC_LITE \
-	  -FU$(OUT)/lib/$(TEST_T)/twxtests -Fu$(SRC)/tests -Fu$(SRC)/apps/twxc/lite -Fu$(SRC)/apps/twxc $(CORE_PATHS) -Fi$(GEN)/twxc \
+	$(FPC) $(FPCCFG) -T$(OS_$(TEST_T)) -P$(CPU_$(TEST_T)) \
+	  -FU$(OUT)/lib/$(TEST_T)/twxtests -Fu$(SRC)/tests $(CORE_PATHS) \
 	  -o$@ $(SRC)/tests/twxtests.lpr
 
 clean:
