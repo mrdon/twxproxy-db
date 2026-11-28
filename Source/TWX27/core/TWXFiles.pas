@@ -1,0 +1,250 @@
+{
+TWXFiles: the file-access edge of the port.
+
+Inside the program, paths stay the Windows-style logical names the original used ('scripts\',
+'data\x.xdb', include names as typed in scripts). They are turned into real paths only here:
+
+  ResolvePath(P)        '\' and '/' are separators; a leading separator is the file-system root;
+                        every segment is matched case-insensitively against the real directory
+                        (exact match first, else the byte-wise smallest case-insensitive match).
+                        A segment with no match, and everything after it, is kept as given.
+  ResolveCreatePath(P)  for files about to be created: resolves the directory part like
+                        ResolvePath and keeps the final component exactly as given.
+
+Case folding is ASCII only (A-Z/a-z). On Windows both return P unchanged: the OS already does
+all of this.
+
+Shadows (list TWXFiles after SysUtils/Classes in `uses`):
+  FileExists            Windows semantics on the resolved path (false for directories).
+
+Text loading with Delphi 2007 semantics (the original is an ANSI build):
+  LoadTextFile          TStrings.LoadFromFile: raw bytes, no BOM/encoding detection, no
+                        transcoding; error text as Delphi's EFOpenError.
+  SetStringsText        TStrings.SetTextStr: CR, LF and CRLF each end a line, a #0 ends the text.
+}
+unit TWXFiles;
+
+interface
+
+uses
+  SysUtils,
+  Classes;
+
+function ResolvePath(const Path: string): string;
+function ResolveCreatePath(const Path: string): string;
+
+function FileExists(const FileName: string): Boolean;
+
+procedure SetStringsText(List: TStrings; const Value: string);
+procedure LoadTextFile(List: TStrings; const FileName: string);
+
+implementation
+
+{$IFDEF UNIX}
+uses
+  BaseUnix;
+{$ENDIF}
+
+function IsSep(C: Char): Boolean; inline;
+begin
+  Result := (C = '\') or (C = '/');
+end;
+
+{$IFDEF UNIX}
+function JoinPath(const Dir, Name: string): string;
+begin
+  if (Dir = '') then
+    Result := Name
+  else if (Dir[Length(Dir)] = '/') then
+    Result := Dir + Name
+  else
+    Result := Dir + '/' + Name;
+end;
+
+function PathExists(const P: string): Boolean;
+var
+  Info: Stat;
+begin
+  Result := (P <> '') and (fpLStat(PChar(P), Info) = 0);
+end;
+
+// Case-insensitive (ASCII) lookup of Name in Dir. Returns '' when nothing matches.
+function FindEntry(const Dir, Name: string): string;
+var
+  D: pDir;
+  E: pDirent;
+  Entry, UpName: string;
+begin
+  Result := '';
+  if (Dir = '') then
+    D := fpOpenDir(PChar('.'))
+  else
+    D := fpOpenDir(PChar(Dir));
+  if (D = nil) then
+    Exit;
+  UpName := UpperCase(Name);
+  try
+    repeat
+      E := fpReadDir(D^);
+      if (E <> nil) then
+      begin
+        Entry := StrPas(PChar(@E^.d_name[0]));
+        if (Entry <> '.') and (Entry <> '..') and (UpperCase(Entry) = UpName) then
+          if (Result = '') or (Entry < Result) then
+            Result := Entry;
+      end;
+    until (E = nil);
+  finally
+    fpCloseDir(D^);
+  end;
+end;
+{$ENDIF}
+
+function ResolvePath(const Path: string): string;
+{$IFDEF UNIX}
+var
+  I, Start: Integer;
+  Seg, Found: string;
+  Missing: Boolean;
+begin
+  Result := '';
+  if (Path = '') then
+    Exit;
+
+  I := 1;
+  if IsSep(Path[1]) then
+  begin
+    Result := '/';
+    while (I <= Length(Path)) and IsSep(Path[I]) do
+      Inc(I);
+  end;
+
+  Missing := FALSE;
+  while (I <= Length(Path)) do
+  begin
+    Start := I;
+    while (I <= Length(Path)) and not IsSep(Path[I]) do
+      Inc(I);
+    Seg := Copy(Path, Start, I - Start);
+
+    if Missing or (Seg = '.') or (Seg = '..') or PathExists(JoinPath(Result, Seg)) then
+      Result := JoinPath(Result, Seg)
+    else
+    begin
+      Found := FindEntry(Result, Seg);
+      if (Found = '') then
+      begin
+        Missing := TRUE; // keep this and every later segment as given
+        Result := JoinPath(Result, Seg);
+      end
+      else
+        Result := JoinPath(Result, Found);
+    end;
+
+    // separators: collapse runs, keep a trailing one
+    if (I <= Length(Path)) then
+    begin
+      while (I <= Length(Path)) and IsSep(Path[I]) do
+        Inc(I);
+      if (I > Length(Path)) then
+        Result := Result + '/';
+    end;
+  end;
+end;
+{$ELSE}
+begin
+  Result := Path;
+end;
+{$ENDIF}
+
+function ResolveCreatePath(const Path: string): string;
+{$IFDEF UNIX}
+var
+  I: Integer;
+begin
+  I := Length(Path);
+  while (I > 0) and not IsSep(Path[I]) do
+    Dec(I);
+
+  if (I = 0) then
+    Result := Path // no directory part
+  else
+  begin
+    Result := ResolvePath(Copy(Path, 1, I));
+    Result := Result + Copy(Path, I + 1, Length(Path));
+  end;
+end;
+{$ELSE}
+begin
+  Result := Path;
+end;
+{$ENDIF}
+
+function FileExists(const FileName: string): Boolean;
+begin
+  // SysUtils.FileExists is false for directories on every target, as on Windows
+  Result := SysUtils.FileExists(ResolvePath(FileName));
+end;
+
+procedure SetStringsText(List: TStrings; const Value: string);
+var
+  P, Start: PChar;
+  S: string;
+begin
+  // Delphi 2007 TStrings.SetTextStr, verbatim in behaviour
+  List.BeginUpdate;
+  try
+    List.Clear;
+    P := Pointer(Value);
+    if (P <> nil) then
+      while (P^ <> #0) do
+      begin
+        Start := P;
+        while not (P^ in [#0, #10, #13]) do
+          Inc(P);
+        SetString(S, Start, P - Start);
+        List.Add(S);
+        if (P^ = #13) then
+          Inc(P);
+        if (P^ = #10) then
+          Inc(P);
+      end;
+  finally
+    List.EndUpdate;
+  end;
+end;
+
+procedure LoadTextFile(List: TStrings; const FileName: string);
+var
+  Real, S: string;
+  H: THandle;
+  Size: Int64;
+  Err: Integer;
+begin
+  // Delphi 2007 TStrings.LoadFromFile: TFileStream(fmOpenRead or fmShareDenyWrite), read every
+  // byte, SetTextStr. No BOM handling, no codepage conversion.
+  Real := ResolvePath(FileName);
+  if DirectoryExists(Real) then
+    H := THandle(-1) // CreateFile fails on a directory on Windows
+  else
+    H := FileOpen(Real, fmOpenRead or fmShareDenyWrite);
+  if (H = THandle(-1)) then
+  begin
+    Err := GetLastOSError;
+    raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(Real), SysErrorMessage(Err)]);
+  end;
+
+  try
+    Size := FileSeek(H, Int64(0), fsFromEnd);
+    FileSeek(H, Int64(0), fsFromBeginning);
+    SetLength(S, Size);
+    if (Size > 0) and (FileRead(H, Pointer(S)^, Size) <> Size) then
+      raise EReadError.Create('Stream read error');
+  finally
+    FileClose(H);
+  end;
+
+  SetStringsText(List, S);
+end;
+
+end.
