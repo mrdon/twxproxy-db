@@ -4424,6 +4424,7 @@ var
   FileName : String;
   I        : Integer;
   FS       : TFileStream;
+  SaveHelpPtr : Cardinal;
 begin
   // CMD: saveHelp <text> <cmd> <mode> <keywords> <date>
   // Date shou be in the format YYYYMMDD with no other formatting.
@@ -4450,7 +4451,12 @@ begin
       try
         FS := TFileStream.Create(ResolvePath(Filename), fmCreate or fmOpenReadWrite);
         try
-          FS.Write(S, SizeOf(S));
+          // The original is FS.Write(S, SizeOf(S)): it writes the string VARIABLE, i.e. the
+          // 4-byte heap address of the text on 32-bit Delphi, not the text (upstream bug, see
+          // docs/file-formats.md §8.1; owner decision pending). The port keeps the observable
+          // result of the 32-bit original: a 4-byte file holding the low 32 bits of the address.
+          SaveHelpPtr := Cardinal(PtrUInt(Pointer(S)));
+          FS.Write(SaveHelpPtr, SizeOf(SaveHelpPtr));
         finally
           FS.Free;
         end;
