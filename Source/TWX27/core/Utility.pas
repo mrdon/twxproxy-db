@@ -60,7 +60,7 @@ implementation
 uses
   SysUtils,
   TWXPlat,
-  TWXFiles; // FileExists resolves logical Windows-style paths
+  TWXFiles;
 
 procedure SetFileExtension(var Filename : String; Extension : String);
 begin
@@ -187,7 +187,7 @@ begin
   Result := S;
 
   for I := 1 to Limit do
-    if (FileExists(NameList[I])) then
+    if (TWXFiles.FileExists(NameList[I])) then
     begin
       Result := NameList[I];
       Break;
