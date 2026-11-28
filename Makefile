@@ -59,7 +59,7 @@ test-oracle: ## oracle end-to-end smoke test: runner -> oracle TWX (Wine) -> TWG
 	@rc=0; \
 	$(COMPOSE) exec -T runner pytest -q /work/tests/harness/test_oracle.py || rc=$$?; \
 	$(COMPOSE) exec -T twx-original twx-copy-data /work/out/xdb-copy >/dev/null; \
-	$(COMPOSE) exec -T runner sh -c 'mkdir -p $(ORACLE_ART)/xdb && cp -r /oracle-out/xdb-copy/. $(ORACLE_ART)/xdb/'; \
+	$(COMPOSE) exec -T runner sh -c 'mkdir -p $(ORACLE_ART)/xdb && find $(ORACLE_ART)/xdb -mindepth 1 -delete && cp -r /oracle-out/xdb-copy/. $(ORACLE_ART)/xdb/'; \
 	if [ $$rc -eq 0 ]; then $(COMPOSE) exec -T runner pytest -q /work/tests/harness/test_oracle_xdb.py || rc=$$?; fi; \
 	exit $$rc
 

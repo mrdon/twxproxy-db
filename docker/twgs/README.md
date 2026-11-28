@@ -10,7 +10,7 @@ Built from the gitignored `vendor/twgs/` tree (see `vendor/README.md`) on top of
 
 ## The test game
 - TWGS has no command-line way to create a game. `twgs_admin.py` drives the admin telnet menu to run BIGBANG on slot A at image build time: title "TWX Test", seed 2002, 1000 sectors, all other settings default.
-- The same seed gives byte-identical universe files (`twsect.dat`, `twport.dat`, `twplan.dat`, `twship.dat`, `twuser.dat`, indexes). Only `twcfig.dat` differs between builds (timestamps).
+- The same seed gives byte-identical universe files (`twsect.dat`, `twport.dat`, `twplan.dat`, `twship.dat`, `twuser.dat`, indexes) on every image build. Files that carry timestamps differ between builds (seen: `twcfig.dat`, `TWGame.LOG`, `TWOPENG.DAT`, `twerr.log`, `OUTPUT/TWSTATS.TXT`, the Wine registry files), so `snapshot.sha256` identifies one image build, not the universe.
 - The build tars the `Game` directory and the Wine registry into `/opt/twgs/snapshot.tar`. `reset-twgs.sh` (`make reset-twgs`) stops TWGS, restores the snapshot and restarts it, so every test run starts from the same server state.
 - A new player's starting sector is random per login. Live comparisons must be structural, never exact-sector.
 
