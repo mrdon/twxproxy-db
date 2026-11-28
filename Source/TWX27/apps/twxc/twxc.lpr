@@ -29,15 +29,15 @@ program
 uses
   Core,
   SysUtils,
-  Script,
-  ScriptCmp in 'ScriptCmp.pas',
-  ScriptRef in 'ScriptRef.pas';
+  ScriptCmp,
+  ScriptRef;
 
 var
   ScptRef   : TScriptRef;
   ScptCmp   : TScriptCmp;
   CompileOK : Boolean;
   Fileout   : string;
+  Script    : string;
 
 function StripFileExtension(Filename : string) : string;
 var
@@ -51,6 +51,9 @@ begin
 end;
 
 begin
+  // console text is raw bytes, as in the ANSI original: never transcode it
+  SetTextCodePage(Output, DefaultSystemCodePage);
+
   if (ParamCount = 0) then
   begin
     // display program description
@@ -69,14 +72,18 @@ begin
     Exit;
   end;
 
+  // the script path is a logical Windows-style name (ShortFilename splits on '\' only and the
+  // result is stored in the .cts); ResolvePath maps it to the real file
+  Script := StringReplace(ParamStr(1), '/', '\', [rfReplaceAll]);
+
   ScptRef := TScriptRef.Create;
   ScptCmp := TScriptCmp.Create(ScptRef);
   CompileOK := FALSE;
-  Fileout := StripFileExtension(ParamStr(1));
+  Fileout := StripFileExtension(Script);
   WriteLn('Compiling script ''' + Fileout + ''' ...');
 
   try
-    ScptCmp.CompileFromFile(ParamStr(1), ParamStr(2));
+    ScptCmp.CompileFromFile(Script, ParamStr(2));
     CompileOK := TRUE;
   except
     on E : Exception do
