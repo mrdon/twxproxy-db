@@ -1,0 +1,41 @@
+name: oracle-windows
+on:
+  push:
+    branches: [ci/oracle-windows]
+  workflow_dispatch:
+concurrency:
+  group: oracle-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  settings:
+    name: settings ${{ matrix.build }} ${{ matrix.exit }} ${{ matrix.variant }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: none }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract MSI
+        id: x
+        shell: powershell
+        run: ci\windows\extract-msi.ps1 -Msi '${{ matrix.msi }}' -Target "$env:RUNNER_TEMP\twx" -Md5 '${{ matrix.md5 }}'
+      - name: Run scenario
+        shell: powershell
+        run: ci\windows\run-scenario.ps1 -ProgDir '${{ steps.x.outputs.progdir }}' -Out "$env:RUNNER_TEMP\out" -Build '${{ matrix.build }}' -ExitMethod '${{ matrix.exit }}' -Variant '${{ matrix.variant }}'
+      - name: Collect
+        if: always()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\collect" | Out-Null
+          Copy-Item "${{ steps.x.outputs.progdir }}" "$env:RUNNER_TEMP\collect\program-dir" -Recurse -Force -Exclude Scripts
+          Copy-Item "$env:RUNNER_TEMP\out" "$env:RUNNER_TEMP\collect\evidence" -Recurse -Force
+          Copy-Item "$env:RUNNER_TEMP\msiexec-admin.log" "$env:RUNNER_TEMP\collect\" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-${{ matrix.build }}-${{ matrix.exit }}-${{ matrix.variant }}
+          path: ${{ runner.temp }}\collect
+          if-no-files-found: warn
