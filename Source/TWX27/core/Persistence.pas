@@ -27,11 +27,12 @@ interface
 
 uses
   SysUtils,
-  Windows,
-  Dialogs,
+  TWXPlat,
+  TWXGUIIntf,
   Contnrs,
   Classes,
-  Core;
+  Core,
+  TWXFiles;
 
 type
   TPersistenceManager = class(TComponent, IPersistenceController)
@@ -141,7 +142,7 @@ begin
   // calculate checksum
   Checksum := CalcChecksum(OutputValues);
 
-  AssignFile(OutFile, OutputFile);
+  AssignFile(OutFile, ResolvePath(OutputFile)); // Windows overwrites an existing file whatever its case
   ReWrite(OutFile, 1);
 
   try
@@ -234,7 +235,7 @@ begin
   // Load the state of each module from file
 
   Result := False;
-  AssignFile(InputFile, OutputFile);
+  AssignFile(InputFile, ResolvePath(OutputFile));
   Reset(InputFile, 1);
 
   if (IOResult = 0) then
