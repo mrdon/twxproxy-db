@@ -245,7 +245,8 @@ uses
   Bubble,
   TCP,
 //  Windows,
-  Ansi;
+  Ansi,
+  TWXFiles;
 
 const
   MENU_DARK = ANSI_2;
@@ -1256,7 +1257,7 @@ var
 begin
   TWXServer.Broadcast(endl + endl + MENU_LIGHT + 'Listing contents of script directory' + endl + endl);
 
-  if (FindFirst('scripts\*.*', faAnyFile, SearchRec) = 0) then
+  if (TWXFiles.FindFirst('scripts\*.*', faAnyFile, SearchRec) = 0) then
   begin
     repeat
       HighLight := FALSE;
@@ -1270,10 +1271,10 @@ begin
         TWXServer.Broadcast(MENU_MID + SearchRec.Name + endl)
       else
         TWXServer.Broadcast(MENU_DARK + SearchRec.Name + endl);
-    until (FindNext(SearchRec) <> 0);
+    until (TWXFiles.FindNext(SearchRec) <> 0);
 
     TWXServer.Broadcast(endl);
-    FindClose(SearchRec);
+    TWXFiles.FindClose(SearchRec);
   end;
 end;
 
@@ -2047,7 +2048,7 @@ begin
 
       Name := 'data\' + Name;
 
-      AssignFile(F, Name);
+      AssignFile(F, ResolvePath(Name));
       Reset(F, 1);
       BlockRead(F, Head, SizeOf(TDataHeader));
 
@@ -2133,7 +2134,7 @@ begin
 
     Name := 'data\' + Name;
 
-    AssignFile(F, Name);
+    AssignFile(F, ResolvePath(Name));
     Reset(F, 1);
     BlockRead(F, Head, SizeOf(TDataHeader));
 
@@ -2190,18 +2191,18 @@ begin
   if (UpperCase(Name) = UpperCase(TWXDatabase.DatabaseName)) then
     TWXDatabase.CloseDatabase;
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
-  if (FileExists(Name)) then
+  if (TWXFiles.FileExists(Name)) then
   begin
     TWXServer.ClientMessage(endl + endl + 'Deleting database: ' + ANSI_7 + Name + endl);
-    SysUtils.DeleteFile(Name);
+    SysUtils.DeleteFile(ResolvePath(Name));
   end;
 
   Name := StripFileExtension(Name) + '.cfg';
 
-  if (FileExists(Name)) then
-    SysUtils.DeleteFile(Name);
+  if (TWXFiles.FileExists(Name)) then
+    SysUtils.DeleteFile(ResolvePath(Name));
 end;
 
 procedure TModMenu.miDatabaseSelect(ClientIndex : Byte);
@@ -2241,17 +2242,17 @@ var
 begin
   // display all items in 'data\' directory
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
   TWXServer.Broadcast(endl + endl + MENU_LIGHT + 'Name                Sectors   Server' + endl + endl);
 
-  if (FindFirst('data\*.xdb', faAnyFile, S) = 0) then
+  if (TWXFiles.FindFirst('data\*.xdb', faAnyFile, S) = 0) then
   begin
     repeat
       Errored := FALSE;
       FileOpen := FALSE;
 
       try
-        AssignFile(F, 'data\' + S.Name);
+        AssignFile(F, ResolvePath('data\' + S.Name));
         Reset(F, 1);
         FileOpen := TRUE;
         BlockRead(F, Head, SizeOf(TDataHeader));
@@ -2275,9 +2276,9 @@ begin
         TWXServer.Broadcast(Col + Name + GetSpace(20 - Length(Name)) + MENU_DARK
           + Sectors + GetSpace(10 - Length(Sectors)) + Head.Address + endl);
       end;
-    until (FindNext(S) <> 0);
+    until (TWXFiles.FindNext(S) <> 0);
 
-    FindClose(S);
+    TWXFiles.FindClose(S);
   end;
 
   TWXServer.Broadcast(endl);
@@ -2312,7 +2313,7 @@ begin
   Errored := FALSE;
 
   try
-    AssignFile(F, Name);
+    AssignFile(F, ResolvePath(Name));
     Reset(F, 1);
     FileOpen := TRUE;
     BlockRead(F, Head, SizeOf(Head));
