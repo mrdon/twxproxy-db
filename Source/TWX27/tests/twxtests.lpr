@@ -10,7 +10,8 @@ uses
   TestTWXFiles,
   TestCompilerStrings,
   TestLayouts,
-  TestPersistence;
+  TestPersistence,
+  TestScriptTraps;
 
 var
   App: TTestRunner;
