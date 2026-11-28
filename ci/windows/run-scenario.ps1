@@ -5,7 +5,7 @@ param(
   [string]$Build = '2.7.00a',
   [string]$ExitMethod = 'telnet',      # telnet | wmclose | wmquit
   [string]$Variant = 'none',           # none | program (touch Program tab) | scriptarg | nodatadir (let TWX create data\ itself)
-  [string]$Db = 'test', [int]$ListenPort = 2300, [int]$SrvPort = 2002, [int]$Sectors = 1000
+  [string]$GameName = 'test', [int]$ListenPort = 2300, [int]$SrvPort = 2002, [int]$Sectors = 1000
 )
 $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot 'twxlib.ps1')
@@ -83,7 +83,7 @@ $edits = $kids | Where-Object { $_.Cls -eq 'TEdit' -and $_.Vis } | Sort-Object {
 Log "visible TEdit count (server tab): $(@($edits).Count)"
 if (@($edits).Count -lt 9) { Log 'FATAL: expected 9 visible edits'; Shot 'edits-wrong'; $dbg.Stop(); exit 3 }
 # order by (top,left): Name, Host, ServerPort, ListenPort, Sectors, LoginScript, LoginName, Password, Game
-$set = @{0 = $Db; 1 = '127.0.0.1'; 2 = "$SrvPort"; 3 = "$ListenPort"; 4 = "$Sectors"}
+$set = @{0 = $GameName; 1 = '127.0.0.1'; 2 = "$SrvPort"; 3 = "$ListenPort"; 4 = "$Sectors"}
 foreach ($i in 0..4) { [Win]::SetText($edits[$i].H, $set[$i]); Log "edit[$i] <- '$($set[$i])'" }
 Start-Sleep -Milliseconds 800
 foreach ($i in 0..4) { Log ("edit[$i] reads back '{0}'" -f ($edits[$i].Text)) }
@@ -96,9 +96,9 @@ $outerOk = $kids | Where-Object { $_.Cls -eq 'TButton' -and $_.Text -eq '&OK' -a
 Log "inner OK: $innerOk"; Log "outer OK: $outerOk"
 if (-not $innerOk -or -not $outerOk) { Log 'FATAL: OK buttons not found'; Shot 'buttons'; $dbg.Stop(); exit 4 }
 [Win]::BtnClick($innerOk.H)
-$xdb = Join-Path $ProgDir "data\$Db.xdb"
+$xdb = Join-Path $ProgDir "data\$GameName.xdb"
 $ok = Wait-Until { Test-Path $xdb } 20 $p.Id 'inner-ok'
-Log "data\$Db.xdb created: $ok"
+Log "data\$GameName.xdb created: $ok"
 Start-Sleep -Seconds 1
 Shot 'after-inner-ok'
 
