@@ -1,0 +1,71 @@
+#!/bin/bash
+# twxc [--build 2.7.00a|2.6.21a] [--root DIR] [--out DIR] [--desc FILE] SCRIPT.ts
+#
+# Compile SCRIPT.ts to SCRIPT.cts with the original TWXC.exe under Wine.
+#
+# How the original resolves things (Source/TWX27/TWXC.dpr, ScriptCmp.pas, Utility.pas):
+#   * TWXC writes the .cts next to the source: ParamStr(1) minus extension + '.cts'.
+#   * `include "include\header"` is looked up by FetchScript relative to the process
+#     CURRENT DIRECTORY as  include\header.ts, then scripts\include\header.ts
+#     (then .cts / .inc variants). Backslash paths, case-insensitive (Wine handles it).
+#   * The include name stored in the .cts is only the upper-cased basename.
+# So the compile has to run with cwd = a "program dir" that contains the includes.
+#
+# This wrapper therefore STAGES a copy of --root (default: the directory containing
+# SCRIPT) into a temp dir, runs TWXC there with cwd = that copy (so the source tree can
+# be mounted read-only), and copies the .cts into --out (default /work/out).
+# Use --root to point at a tree whose top level holds include\ or scripts\include\,
+# e.g. the corpus dir:  twxc --root /corpus/scripts/twxp27-2.7.00a 2_MassColonise.ts
+# Relative SCRIPT paths are taken relative to --root.
+. /usr/local/bin/twx-lib.sh
+export DISPLAY="${DISPLAY:-:99}" WINEPREFIX=/wine
+build="${TWX_BUILD:-2.7.00a}"; root=""; out=/work/out; desc=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --build) build="$2"; shift 2 ;;
+    --root)  root="$2"; shift 2 ;;
+    --out)   out="$2"; shift 2 ;;
+    --desc)  desc="$2"; shift 2 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --) shift; break ;;
+    -*) echo "twxc: unknown option $1" >&2; exit 2 ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 1 ] || { echo "usage: twxc [--build B] [--root DIR] [--out DIR] [--desc FILE] SCRIPT.ts" >&2; exit 2; }
+script="$1"
+bdir="$(twx_build_dir "$build")" || exit 2
+
+if [ -z "$root" ]; then
+  [ -e "$script" ] || { echo "twxc: no such file: $script" >&2; exit 2; }
+  root="$(dirname "$(readlink -f "$script")")"; script="$(basename "$script")"
+else
+  root="$(readlink -f "$root")"
+  [ -e "$script" ] && [ "${script#/}" != "$script" ] && script="$(realpath --relative-to="$root" "$script")"
+fi
+[ -f "$root/$script" ] || { echo "twxc: no such file: $root/$script" >&2; exit 2; }
+
+mkdir -p /var/lib/twxc-stage
+stage="$(mktemp -d /var/lib/twxc-stage/run.XXXXXX)"   # outside /tmp so --root /tmp works
+trap 'rm -rf "$stage"' EXIT
+cp -a "$root/." "$stage/"
+chmod -R u+w "$stage"
+descarg=()
+if [ -n "$desc" ]; then cp "$desc" "$stage/.twxc-desc.txt"; descarg=(".twxc-desc.txt"); fi
+
+wscript="${script//\//\\}"
+cd "$stage" || exit 1
+# xvfb-run-wine (wine-base) would fail on the stale lock; do our own Xvfb check
+if ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+  rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+  Xvfb "$DISPLAY" -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
+  for i in $(seq 1 100); do xdpyinfo -display "$DISPLAY" >/dev/null 2>&1 && break; sleep 0.1; done
+fi
+wine "$bdir/twxc.exe" "$wscript" "${descarg[@]}"
+cts="${script%.*}.cts"
+if [ ! -f "$stage/$cts" ]; then
+  echo "twxc: compilation FAILED (no $cts produced)" >&2; exit 1
+fi
+mkdir -p "$out"
+cp -f "$stage/$cts" "$out/$(basename "$cts")"
+echo "twxc: wrote $out/$(basename "$cts") (build $build)"

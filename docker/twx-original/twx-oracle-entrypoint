@@ -1,0 +1,57 @@
+#!/bin/bash
+# twx-oracle-entrypoint: Xvfb + TWXP.exe (selected build) configured from env, kept in
+# the foreground. Env: TWX_BUILD TWX_DB TWX_SERVER_HOST TWX_SERVER_PORT TWX_LISTEN_PORT
+# TWX_SECTORS TWX_ACCEPT_EXTERNAL TWX_EXTERNAL_ADDRESS TWX_AUTOCONNECT TWX_KEEP_DATA
+# Extra args are passed to TWXP.exe (e.g. /script?). With `bash`/other command given,
+# that command is exec'd instead (handy for `docker run ... twxc ...`).
+set -u
+if [ "$#" -gt 0 ]; then exec "$@"; fi
+. /usr/local/bin/twx-lib.sh
+export DISPLAY=:99 WINEPREFIX=/wine
+dir="$(twx_build_dir "$TWX_BUILD")" || exit 1
+mkdir -p /work/out; rm -f /work/out/.ready /work/out/provision-failure.png
+log() { echo "[twx-oracle] $*"; }
+
+# --- Xvfb (stale lock from the base image removed) ---
+rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/work/out/xvfb.log 2>&1 &
+for i in $(seq 1 100); do xdpyinfo -display :99 >/dev/null 2>&1 && break; sleep 0.1; done
+xdpyinfo -display :99 >/dev/null 2>&1 || { log "Xvfb failed"; exit 1; }
+
+# --- no internet: TWXP's only outbound traffic is the 25-minute update check to
+# twxu.twfm.net (wininet). Blackhole it so it fails instantly and deterministically.
+if ! grep -q twxu.twfm.net /etc/hosts 2>/dev/null; then
+  echo "127.0.0.1 twxu.twfm.net" >> /etc/hosts 2>/dev/null || log "warning: cannot edit /etc/hosts"
+fi
+
+# --- state dir ---
+cd "$dir" || exit 1
+mkdir -p data logs      # (Scripts/ comes from the MSI; do not create a second, lowercase dir)
+if [ "$TWX_KEEP_DATA" != 1 ]; then
+  rm -rf data/* logs/* twxp.cfg *.dat
+fi
+db_file="data/${TWX_DB}.xdb"
+if [ -e "$db_file" ] || [ -e "data/${TWX_DB}.XDB" ]; then mode=B; args=("${TWX_DB}.xdb"); else mode=A; args=(); fi
+log "build=$TWX_BUILD dir=$dir db=$TWX_DB mode=$mode server=$TWX_SERVER_HOST:$TWX_SERVER_PORT listen=$TWX_LISTEN_PORT"
+
+# --- TWXP.exe ---
+wine ./twxp.exe "${args[@]}" "$@" >/work/out/twxp-wine.log 2>&1 &
+twxp_pid=$!
+trap 'log "stopping"; kill "$twxp_pid" 2>/dev/null; wineserver -k 2>/dev/null; exit 0' TERM INT
+
+twx-provision "$mode" || { log "provisioning failed (see /work/out/provision-failure.png)"; exit 1; }
+
+if [ "$TWX_AUTOCONNECT" = 1 ]; then
+  log "connecting to game server via tray menu"
+  twx-tray connect
+fi
+if [ -e "$dir/data/${TWX_DB}.xdb" ]; then
+  log "$(twx-xdb-header "$dir/data/${TWX_DB}.xdb")"
+fi
+log "READY: listening on :$TWX_LISTEN_PORT"
+touch /work/out/.ready
+
+# stay in the foreground as long as TWXP lives
+wait "$twxp_pid"; rc=$?
+log "TWXP.exe exited (rc=$rc)"
+exit "$rc"

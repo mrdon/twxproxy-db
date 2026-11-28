@@ -1,0 +1,68 @@
+#!/bin/bash
+# twx-provision : drive the REAL TWXP Setup form (xdotool) so the original program
+# itself creates data\<TWX_DB>.xdb and applies the program settings. Nothing is
+# hand-written. Called by twx-oracle-entrypoint after TWXP.exe has been started.
+#
+#  Mode A (no database yet): TWXP opens the Setup form by itself ("<New Game>"
+#     in edit mode). We fill Name/host/ports/sectors, click the inner OK (creates
+#     the .xdb through TWXDatabase.CreateDatabase), set the Program-tab options,
+#     click the outer OK (opens the DB and starts the listener).
+#  Mode B (database already exists, TWX_KEEP_DATA=1): TWXP opens it by itself; we
+#     only open Setup through the tray menu and apply the Program-tab options.
+#
+# Screen coordinates are fixed: Xvfb is 1280x1024 and the Setup form centres itself.
+set -u
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+mode="$1"
+
+fail() {
+  echo "twx-provision: FAILED: $*" >&2
+  twx-screenshot /work/out/provision-failure.png >&2 || true
+  exit 1
+}
+
+program_tab() {
+  twx_click 527 41                          # "Program" tab
+  if [ "${TWX_ACCEPT_EXTERNAL:-1}" = 1 ]; then
+    twx_click 490 304                       # [x] Accept external connections
+    twx_settext 640 329 "$TWX_EXTERNAL_ADDRESS"
+  fi
+}
+
+if [ "$mode" = A ]; then
+  # 2.6.21a pops an informational "Welcome to TWX Proxy" box ("Information" window)
+  # before the Setup form; acknowledge it (OK button) if it shows up.
+  for i in $(seq 1 300); do
+    twx_wait_window Setup 0 >/dev/null 2>&1 && break
+    if [ -n "$(xdotool search --onlyvisible --name '^Information$' 2>/dev/null)" ]; then
+      echo "twx-provision: dismissing 'Information' (welcome) dialog" >&2
+      twx_click 639 585
+    fi
+    sleep 0.2
+  done
+  twx_wait_window Setup 5 >/dev/null || fail "Setup form did not appear"
+  sleep 1.5
+  twx_settext 680 150 "$TWX_DB"             # Name (= file name of data\NAME.xdb)
+  twx_settext 680 171 "$TWX_SERVER_HOST"    # Server address
+  twx_settext 602 192 "$TWX_SERVER_PORT"    # Server Port
+  twx_settext 602 213 "$TWX_LISTEN_PORT"    # Listening Port
+  twx_settext 699 213 "$TWX_SECTORS"        # Sectors
+  twx_click 594 351                         # inner OK -> creates data\NAME.xdb
+  sleep 1
+  program_tab
+  twx_click 709 394                         # outer OK -> opens DB, starts listener
+elif [ "$mode" = B ]; then
+  twx_wait_port "$TWX_LISTEN_PORT" 30 || fail "existing database did not open / not listening"
+  if [ "${TWX_ACCEPT_EXTERNAL:-1}" = 1 ]; then
+    twx-tray setup
+    twx_wait_window Setup 20 >/dev/null || fail "Setup form did not appear via tray menu"
+    sleep 1.5
+    program_tab
+    twx_click 709 394
+  fi
+else
+  fail "bad mode '$mode'"
+fi
+
+twx_wait_port "$TWX_LISTEN_PORT" 30 || fail "TWXP is not listening on $TWX_LISTEN_PORT after provisioning"

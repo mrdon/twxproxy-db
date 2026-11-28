@@ -1,0 +1,12 @@
+#!/bin/bash
+# twx-copy-data DEST_DIR : copy the running build's state (data/*.xdb, logs, captures,
+# twxp.cfg, settings .dat files, scripts dir listing) to DEST_DIR (e.g. a mounted volume).
+. /usr/local/bin/twx-lib.sh
+dest="${1:?usage: twx-copy-data DEST_DIR}"
+dir="$(twx_build_dir "$TWX_BUILD")" || exit 1
+mkdir -p "$dest"
+cd "$dir" || exit 1
+cp -a data logs "$dest"/ 2>/dev/null
+for f in twxp.cfg *.dat *.cap; do [ -e "$f" ] && cp -a "$f" "$dest"/; done
+# the database is held open (cached) by TWXP; xdb on disk is whatever TWX has flushed
+echo "copied $dir state to $dest:"; ls -la "$dest" "$dest/data" 2>/dev/null

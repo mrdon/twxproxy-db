@@ -1,0 +1,6 @@
+#!/bin/bash
+# twx-screenshot [FILE.png]  : screenshot of the Xvfb display (default /work/out/screenshot.png)
+export DISPLAY="${DISPLAY:-:99}"
+out="${1:-/work/out/screenshot.png}"
+mkdir -p "$(dirname "$out")"
+import -window root "$out" && echo "$out"

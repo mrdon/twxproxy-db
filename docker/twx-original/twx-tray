@@ -1,0 +1,13 @@
+#!/bin/bash
+# twx-tray connect|setup|exit : drive the TWXP tray-icon popup menu (the proxy has no
+# visible main window). Wine's tray stub puts the icon at the top-left of the display.
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+case "${1:-}" in
+  connect) x=60; y=52 ;;     # first item: Connect / Disconnect
+  setup)   x=51; y=201 ;;
+  exit)    x=46; y=228 ;;
+  *) echo "usage: twx-tray connect|setup|exit" >&2; exit 2 ;;
+esac
+twx_rclick 13 39
+twx_click "$x" "$y"

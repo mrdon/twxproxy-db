@@ -1,0 +1,6 @@
+#!/bin/bash
+# Healthy = TWXP.exe alive and its listen port in LISTEN state (checked via /proc,
+# no connection is made, so terminals/transcripts are not disturbed).
+. /usr/local/bin/twx-lib.sh
+pgrep -f 'twxp.exe' >/dev/null || exit 1
+twx_port_listening "${TWX_LISTEN_PORT:-2300}"
