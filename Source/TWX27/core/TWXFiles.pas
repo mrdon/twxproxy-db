@@ -43,6 +43,9 @@ function FindFirst(const Path: string; Attr: LongInt; out Rslt: TSearchRec): Lon
 function FindNext(var Rslt: TSearchRec): LongInt;
 procedure FindClose(var F: TSearchRec);
 
+// Windows CopyFile(Source, Dest, FailIfExists) on logical names (contents only)
+function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
+
 // Windows-style wildcard match ('*', '?'; '*.*' matches every name), ASCII case-insensitive
 function MatchesMask(const Name, Mask: string): Boolean;
 
@@ -349,6 +352,34 @@ begin
   SysUtils.FindClose(F);
 end;
 {$ENDIF}
+
+function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
+var
+  Src, Dst: TFileStream;
+  RealDest: string;
+begin
+  Result := FALSE;
+  RealDest := ResolvePath(Dest);
+  if FailIfExists and SysUtils.FileExists(RealDest) then
+    Exit;
+  try
+    Src := TFileStream.Create(ResolvePath(Source), fmOpenRead or fmShareDenyWrite);
+    try
+      Dst := TFileStream.Create(RealDest, fmCreate);
+      try
+        if (Src.Size > 0) then
+          Dst.CopyFrom(Src, Src.Size);
+        Result := TRUE;
+      finally
+        Dst.Free;
+      end;
+    finally
+      Src.Free;
+    end;
+  except
+    Result := FALSE; // CopyFile reports failure, it does not raise
+  end;
+end;
 
 procedure SetStringsText(List: TStrings; const Value: string);
 var
