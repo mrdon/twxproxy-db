@@ -1,0 +1,58 @@
+# Compose stack for the oracle path and (later) the port under test.
+# Start with `make up`; images are built by `make images`.
+#
+#   runner --telnet--> twx-original:2300 --telnet--> twgs:23
+#
+# TWGS (unactivated) accepts only ONE connection at a time across its game
+# and admin ports, so only one proxy may be connected to it at any moment.
+name: twx
+
+services:
+  twgs:
+    image: twx/twgs
+    hostname: twgs
+    networks: [twx]
+    stop_grace_period: 5s
+
+  twx-original:
+    image: twx/twx-original
+    hostname: twx-original
+    networks: [twx]
+    depends_on:
+      twgs:
+        condition: service_healthy
+    environment:
+      TWX_BUILD: ${TWX_BUILD:-2.7.00a}
+      TWX_DB: test
+      TWX_SERVER_HOST: twgs
+      TWX_SERVER_PORT: "23"
+      TWX_LISTEN_PORT: "2300"
+      TWX_SECTORS: "1000"
+    volumes:
+      - oracle-out:/work/out
+      - ../corpus:/corpus:ro
+    stop_grace_period: 5s
+
+  runner:
+    image: twx/toolchain
+    hostname: runner
+    networks: [twx]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      HOME: /tmp/home
+      TWGS_HOST: twgs
+      ORACLE_HOST: twx-original
+      ORACLE_PORT: "2300"
+    working_dir: /work
+    volumes:
+      - ..:/work
+      - oracle-out:/oracle-out:ro
+    command: ["sleep", "infinity"]
+    init: true
+    stop_grace_period: 2s
+
+networks:
+  twx:
+
+volumes:
+  oracle-out:
