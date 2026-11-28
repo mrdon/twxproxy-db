@@ -4,7 +4,7 @@
 # sources in out/gen/. Nothing is written next to the sources.
 #
 #   make -f build.mk all      twxc for linux-x86_64 and win64 (cross)
-#   make -f build.mk test     FPCUnit tests (linux-x86_64)
+#   make -f build.mk test     FPCUnit tests + T1 golden compare (linux-x86_64)
 #   make -f build.mk clean
 
 FPC     ?= fpc
@@ -60,14 +60,16 @@ endef
 $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
 
 # ---------------------------------------------------------------------------------------------
-# FPCUnit tests (Source/TWX27/tests), linux only. Tests that need the twxc closure build with
+# FPCUnit tests (Source/TWX27/tests) and T1 (tests/t1/compare.py vs fixtures/golden/t1), linux only
+# (win64 T1 needs Wine: run compare.py --runner wine in the twx/wine-base image). Tests that need the twxc closure build with
 # the same shim and TWXC_LITE.
 
 TEST_T   := linux-x86_64
 TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
 
-test: $(TEST_BIN)
+test: $(TEST_BIN) $(OUT)/bin/linux-x86_64/twxc
 	$(TEST_BIN)
+	python3 tests/t1/compare.py --twxc $(OUT)/bin/linux-x86_64/twxc --out $(OUT)/t1
 
 $(TEST_BIN): $(TWXC_STUBS) FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests
