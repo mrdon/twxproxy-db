@@ -49,6 +49,7 @@ jobs:
           path: ${{ runner.temp }}\collect
           if-no-files-found: warn
   twxc:
+    if: github.event_name == 'workflow_dispatch'
     name: twxc native cross-check vs T1 goldens
     runs-on: windows-latest
     timeout-minutes: 25

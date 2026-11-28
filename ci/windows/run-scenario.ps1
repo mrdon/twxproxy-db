@@ -110,11 +110,12 @@ Shot 'after-inner-ok'
 if ($Variant -eq 'program') {
   try {
     $cb = $null
+    $offs = @(11, 37, 24, 50)
     for ($try = 1; $try -le 4 -and -not $cb; $try++) {
       $pc = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TPageControl' } | Select-Object -First 1
       Log "try $try : page control rect ($($pc.L),$($pc.T),$($pc.R),$($pc.B))"
       [void][Win]::SetForegroundWindow([IntPtr]$setup.H)
-      [Win]::Click($pc.L + 71, $pc.T + 37)          # the "Program" tab header
+      [Win]::Click($pc.L + 71, $pc.T + $offs[$try - 1])          # the "Program" tab header; its offset below the control top varies with the form state
       Start-Sleep -Milliseconds 1200
       $cb = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' -and $_.Vis } | Select-Object -First 1
     }
