@@ -31,7 +31,7 @@ interface
 uses
   SysUtils,
   Classes,
-  ExtCtrls,
+  TWXEvents,
   Core;
 
 type
@@ -55,14 +55,14 @@ type
     FLogANSI        : Boolean;
     FBinaryLogs     : Boolean;
     FPlayingLog     : Boolean;
-    FLogTimer       : TTimer;
+    FLogTimer       : TTWXTimer;
     FNextLogEntry   : PLogEntry; // pointer to next log entry to be played
     FLastPlayTime   : Cardinal;
     FMaxPlayDelay   : Cardinal;
     FNotifyPlayCuts : Boolean;
 
     function GetLogName: string;
-    function GetLogTimer: TTimer;
+    function GetLogTimer: TTWXTimer;
     function GetNextLogEntry: PLogEntry;
     procedure OpenLog(Filename: string);
     procedure CloseLog;
@@ -84,7 +84,7 @@ type
     function GetBinaryLogs: Boolean;
     procedure SetBinaryLogs(Value: Boolean);
 
-    property LogTimer: TTimer read GetLogTimer;
+    property LogTimer: TTWXTimer read GetLogTimer;
   public
     procedure AfterConstruction; override;
     procedure BeforeDestruction; override;
@@ -112,8 +112,8 @@ uses
   Global,
   Ansi,
   Utility,
-  Dialogs,
-  Windows;
+  TWXPlat,
+  TWXFiles;
 
 procedure TModLog.AfterConstruction;
 begin
@@ -178,7 +178,7 @@ begin
     else
     begin
       ReAllocMem(Result, SizeOf(TLogEntry) + Result.EntrySize - 1);
-      Buf := Pointer(Integer(Result) + SizeOf(TLogEntry) - 1);
+      Buf := Pointer(PtrUInt(Result) + SizeOf(TLogEntry) - 1);
       BlockRead(FPlayLogFile, Buf^, Result.EntrySize);
 
       // Set the timer to play it
@@ -214,9 +214,9 @@ begin
   if (PlayingLog) then
     Exit;
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
-  AssignFile(FPlayLogFile, Filename);
+  AssignFile(FPlayLogFile, ResolvePath(Filename));
   {$I-}
   Reset(FPlayLogFile, 1);
 
@@ -258,10 +258,10 @@ begin
     Result := Result + '.log';
 end;
 
-function TModLog.GetLogTimer: TTimer;
+function TModLog.GetLogTimer: TTWXTimer;
 begin
   if not Assigned(FLogTimer) then begin
-    FLogTimer := TTimer.Create(Self);
+    FLogTimer := TTWXTimer.Create(Self);
 
     with FLogTimer do
     begin
@@ -279,10 +279,10 @@ begin
   if (LogFileOpen) or not (TWXDatabase.DatabaseOpen) then
     Exit;
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
   FLogFileName := Filename;
 
-  AssignFile(FLogFile, LogFileName);
+  AssignFile(FLogFile, ResolvePath(LogFileName));
   {$I-}
   Reset(FLogFile, 1);
 
