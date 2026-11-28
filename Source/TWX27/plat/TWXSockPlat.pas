@@ -1,0 +1,181 @@
+{
+TWXSockPlat: the few socket calls that differ per OS, for core/TWXNet.pas (core must not use
+WinSock units; this unit may).
+
+  SockBytesAvailable  ioctl FIONREAD / ioctlsocket FIONREAD: bytes that recv would return now
+                      (-1 on error). ScktComp.ReceiveBuf(nil^, -1) is exactly this call.
+  SockLastError       the last socket error (errno / WSAGetLastError)
+  SockToWSAError      the Winsock number of an error (the original reported Winsock codes);
+                      identity on Windows
+  SockIsWouldBlock    EWOULDBLOCK/EAGAIN (WSAEWOULDBLOCK)
+  SockIsInProgress    EINPROGRESS (non-blocking connect started); WSAEWOULDBLOCK on Windows
+  SockSetNonBlocking  O_NONBLOCK / FIONBIO
+  SockSetNoSigPipe    SO_NOSIGPIPE where it exists (macOS); Linux uses MSG_NOSIGNAL per send
+  SockSendFlags       flags for send(): MSG_NOSIGNAL on Linux, 0 elsewhere
+  SockSetReuseAddr    SO_REUSEADDR on Unix only: a Winsock bind succeeds over TIME_WAIT
+                      sockets, a Unix bind needs SO_REUSEADDR for that; on Windows the option
+                      would allow port stealing, so it is not set there (as the original)
+}
+unit TWXSockPlat;
+
+interface
+
+const
+  WSAEWOULDBLOCK   = 10035;
+  WSAEINPROGRESS   = 10036;
+  WSAENETUNREACH   = 10051;
+  WSAECONNABORTED  = 10053;
+  WSAECONNRESET    = 10054;
+  WSAESHUTDOWN     = 10058;
+  WSAETIMEDOUT     = 10060;
+  WSAECONNREFUSED  = 10061;
+  WSAEHOSTUNREACH  = 10065;
+  WSAEADDRINUSE    = 10048;
+  WSAEACCES        = 10013;
+  WSAHOST_NOT_FOUND = 11001;
+
+function SockBytesAvailable(Sock: PtrInt): Integer;
+function SockLastError: Integer;
+function SockToWSAError(Err: Integer): Integer;
+function SockIsWouldBlock(Err: Integer): Boolean;
+function SockIsInProgress(Err: Integer): Boolean;
+function SockSetNonBlocking(Sock: PtrInt): Boolean;
+procedure SockSetNoSigPipe(Sock: PtrInt);
+function SockSendFlags: Integer;
+procedure SockSetReuseAddr(Sock: PtrInt);
+
+implementation
+
+uses
+{$IFDEF MSWINDOWS}
+  WinSock2,
+{$ENDIF}
+{$IFDEF UNIX}
+  BaseUnix,
+  termio,
+{$ENDIF}
+  Sockets;
+
+function SockBytesAvailable(Sock: PtrInt): Integer;
+var
+{$IFDEF MSWINDOWS}
+  N: u_long;
+{$ELSE}
+  N: cint;
+{$ENDIF}
+begin
+  N := 0;
+{$IFDEF MSWINDOWS}
+  if (ioctlsocket(TSocket(Sock), FIONREAD, N) <> 0) then
+    Result := -1
+  else
+    Result := Integer(N);
+{$ELSE}
+  if (fpIoctl(cint(Sock), FIONREAD, @N) <> 0) then
+    Result := -1
+  else
+    Result := N;
+{$ENDIF}
+end;
+
+function SockLastError: Integer;
+begin
+  Result := socketerror;
+end;
+
+function SockToWSAError(Err: Integer): Integer;
+begin
+{$IFDEF MSWINDOWS}
+  Result := Err;
+{$ELSE}
+  case Err of
+    ESysEWOULDBLOCK: Result := WSAEWOULDBLOCK;
+    ESysEINPROGRESS: Result := WSAEINPROGRESS;
+    ESysENETUNREACH: Result := WSAENETUNREACH;
+    ESysECONNABORTED: Result := WSAECONNABORTED;
+    ESysECONNRESET: Result := WSAECONNRESET;
+    ESysEPIPE: Result := WSAESHUTDOWN;
+    ESysETIMEDOUT: Result := WSAETIMEDOUT;
+    ESysECONNREFUSED: Result := WSAECONNREFUSED;
+    ESysEHOSTUNREACH: Result := WSAEHOSTUNREACH;
+    ESysEADDRINUSE: Result := WSAEADDRINUSE;
+    ESysEACCES: Result := WSAEACCES;
+  else
+    Result := Err;
+  end;
+{$ENDIF}
+end;
+
+function SockIsWouldBlock(Err: Integer): Boolean;
+begin
+{$IFDEF MSWINDOWS}
+  Result := (Err = WSAEWOULDBLOCK);
+{$ELSE}
+  Result := (Err = ESysEWOULDBLOCK) or (Err = ESysEAGAIN);
+{$ENDIF}
+end;
+
+function SockIsInProgress(Err: Integer): Boolean;
+begin
+{$IFDEF MSWINDOWS}
+  Result := (Err = WSAEWOULDBLOCK) or (Err = WSAEINPROGRESS);
+{$ELSE}
+  Result := (Err = ESysEINPROGRESS) or (Err = ESysEWOULDBLOCK) or (Err = ESysEAGAIN);
+{$ENDIF}
+end;
+
+function SockSetNonBlocking(Sock: PtrInt): Boolean;
+{$IFDEF MSWINDOWS}
+var
+  Arg: u_long;
+begin
+  Arg := 1;
+  Result := (ioctlsocket(TSocket(Sock), LongInt(FIONBIO), Arg) = 0);
+end;
+{$ELSE}
+var
+  Flags: cint;
+begin
+  Flags := fpFcntl(cint(Sock), F_GETFL);
+  Result := (Flags >= 0) and (fpFcntl(cint(Sock), F_SETFL, Flags or O_NONBLOCK) >= 0);
+end;
+{$ENDIF}
+
+procedure SockSetNoSigPipe(Sock: PtrInt);
+{$IFDEF DARWIN}
+const
+  SO_NOSIGPIPE = $1022;
+var
+  Arg: cint;
+begin
+  Arg := 1;
+  fpSetSockOpt(cint(Sock), SOL_SOCKET, SO_NOSIGPIPE, @Arg, SizeOf(Arg));
+end;
+{$ELSE}
+begin
+end;
+{$ENDIF}
+
+function SockSendFlags: Integer;
+begin
+{$IFDEF LINUX}
+  Result := MSG_NOSIGNAL;
+{$ELSE}
+  Result := 0;
+{$ENDIF}
+end;
+
+procedure SockSetReuseAddr(Sock: PtrInt);
+{$IFDEF UNIX}
+var
+  Arg: cint;
+begin
+  Arg := 1;
+  fpSetSockOpt(cint(Sock), SOL_SOCKET, SO_REUSEADDR, @Arg, SizeOf(Arg));
+end;
+{$ELSE}
+begin
+end;
+{$ENDIF}
+
+end.
