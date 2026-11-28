@@ -3,8 +3,8 @@
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
 | 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28: gate NOT met (clean clone of `6cca242`; `test-results/verify-phase0-20261128-142450/`) | T3/T5/T6 goldens not created; `.TWX` export is GUI-only and not yet automated |
-| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | compiler only so far; rest of core, T2/T4, macOS CI open |
-| 2 Event loop + networking | not started | T3, T5, T6 | - | - |
+| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | macOS and native Windows CI in progress; no verifier run yet |
+| 2 Event loop + networking | in progress | T3, T5, T6 | - | started in parallel (owner approved); depends on replay goldens |
 | 3 Headless twxpd | not started | T7 vs TWGS | - | - |
 | 4 Lazarus GUI | not started | T1-T7 + T8 screenshots | - | - |
 | 5 Packaging | not started | fresh installs, soak | - | - |
@@ -38,13 +38,19 @@ Fixed after the run: the wrong "only `twcfig.dat` differs" claim in `docker/twgs
 
 ## Phase 1 evidence (2026-11-28)
 
-Not done. Only the script compiler is ported.
+Not done: macOS, native Windows and the verifier run are open.
 
 | Item | State | Evidence |
 |---|---|---|
 | Layout | moved | `core/`, `gui/`, `apps/` (rename-only commits `c1b6682`, `5acac01`, `fef2e3e`) |
-| `twxc` linux-x86_64 | T1 404/404 | `make build && make test`: 17 FPCUnit tests pass; 372 `.cts` identical, 12 identical after the padding mask, 20/20 rejections match (orchestrator run) |
-| `twxc` win64 under Wine | T1 404/404 (worker run only) | `tests/t1/compare.py --twxc out/bin/win64/twxc.exe --runner wine` in `twx/wine-base`; no make target yet |
-| `twxc` macOS | not started | needs CI |
-| Core lint | baselined | `tests/lint/lint_core.py`: 135 findings left, all in unported units |
-| Rest of core, T2, T4 | not started | |
+| Core compiles without LCL/VCL/Windows units | linux-x86_64 and win64 | `make build` links `twxc`, `twxc-full`, `twxpd`, `twxdump`, `twxtests` (orchestrator run) |
+| Core lint | 0 findings | `tests/lint/lint_core.py`, run by `make test` |
+| Layout asserts | in place | compile-time size and offset checks for every persisted record |
+| T1 linux | 404/404, lite and full `twxc` | `make test` (orchestrator run) |
+| T1 win64 under Wine | 404/404 (worker runs only) | no make target yet |
+| T2 | pass | `twxdump` vs the independent Python reader on 4 databases; a port-created fresh database is byte-identical to the oracle's |
+| T4 | pass | 14 original-written 2.7.00a settings files load and save back byte-identically (`fixtures/golden/t4`) |
+| FPCUnit | 31 tests pass on linux | does not yet run on Windows |
+| Known divergences | open | script decimal arithmetic and sort collation (work in progress, see `docs/decisions.md`) |
+| macOS, native Windows | in progress | CI branch `ci/ports` |
+| Verifier | not run | |
