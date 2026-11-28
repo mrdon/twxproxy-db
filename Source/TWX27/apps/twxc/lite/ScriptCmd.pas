@@ -7,7 +7,8 @@ from core/ScriptTable.inc, the same file core/ScriptCmd.pas includes, so the IDs
 The handlers are never called by the compiler: build.mk generates ScriptCmdStubs.inc with a nil
 constant for every handler the table names.
 
-Found only through twxc's own program directory (apps/twxc), never by the full program.
+Found only by the lite twxc build (-Fu apps/twxc/lite in build.mk), never by the full core
+programs (twxc-full, twxpd, twxdump, the tests).
 }
 unit ScriptCmd;
 
