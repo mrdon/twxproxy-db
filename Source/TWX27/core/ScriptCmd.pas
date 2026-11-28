@@ -53,7 +53,7 @@ uses
   SysUtils,
   ShellApi,
   Menu,
-  DataBase,
+  Database,
   Utility,
   MMSystem,
   Script,

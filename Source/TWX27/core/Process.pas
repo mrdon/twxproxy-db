@@ -32,7 +32,7 @@ uses
   Core,
   Observer,
   SysUtils,
-  DataBase,
+  Database,
   StrUtils,
   INIFiles,
   Classes;

@@ -110,7 +110,7 @@ implementation
 
 uses
   Global,
-  ANSI,
+  Ansi,
   Utility,
   Dialogs,
   Windows;
