@@ -287,7 +287,8 @@ uses
   Utility,
   Menu,
   Ansi,
-  TWXFiles;
+  TWXFiles,
+  TWXPlat;
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');

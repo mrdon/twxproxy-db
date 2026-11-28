@@ -22,6 +22,19 @@ Win32 API stand-ins used by core, with the Windows signatures so call sites keep
   htonl/ntohl/htons/ntohs       the Winsock byte-order helpers with Winsock's parameter types
                                (u_long = Longint, u_short = Word), used by TWXExport
 Paths given to these are real paths (already resolved by TWXFiles.ResolvePath).
+
+The wall clock (one function for all of core):
+  TWXNow                       the only wall-clock source. Normally SysUtils.Now. TEST ONLY: when
+                               the environment variable TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' is set
+                               at start-up, it returns that local time, frozen (the replay goldens
+                               are made with the oracle's clock pinned the same way). A malformed
+                               value is reported on stderr and the real clock is used.
+  Now, Date, Time              SysUtils' names, defined on TWXNow. A core unit that lists TWXPlat
+                               after SysUtils (and DateUtils) in `uses` gets these instead of the
+                               RTL's, so every Now/Date/Time in core goes through TWXNow.
+  MonotonicMs                  milliseconds from a monotonic clock (the event loop's timers). Like
+                               GetTickCount and QueryPerformanceCounter it is never faked: the
+                               oracle's monotonic clocks were not pinned either.
 }
 unit TWXPlat;
 
@@ -43,6 +56,13 @@ function htonl(HostLong: Longint): Longint;
 function ntohl(NetLong: Longint): Longint;
 function htons(HostShort: Word): Word;
 function ntohs(NetShort: Word): Word;
+
+function TWXNow: TDateTime;
+function Now: TDateTime;
+function Date: TDateTime;
+function Time: TDateTime;
+function FakeClockActive: Boolean;
+function MonotonicMs: Int64;
 
 implementation
 
@@ -209,6 +229,94 @@ begin
   Result := FALSE;
 end;
 {$ENDIF}
+
+var
+  FakeNowRead: Boolean = FALSE;
+  FakeNowSet: Boolean = FALSE;
+  FakeNowValue: TDateTime = 0;
+
+procedure ReadFakeNow;
+var
+  S: string;
+  Y, Mo, D, H, Mi, Se: Integer;
+  T: TDateTime;
+begin
+  FakeNowRead := TRUE;
+  S := GetEnvironmentVariable('TWXP_FAKE_NOW');
+  if (S = '') then
+    Exit;
+  // exactly 'YYYY-MM-DD HH:MM:SS'
+  if (Length(S) = 19) and (S[5] = '-') and (S[8] = '-') and (S[11] = ' ') and (S[14] = ':') and (S[17] = ':')
+    and TryStrToInt(Copy(S, 1, 4), Y) and TryStrToInt(Copy(S, 6, 2), Mo) and TryStrToInt(Copy(S, 9, 2), D)
+    and TryStrToInt(Copy(S, 12, 2), H) and TryStrToInt(Copy(S, 15, 2), Mi) and TryStrToInt(Copy(S, 18, 2), Se)
+    and TryEncodeDate(Y, Mo, D, T) then
+  begin
+    FakeNowValue := T;
+    if TryEncodeTime(H, Mi, Se, 0, T) then
+    begin
+      FakeNowValue := FakeNowValue + T;
+      FakeNowSet := TRUE;
+      try
+        WriteLn(StdErr, '*** TEST CLOCK: TWXP_FAKE_NOW=' + S + ' (frozen wall clock, test use only)');
+        IOResult;
+      except
+      end;
+      Exit;
+    end;
+  end;
+  try
+    WriteLn(StdErr, '*** TWXP_FAKE_NOW=''' + S + ''' ignored: expected YYYY-MM-DD HH:MM:SS');
+    IOResult;
+  except
+  end;
+end;
+
+function TWXNow: TDateTime;
+begin
+  if not FakeNowRead then
+    ReadFakeNow;
+  if FakeNowSet then
+    Result := FakeNowValue
+  else
+    Result := SysUtils.Now;
+end;
+
+function Now: TDateTime;
+begin
+  Result := TWXNow;
+end;
+
+function Date: TDateTime;
+begin
+  // SysUtils.Date = Trunc(Now)
+  Result := Trunc(TWXNow);
+end;
+
+function Time: TDateTime;
+begin
+  // SysUtils.Time = Frac(Now)
+  Result := Frac(TWXNow);
+end;
+
+function FakeClockActive: Boolean;
+begin
+  if not FakeNowRead then
+    ReadFakeNow;
+  Result := FakeNowSet;
+end;
+
+function MonotonicMs: Int64;
+var
+  C, F: Int64;
+begin
+  C := 0;
+  F := 1;
+  QueryPerformanceCounter(C);
+  QueryPerformanceFrequency(F);
+  if (F <= 0) then
+    F := 1;
+  Result := (C div F) * 1000 + ((C mod F) * 1000) div F;
+end;
 
 function htonl(HostLong: Longint): Longint;
 begin

@@ -175,7 +175,8 @@ uses
   Global,
   Utility,
   Ansi,
-  TWXFiles;
+  TWXFiles,
+  TWXPlat;
 
 
 procedure TModExtractor.AfterConstruction;
