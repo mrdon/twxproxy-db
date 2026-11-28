@@ -155,7 +155,8 @@ implementation
 
 uses
   SysUtils,
-  TWXPlat;
+  TWXPlat,
+  TWXEvents;
 
 var
   Backend: ITWXGUI;
@@ -269,7 +270,8 @@ end;
 
 procedure TNullGUI.Terminate;
 begin
-  NotPorted('Application.Terminate: no event loop until Phase 2/3');
+  // Application.Terminate: the event loop returns after the current round
+  EventLoop.Terminate;
 end;
 
 function TNullGUI.CreateScriptWindow(const WindowName, Title: string; SizeX, SizeY: Integer; OnTop, Scale: Boolean): IScriptWindow;
