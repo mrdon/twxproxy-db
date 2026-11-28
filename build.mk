@@ -3,9 +3,9 @@
 # under out/: binaries in out/bin/<target>/, units in out/lib/<target>/<program>/, generated
 # sources in out/gen/. Nothing is written next to the sources.
 #
-#   make -f build.mk all      twxc (lite and full), twxpd for linux-x86_64 and win64 (cross)
-#   make -f build.mk test     core lint, FPCUnit tests, T1 (lite and full twxc), twxpd selftest
-#                             (linux-x86_64)
+#   make -f build.mk all      twxc (lite and full), twxpd, twxdump for linux-x86_64 and win64
+#   make -f build.mk test     core lint, FPCUnit tests (incl. T4), T1 (lite and full twxc),
+#                             twxpd selftest, T2 (linux-x86_64)
 #   make -f build.mk clean
 
 FPC     ?= fpc
@@ -65,9 +65,10 @@ $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
 # built against the real core/ScriptCmd.pas (no shim, no TWXC_LITE); twxpd is the headless
 # skeleton. Each program gets its own unit directory.
 
-FULL_PROGS := twxc-full twxpd
+FULL_PROGS := twxc-full twxpd twxdump
 SRC_twxc-full := $(SRC)/apps/twxc/twxc.lpr
 SRC_twxpd     := $(SRC)/apps/twxpd/twxpd.lpr
+SRC_twxdump   := $(SRC)/apps/twxdump/twxdump.lpr
 
 full: $(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(OUT)/bin/$(t)/$(p)$(EXE_$(t))))
 
@@ -90,12 +91,13 @@ TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
 
 TB := $(OUT)/bin/$(TEST_T)
 
-test: lint $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd
+test: lint $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd $(TB)/twxdump
 	$(TEST_BIN)
 	python3 tests/t1/compare.py --twxc $(TB)/twxc --out $(OUT)/t1
 	python3 tests/t1/compare.py --twxc $(TB)/twxc-full --out $(OUT)/t1-full
 	$(TB)/twxpd --version
 	$(TB)/twxpd --selftest
+	python3 tests/t2/run_t2.py --twxdump $(TB)/twxdump --out $(OUT)/t2
 
 lint:
 	python3 tests/lint/lint_core.py --baseline tests/lint/baseline.json

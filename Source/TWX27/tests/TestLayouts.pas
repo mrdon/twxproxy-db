@@ -22,7 +22,11 @@ type
     procedure TestRecordSizes;
     procedure TestFreshDatabaseBytes;
     procedure TestDynamicRecordEnvelope;
+    procedure TestWriteRichDatabaseForT2;
   end;
+
+var
+  T2OutDir: string;
 
 implementation
 
@@ -138,7 +142,108 @@ begin
   AssertEquals('Warps @328', 1, Ord(B[720 + 5 * 352 + 329]));
 end;
 
+procedure TTestLayouts.TestWriteRichDatabaseForT2;
+var
+  Head: PDataHeader;
+  S: TSector;
+  Ships, Traders, Planets: TList;
+  I: Integer;
+  Sh: PShip;
+  Tr: PTrader;
+  Pl: PPlanet;
+begin
+  // A database with every kind of linked record, written by the port's Database unit; T2
+  // (tests/t2/run_t2.py) dumps it with twxdump and with the independent Python reader.
+  Head := GetBlankHeader;
+  Head^.Sectors := 20;
+  Head^.Address := 'host'; // leaves '<Server>' slack, as the oracle's Setup form does
+  Head^.LoginName := 'pilot' + #233;
+  Head^.Game := 'A';
+  TWXDatabase.CreateDatabase('data\rich.xdb', Head^);
+  FreeMem(Head);
+  TWXDatabase.OpenDataBase('data\rich.xdb', 0);
+  for I := 1 to 20 do
+  begin
+    TWXDatabase.NULLSector(S);
+    S.Warp[1] := (I mod 20) + 1;
+    if (I mod 3 = 0) then
+      S.Warp[2] := ((I + 6) mod 20) + 1;
+    S.Constellation := 'The Federation' + #179;
+    S.Explored := etHolo;
+    S.Density := I * 10;
+    S.UpDate := 46000.5 + I;
+    if (I = 7) then
+    begin
+      S.SPort.Name := 'Port Seven';
+      S.SPort.ClassIndex := 3;
+      S.SPort.BuyProduct[ptOrganics] := TRUE;
+      S.SPort.ProductAmount[ptFuelOre] := 2500;
+      S.SPort.ProductPercent[ptEquipment] := 87;
+      S.SPort.UpDate := 46010.25;
+      S.Figs.Quantity := 1234;
+      S.Figs.Owner := 'Corp 1';
+      S.Figs.FigType := ftDefensive;
+    end;
+    Ships := nil;
+    Traders := nil;
+    Planets := nil;
+    if (I mod 4 = 0) then
+    begin
+      Ships := TList.Create;
+      New(Sh);
+      TWXDatabase.NULLShip(Sh^);
+      Sh^.Name := 'Hulk';
+      Sh^.Owner := 'nobody';
+      Sh^.ShipType := 'Scout';
+      Sh^.Figs := 5;
+      Ships.Add(Sh);
+      Traders := TList.Create;
+      New(Tr);
+      TWXDatabase.NULLTrader(Tr^);
+      Tr^.Name := 'Trader ' + IntToStr(I);
+      Tr^.ShipType := 'Merchant';
+      Tr^.ShipName := 'Bucket';
+      Tr^.Figs := -1;
+      Traders.Add(Tr);
+      Planets := TList.Create;
+      New(Pl);
+      TWXDatabase.NULLPlanet(Pl^);
+      Pl^.Name := 'Terra';
+      Planets.Add(Pl);
+      New(Pl);
+      TWXDatabase.NULLPlanet(Pl^);
+      Pl^.Name := 'Luna';
+      Planets.Add(Pl);
+    end;
+    TWXDatabase.SaveSector(S, I, Ships, Traders, Planets);
+    if (Ships <> nil) then
+    begin
+      Dispose(PShip(Ships[0]));
+      Dispose(PTrader(Traders[0]));
+      Dispose(PPlanet(Planets[0]));
+      Dispose(PPlanet(Planets[1]));
+      Ships.Free;
+      Traders.Free;
+      Planets.Free;
+    end;
+  end;
+  // rewrite one ship list shorter (frees records), sector vars incl. the head-delete quirk
+  TWXDatabase.SaveSector(TWXDatabase.LoadSector(8), 8, TList.Create, nil, nil);
+  TWXDatabase.SetSectorVar(5, 'BUSTED', '1');
+  TWXDatabase.SetSectorVar(5, 'NOTE', 'quiet');
+  TWXDatabase.SetSectorVar(6, 'A', 'x');
+  TWXDatabase.SetSectorVar(6, 'B', 'y');
+  TWXDatabase.SetSectorVar(6, 'A', '');
+  TWXDatabase.CloseDataBase;
+  AssertTrue('rich database written', FileExists(FDir + '/data/rich.xdb'));
+  if (T2OutDir <> '') and ForceDirectories(T2OutDir) then
+    WriteFileBytes(T2OutDir + '/port-rich.xdb', ReadFileBytes(FDir + '/data/rich.xdb'));
+end;
+
 initialization
+  T2OutDir := '';
+  if DirectoryExists('out') then
+    T2OutDir := ExpandFileName('out/t2/port');
   RegisterTest(TTestLayouts);
 
 end.
