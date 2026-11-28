@@ -72,7 +72,8 @@ uses
   Global,
   Utility,
   Ansi,
-  TCP;
+  TCP,
+  TWXFiles;
 
 type
   TBubble = record
@@ -107,7 +108,7 @@ begin
     FDeepestDepth := Depth;
   end;
 
-  Byte(Pointer(Integer(FAreaCovered) + AreaIndex - 1)^) := 1;
+  Byte(Pointer(PtrUInt(FAreaCovered) + AreaIndex - 1)^) := 1;
 
   Result := TRUE;
 
@@ -115,7 +116,7 @@ begin
   begin
     if (Area.Warp[I] = 0) then
       Break
-    else if (Area.Warp[I] <> Last) and (Byte(Pointer(Integer(FAreaCovered) + Area.Warp[I] - 1)^) = 0) and (Area.Explored <> etNo) then
+    else if (Area.Warp[I] <> Last) and (Byte(Pointer(PtrUInt(FAreaCovered) + Area.Warp[I] - 1)^) = 0) and (Area.Explored <> etNo) then
     begin
       S := TWXDatabase.LoadSector(Area.Warp[I]);
 
@@ -145,7 +146,7 @@ var
   PSource,
   PDest     : Pointer;
   AreaIndex : Integer;
-  PEnd      : Integer;
+  PEnd      : PtrUInt;
   BackDoors : TList;
 begin
   FBubbleSize := 0;
@@ -161,16 +162,16 @@ begin
     // copy the area covered to the bubbles covered
     PSource := FAreaCovered;
     PDest := FBubblesCovered;
-    PEnd := Integer(FAreaCovered) + TWXDatabase.DBHeader.Sectors;
+    PEnd := PtrUInt(FAreaCovered) + TWXDatabase.DBHeader.Sectors;
 
-    while (Integer(PSource) < PEnd) do
+    while (PtrUInt(PSource) < PEnd) do
     begin
       if (Byte(PSource^) = 1) then
       begin
         // check for backdoors without the GetBackdoors routine (for speed purposes)
         if not (Gapped) then
         begin
-          AreaIndex := Integer(PSource) - Integer(FAreaCovered) + 1;
+          AreaIndex := Integer(PtrUInt(PSource) - PtrUInt(FAreaCovered)) + 1;
           Area := TWXDatabase.LoadSector(AreaIndex);
           BackDoors := TWXDatabase.GetBackDoors(Area, AreaIndex);
 
@@ -183,8 +184,8 @@ begin
         Byte(PDest^) := 1;
       end;
 
-      Integer(PSource) := Integer(PSource) + 1;
-      Integer(PDest) := Integer(PDest) + 1;
+      Inc(PByte(PSource));
+      Inc(PByte(PDest));
     end;
 
     Result := FBubbleSize + 1;
@@ -238,7 +239,7 @@ begin
   begin
     S := TWXDatabase.LoadSector(I);
 
-    if (S.Warp[2] > 0) and (Byte(Pointer(Integer(FBubblesCovered) + I - 1)^) = 0) then
+    if (S.Warp[2] > 0) and (Byte(Pointer(PtrUInt(FBubblesCovered) + I - 1)^) = 0) then
     begin
       CheckBubble(S.Warp[1]);
       CheckBubble(S.Warp[2]);
@@ -260,7 +261,7 @@ begin
   // Show bubbles that aren't parts of bubbles
   for I := 0 to FBubbleList.Count - 1 do
   begin
-    if (Byte(Pointer(Integer(FBubblesCovered) + TBubble(FBubbleList.Items[I]^).Gate - 1)^) = 0) then
+    if (Byte(Pointer(PtrUInt(FBubblesCovered) + TBubble(FBubbleList.Items[I]^).Gate - 1)^) = 0) then
     begin
       SGate := IntToStr(TBubble(FBubbleList.Items[I]^).Gate);
       SDeepest := IntToStr(TBubble(FBubbleList.Items[I]^).Deepest);
@@ -303,7 +304,7 @@ begin
   // EP - Previously just 'WriteBubbles(False);'
   //FileName := TWXInterpreter.ProgramDir + '\' + TWXDatabase.DatabaseName + '_Bubbles.txt';
   FileName := TWXGUI.ProgramDir + '\' + TWXDatabase.DatabaseName + '_Bubbles.txt';
-  AssignFile(F, FileName);
+  AssignFile(F, ResolvePath(FileName));
   {$I-}
   ReWrite(F);
 
@@ -350,7 +351,7 @@ begin
     Col := 1;
 
     for I := 1 to TWXDatabase.DBHeader.Sectors do
-      if (Byte(Pointer(Integer(FAreaCovered) + I - 1)^) = 1) then
+      if (Byte(Pointer(PtrUInt(FAreaCovered) + I - 1)^) = 1) then
       begin
         Inc(Col);
         TWXServer.Broadcast(IntToStr(I) + GetSpace(6 - Length(IntToStr(I))));
