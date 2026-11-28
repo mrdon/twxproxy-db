@@ -51,21 +51,20 @@ uses
   Core,
   Classes,
   SysUtils,
-  ShellApi,
   Menu,
   Database,
   Utility,
-  MMSystem,
   Script,
   Ansi,
   TCP,
   INIFiles,
   ScriptCmp,
-  FormScript,
-  Windows,
+  TWXGUIIntf,
+  TWXPlat,
   StrUtils,
   DateUtils,
-  Math;
+  Math,
+  TWXFiles;
 
 const
   SCSectorParameterError = 'Sector parameter name cannot be longer than 10 characters';
@@ -406,7 +405,7 @@ begin
   // EP - Safety: Make sure the target is not in a parent directory
   if (Copy(Params[0].Value, 0, 3) <> '..\') then
   begin
-    AssignFile(F, Params[0].Value);
+    AssignFile(F, ResolvePath(Params[0].Value));
 
     {$I-}
     Erase(F);
@@ -749,7 +748,7 @@ function CmdFileExists(Script : TObject; Params : array of TCmdParam) : TCmdActi
 begin
   // CMD: fileExists var <filename>
 
-  if (FileExists(Params[1].Value)) then
+  if (TWXFiles.FileExists(Params[1].Value)) then
     Params[0].Value := '1'
   else
     Params[0].Value := '0';
@@ -915,10 +914,10 @@ begin
 
   // MB - Added path option
   if (Length(Params) = 1) then
-    SetCurrentDir('.')
+    SetCurrentDir(ResolvePath('.'))
   else
     // EP - Need to make sure Dir doesn't contain "..", so only subdirs can be enumerated
-    SetCurrentDir(Params[1].Value);
+    SetCurrentDir(ResolvePath(Params[1].Value));
 
   if (Length(Params) = 2) then
     Mask := '*'
@@ -930,13 +929,13 @@ begin
 
   List := TStringList.Create;
   try
-    if SysUtils.FindFirst(Mask, faDirectory, SearchRec) = 0 then begin // and not faDirectory
+    if TWXFiles.FindFirst(Mask, faDirectory, SearchRec) = 0 then begin // and not faDirectory
       repeat
         if (SearchRec.Attr and faDirectory) = faDirectory then
           if (SearchRec.Name <> '.') and (SearchRec.Name <> '..') then
             List.Add(SearchRec.Name);
-      until SysUtils.FindNext(SearchRec) <> 0;
-      SysUtils.FindClose(SearchRec);
+      until TWXFiles.FindNext(SearchRec) <> 0;
+      TWXFiles.FindClose(SearchRec);
     end;
     TVarParam(Params[0]).SetArrayFromStrings(List);
     Params[0].Value := IntToStr(List.Count);
@@ -987,11 +986,11 @@ begin
   end;
   List := TStringList.Create;
   try
-    if SysUtils.FindFirst(Mask, faAnyFile and not faDirectory, SearchRec) = 0 then begin // and not faDirectory
+    if TWXFiles.FindFirst(Mask, faAnyFile and not faDirectory, SearchRec) = 0 then begin // and not faDirectory
       repeat
         List.Add(SearchRec.Name);
-      until SysUtils.FindNext(SearchRec) <> 0;
-      SysUtils.FindClose(SearchRec);
+      until TWXFiles.FindNext(SearchRec) <> 0;
+      TWXFiles.FindClose(SearchRec);
     end;
     TVarParam(Params[0]).SetArrayFromStrings(List);
     Params[0].Value := IntToStr(List.Count);
@@ -1091,14 +1090,14 @@ var
   Hdr : ShortHdr;
 begin
   // CMD: getScriptVersion <fileName> var
-  if not (FileExists(Params[0].Value)) then
+  if not (TWXFiles.FileExists(Params[0].Value)) then
   begin
     raise EScriptError.Create('File ''' + Params[0].Value + ''' not found');
     Exit;
   end
   else
   begin
-    AssignFile(F, Params[0].Value);
+    AssignFile(F, ResolvePath(Params[0].Value));
     Reset(F, 1);
 
     BlockRead(F, Hdr, SizeOf(Hdr));
@@ -2099,7 +2098,7 @@ begin
 //    exit
   end;
 
-  INI := TINIFile.Create(TScript(Script).ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  INI := TINIFile.Create(ResolvePath(TScript(Script).ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
   try
     Params[0].Value := INI.ReadString('Variables', TVarParam(Params[0]).Name, '0');
   finally
@@ -2132,7 +2131,7 @@ begin
 
   if (Copy(Params[0].Value, 0, 3) <> '..\') then
   begin
-    CreateDir(Params[0].Value);
+    CreateDir(ResolvePath(Params[0].Value));
   end;
 
   Result := caNone;
@@ -2381,7 +2380,7 @@ begin
       LastReadModTime := Int64(LastReadFileData.ftLastWriteTime);
       if not Assigned(LastReadStrings) then
         LastReadStrings := TStringList.Create;  // Destroyed in the Unit's Finalize section
-      LastReadStrings.LoadFromFile(Params[0].Value);
+      LoadTextFile(LastReadStrings, Params[0].Value);
     end;
 
     ConvertToNumber(Params[2].Value, Line);
@@ -2408,7 +2407,7 @@ var
 begin
   fileData := TStringList.Create;
 
-  if not (FileExists(Params[0].Value)) then
+  if not (TWXFiles.FileExists(Params[0].Value)) then
   begin
   // MB - I am not sure why this is coded as a HARD crash and exit
   //  raise EScriptError.Create('File ''' + Params[0].Value + ''' not found');
@@ -2425,7 +2424,7 @@ begin
   else
   begin
     try
-      fileData.LoadFromFile(Params[0].Value);
+      LoadTextFile(fileData, Params[0].Value);
       TVarParam(Params[1]).SetArrayFromStrings(fileData);
       Params[1].Value := IntToStr(fileData.Count);
     finally
@@ -2442,7 +2441,7 @@ begin
   // EP - Safety: Make sure the target is not in a parent directory
   if (Copy(Params[0].Value, 0, 3) <> '..\') then
   begin
-    RemoveDir(Params[0].Value);
+    RemoveDir(ResolvePath(Params[0].Value));
   end;
 
   Result := caNone;
@@ -2452,7 +2451,7 @@ function CmdRename(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: rename <oldfile> <newfile>
 
-  if not (RenameFile(Params[0].Value, Params[1].Value)) then
+  if not (RenameFile(ResolvePath(Params[0].Value), ResolvePath(Params[1].Value))) then
     EScriptError.Create('Cannot rename file ''' + Params[0].Value + '''');
 
   Result := caNone;
@@ -2631,7 +2630,7 @@ begin
     else
       Params[0].Value := '0';
 
-  INI := TINIFile.Create(TScript(Script).ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  INI := TINIFile.Create(ResolvePath(TScript(Script).ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
 
   try
     INI.WriteString('Variables', TVarParam(Params[0]).Name, Params[0].Value);
@@ -3183,7 +3182,7 @@ var
   IniFile : TIniFile;
   I : Integer;
 begin
-  IniFile := TIniFile.Create(GetCurrentDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(GetCurrentDir + '\twxp.cfg'));
   Command := uppercase(Params[0].Value);
 
   try
@@ -3354,11 +3353,11 @@ begin
     Text := Text + Params[I].Value;
 
   
-  if not directoryexists(ExtractFileDir(Params[0].Value)) then
-    CreateDir(ExtractFileDir(Params[0].Value));
+  if not DirectoryExists(ResolvePath(ExtractFileDir(Params[0].Value))) then
+    CreateDir(ResolvePath(ExtractFileDir(Params[0].Value)));
 
-  SetCurrentDir(TScript(Script).ProgramDir);
-  AssignFile(F, Params[0].Value);
+  SetCurrentDir(ResolvePath(TScript(Script).ProgramDir));
+  AssignFile(F, ResolvePath(Params[0].Value));
 
 {$I-}
   Append(F);
@@ -3400,11 +3399,11 @@ begin
 
 
 
-  if not directoryexists(ExtractFileDir(Params[0].Value)) then
-    CreateDir(ExtractFileDir(Params[0].Value));
+  if not DirectoryExists(ResolvePath(ExtractFileDir(Params[0].Value))) then
+    CreateDir(ResolvePath(ExtractFileDir(Params[0].Value)));
 
-  SetCurrentDir(TScript(Script).ProgramDir);
-  AssignFile(F, Params[0].Value);
+  SetCurrentDir(ResolvePath(TScript(Script).ProgramDir));
+  AssignFile(F, ResolvePath(Params[0].Value));
 
 {$I-}
   Append(F);
@@ -3504,7 +3503,7 @@ var
    SectionList : TStringList;
    I : Integer;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
   NextBot := '';
 
   if (Length(Params) > 0) and (Params[0].Value <> '') and (Params[0].Value <> '0') then
@@ -3522,7 +3521,7 @@ begin
           BotScript  := IniFile.ReadString(Section, 'Script', '');
 
           ExtractStrings([','], [], PChar(BotScript), ScriptList);
-          if FileExists (TWXGUI.ProgramDir + '\scripts\' + ScriptList[0]) then
+          if TWXFiles.FileExists(TWXGUI.ProgramDir + '\scripts\' + ScriptList[0]) then
             NextBot := BotScript;
         end;
       end;
@@ -3550,7 +3549,7 @@ begin
 
           ScriptList.Clear();
           ExtractStrings([','], [], PChar(BotScript), ScriptList);
-          if FileExists (TWXGUI.ProgramDir + '\scripts\' + ScriptList[0]) then
+          if TWXFiles.FileExists(TWXGUI.ProgramDir + '\scripts\' + ScriptList[0]) then
           begin
             BotList.add(BotScript);
           end;
@@ -3604,8 +3603,8 @@ var
    SectionList,
    FileData     : TStringList;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
-  INI := TINIFile.Create(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
+  INI := TINIFile.Create(ResolvePath(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
 
   fileData := TStringList.Create;
 
@@ -3630,11 +3629,11 @@ begin
           begin
             FileName := StringReplace(NameVar, 'FILE:', '', [rfReplaceAll, rfIgnoreCase]);
             FileName := StringReplace(FileName, '{GAME}', StringReplace(StripFileExtension(TWXDatabase.DatabaseName),'data\', '', [rfReplaceAll, rfIgnoreCase]), [rfReplaceAll, rfIgnoreCase]);
-            if (FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
+            if (TWXFiles.FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
             begin
               try
                 fileData.Clear();
-                fileData.LoadFromFile(TWXGUI.ProgramDir + '\' + FileName);
+                LoadTextFile(fileData, TWXGUI.ProgramDir + '\' + FileName);
                 BotName := '~f{~c' + fileData[0] + '~f}';
               finally
               end;
@@ -3645,7 +3644,7 @@ begin
             BotName := '~f{~c~f}';
 
 
-        if FileExists (TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
+        if TWXFiles.FileExists(TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
         begin
           if Pos(LowerCase(ScriptFile), LowerCase(TWXInterpreter.ActiveBotScript)) > 0 then
             //BotList.add(Format('~D>~C%-8s ~G%s', [Alias, BotName]))
@@ -3887,7 +3886,7 @@ function CmdDirExists(Script : TObject; Params : array of TCmdParam) : TCmdActio
 begin
   // CMD: dirExists var <filename>
 
-  if (directoryexists(Params[1].Value)) then
+  if (DirectoryExists(ResolvePath(Params[1].Value))) then
     Params[0].Value := '1'
   else
     Params[0].Value := '0';
@@ -3938,7 +3937,7 @@ begin
   if Params[0].Value = 'ALL' then
   begin
     InstanceList := TStringList.Create;
-    IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
+    IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
     try
       IniFile.ReadSection('Instances',InstanceList);
       for Instance in InstanceList do
@@ -3979,7 +3978,7 @@ begin
   end
   else
   begin
-    IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
+    IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
     try
       Instance := StripFileExtension(ShortFilename(Params[0].Value));
       ProcessID := IniFile.ReadInteger('Instances', Instance, 0);
@@ -4056,26 +4055,26 @@ var
 begin
     TWXServer.ClientMessage('Clearing script data files.');
     try
-      if findfirst(TWXGUI.ProgramDir + '\*_' + Name + '*.*', faAnyFile, searchFile) = 0 then
+      if TWXFiles.FindFirst(TWXGUI.ProgramDir + '\*_' + Name + '*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(pchar(searchFile.Name));
-      until FindNext(searchFile) <> 0;
-      SysUtils.FindClose(searchFile);
+        DeleteFile(ResolvePath(searchFile.Name));
+      until TWXFiles.FindNext(searchFile) <> 0;
+      TWXFiles.FindClose(searchFile);
 
-      if findfirst(TWXGUI.ProgramDir + '\data\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
+      if TWXFiles.FindFirst(TWXGUI.ProgramDir + '\data\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(pchar(TWXGUI.ProgramDir + '\data\' + Name + '\' + searchFile.Name));
-      until FindNext(searchFile) <> 0;
-      SysUtils.FindClose(searchFile);
+        DeleteFile(ResolvePath(TWXGUI.ProgramDir + '\data\' + Name + '\' + searchFile.Name));
+      until TWXFiles.FindNext(searchFile) <> 0;
+      TWXFiles.FindClose(searchFile);
 
-      if findfirst(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
+      if TWXFiles.FindFirst(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(pchar(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name + '\' + searchFile.Name));
-      until FindNext(searchFile) <> 0;
-      SysUtils.FindClose(searchFile);
-      RemoveDir(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name);
+        DeleteFile(ResolvePath(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name + '\' + searchFile.Name));
+      until TWXFiles.FindNext(searchFile) <> 0;
+      TWXFiles.FindClose(searchFile);
+      RemoveDir(ResolvePath(TWXGUI.ProgramDir + '\scripts\Mombot\Games\' + Name));
     finally
-      SysUtils.FindClose(searchFile);
+      TWXFiles.FindClose(searchFile);
     end;
 end;
 
@@ -4134,7 +4133,7 @@ begin
   IF I < Length(params) then
     Head^ := GetDatabaseParams(Head^, Params, I);
 
-  if FileExists('data\' + Database + '.xdb') = FALSE then
+  if TWXFiles.FileExists('data\' + Database + '.xdb') = FALSE then
   begin
     try
       TWXDatabase.CreateDatabase('data\' + Database + '.xdb', Head^);
@@ -4160,7 +4159,7 @@ begin
   if UpperCase(DB) = UpperCase(Database) then
     TWXDatabase.CloseDatabase;
 
-  if not FileExists('data\' + Database + '.xdb') then
+  if not TWXFiles.FileExists('data\' + Database + '.xdb') then
   begin
     TWXServer.ClientMessage('Error: ' + ANSI_7 + 'Database ' + Database + ' does not exist.');
     Exit;
@@ -4179,11 +4178,11 @@ begin
 
   // delete selected database and refresh headers held in memory
   TWXServer.ClientMessage('Deleting database: ' + ANSI_7 + Database);
-  SetCurrentDir(TWXGUI.ProgramDir);
-  DeleteFile(pchar('data\' + Database + '.xdb'));
+  SetCurrentDir(ResolvePath(TWXGUI.ProgramDir));
+  DeleteFile(ResolvePath('data\' + Database + '.xdb'));
 
   try
-    DeleteFile(pchar('data\' + Database + '.cfg'));
+    DeleteFile(ResolvePath('data\' + Database + '.cfg'));
   except
     // don't throw an error if couldn't delete .cfg file
   end;
@@ -4193,7 +4192,7 @@ begin
   begin
     // mb - delete script data
     ClearScriptData(Database);
-    RemoveDir(TWXGUI.ProgramDir + '\data\' + Database);
+    RemoveDir(ResolvePath(TWXGUI.ProgramDir + '\data\' + Database));
   end;
   Result := caNone;
 end;
@@ -4213,7 +4212,7 @@ begin
     TWXDatabase.CloseDatabase;
 
   try
-    AssignFile(F, 'data\' + Database + '.xdb');
+    AssignFile(F, ResolvePath('data\' + Database + '.xdb'));
     Reset(F, 1);
     BlockRead(F, Head, SizeOf(TDataHeader));
   finally
@@ -4223,7 +4222,7 @@ begin
   Head := GetDatabaseParams(Head, Params, 1);
 
   try
-    AssignFile(F, 'data\' + Database + '.xdb');
+    AssignFile(F, ResolvePath('data\' + Database + '.xdb'));
     Reset(F, 1);
     BlockWrite(F, Head, SizeOf(TDataHeader));
   finally
@@ -4244,11 +4243,11 @@ begin
   Mask := 'data\*.xdb';
   List := TStringList.Create;
   try
-    if SysUtils.FindFirst(Mask, faAnyFile and not faDirectory, SearchRec) = 0 then
+    if TWXFiles.FindFirst(Mask, faAnyFile and not faDirectory, SearchRec) = 0 then
     repeat
       List.Add(SearchRec.Name);
-    until SysUtils.FindNext(SearchRec) <> 0;
-    SysUtils.FindClose(SearchRec);
+    until TWXFiles.FindNext(SearchRec) <> 0;
+    TWXFiles.FindClose(SearchRec);
 
     TVarParam(Params[0]).SetArrayFromStrings(List);
     Params[0].Value := IntToStr(List.Count);
@@ -4293,7 +4292,7 @@ begin
   if UpperCase(DB) = UpperCase(Database) then
     TWXDatabase.CloseDatabase;
 
-  if not FileExists('data\' + Database + '.xdb') then
+  if not TWXFiles.FileExists('data\' + Database + '.xdb') then
   begin
     TWXServer.ClientMessage('Error: ' + ANSI_7 + 'Database ' + Database + ' does not exist.');
     Exit;
@@ -4309,7 +4308,7 @@ begin
   CloseHandle(HFileRes);
 
   try
-    AssignFile(F, 'data\' + Database + '.xdb');
+    AssignFile(F, ResolvePath('data\' + Database + '.xdb'));
     Reset(F, 1);
     BlockRead(F, Head, SizeOf(TDataHeader));
   finally
@@ -4320,11 +4319,11 @@ begin
 
   // delete selected database and refresh headers held in memory
   TWXServer.ClientMessage('Resetting database: ' + ANSI_7 + Database);
-  SetCurrentDir(TWXGUI.ProgramDir);
-  DeleteFile(pchar('data\' + Database + '.xdb'));
+  SetCurrentDir(ResolvePath(TWXGUI.ProgramDir));
+  DeleteFile(ResolvePath('data\' + Database + '.xdb'));
 
   try
-    DeleteFile(pchar('data\' + Database + '.cfg'));
+    DeleteFile(ResolvePath('data\' + Database + '.cfg'));
   except
     // don't throw an error if couldn't delete .cfg file
   end;
@@ -4333,7 +4332,7 @@ begin
   begin
     // mb - delete script data
     ClearScriptData(Database);
-    RemoveDir(TWXGUI.ProgramDir + '\data\' + Database);
+    RemoveDir(ResolvePath(TWXGUI.ProgramDir + '\data\' + Database));
   end;
 
   try
@@ -4450,13 +4449,13 @@ begin
     FileName := TScript(Script).ProgramDir + '\scripts\' +
                 TWXInterpreter.ActiveBotDir + '\help\' + Params[1].Value + '.txt';
 
-    if (not FileExists(FileName)) or (PARM1 = '?') then
+    if (not TWXFiles.FileExists(FileName)) or (PARM1 = '?') then
     begin
       S := Params[1].Value + ' - ' + Params[0].Value;
       TWXExtractor.StripANSI(S);
 
       try
-        FS := TFileStream.Create(Filename, fmCreate or fmOpenReadWrite);
+        FS := TFileStream.Create(ResolvePath(Filename), fmCreate or fmOpenReadWrite);
         try
           FS.Write(S, SizeOf(S));
         finally
@@ -5792,8 +5791,8 @@ var
    SectionList  : TStringList;
    FileData : TStringList;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
-  INI := TINIFile.Create(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
+  INI := TINIFile.Create(ResolvePath(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
 
   try
     SectionList := TStringList.Create;
@@ -5815,11 +5814,11 @@ begin
           begin
             FileName := StringReplace(NameVar, 'FILE:', '', [rfReplaceAll, rfIgnoreCase]);
             FileName := StringReplace(FileName, '{GAME}', StringReplace(StripFileExtension(TWXDatabase.DatabaseName),'data\', '', [rfReplaceAll, rfIgnoreCase]), [rfReplaceAll, rfIgnoreCase]);
-            if (FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
+            if (TWXFiles.FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
             begin
               try
                 fileData := TStringList.Create;
-                fileData.LoadFromFile(TWXGUI.ProgramDir + '\' + FileName);
+                LoadTextFile(fileData, TWXGUI.ProgramDir + '\' + FileName);
                 BotName := '~3{~4' + fileData[0] + '~3}';
               finally
                 fileData.Free;
@@ -5830,7 +5829,7 @@ begin
 //        if BotName = '~c{~f0~c}' then
 //          BotName := '~c{}';
 
-        if FileExists (TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
+        if TWXFiles.FileExists(TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
         begin
           BotList := BotList + Format('  %-14s ~1%-6s ~2%s', [BotName, Alias, Name]);
           if Pos(LowerCase(ScriptFile), LowerCase(TWXInterpreter.ActiveBotScript)) > 0 then
@@ -5854,7 +5853,7 @@ var
    Section      : String;
    SectionList  : TStringList;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
   BotCount := 0;
 
   try
@@ -5866,7 +5865,7 @@ begin
       begin
         ScriptFile  := IniFile.ReadString(Section, 'Script', '');
 
-        if FileExists (TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
+        if TWXFiles.FileExists(TWXGUI.ProgramDir + '\scripts\' + ScriptFile) then
           inc(BotCount);
       end;
     end;
