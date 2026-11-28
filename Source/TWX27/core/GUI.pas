@@ -27,23 +27,18 @@ unit GUI;
 
 interface
 
+// Port: TModGUI stays the persisted module (its class name and published properties are part of
+// the settings file, docs/decisions.md). The forms are gone from core: every GUI action is
+// forwarded to the ITWXGUI backend (TWXGUIIntf; TNullGUI headless, the LCL backend in Phase 4).
+// TGUIFormType moved to TWXGUIIntf (the backend interface needs it).
+
 uses
   Classes,
   Core,
-  Dialogs,
-  Script,
-  Forms,
-  FormSetup,
-  FormAbout,
-  FormLicense,
-  FormMain,
-  FormHistory,
-  FormScript;
+  TWXGUIIntf,
+  Script;
 
 type
-  TGUIFormType = (gfMain, gfSetup, gfAbout, gfLicense, gfHistory);
-  TGUIFormClass = class of TForm;
-
   TModGUI = class(TTWXModule, ITWXGlobals)
   private
     FProgramDir: string;
@@ -51,13 +46,12 @@ type
     FlistenPort: Integer;
     FStartupScripts: TStringList;
     FCmdLine: string;
-    FGUIForms: array[TGUIFormType] of TForm;
     FConnected: Boolean;
     FFirstLoad: Boolean;
+    FRecording: Boolean;
 
     function GetConnected: Boolean;
     procedure SetConnected(Value: Boolean);
-    function GUIFormFactory(GUIFormType: TGUIFormType): TForm;
     function GetFormEnabled(FormType: TGUIFormType): Boolean;
     procedure SetFormEnabled(FormType: TGUIFormType; Enabled: Boolean);
     procedure SetDatabaseName(const Value: string);
@@ -71,8 +65,6 @@ type
     { ITWXGlobals }
     function GetProgramDir: string;
     procedure SetProgramDir(const Value: string);
-
-    property GUIForms[TGUIFormType: TGUIFormType]: TForm read GUIFormFactory;
   public
     procedure LoadTrayIcon(const Value: string);
     procedure AfterConstruction; override;
@@ -95,18 +87,7 @@ type
     property FirstLoad: Boolean read FFirstLoad write FFirstLoad;
   end;
 
-const
-  TGUIForms: array[TGUIFormType] of TGUIFormClass = (TfrmMain, TfrmSetup, TfrmAbout,TfrmLicense, TfrmHistory);
-
 implementation
-
-function TModGUI.GUIFormFactory(GUIFormType: TGUIFormType): TForm;
-begin
-  if not Assigned(FGUIForms[GUIFormType]) then
-    FGUIForms[GUIFormType] := TGUIForms[GUIFormType].Create(Self);
-
-  Result := FGUIForms[GUIFormType];
-end;
 
 function TModGUI.GetProgramDir: string;
 begin
@@ -124,21 +105,22 @@ begin
 
   // set defaults
   FirstLoad := True;
+  FRecording := True; // gui/FormMain.dfm: miRecording.Checked = True
 end;
 
 procedure TModGUI.ShowForm(FormType: TGUIFormType);
 begin
-  GUIForms[FormType].Show;
+  TWXGUIBackend.ShowForm(FormType);
 end;
 
 procedure TModGUI.SetFormEnabled(FormType: TGUIFormType; Enabled: Boolean);
 begin
-  GUIForms[FormType].Enabled := Enabled;
+  TWXGUIBackend.SetFormEnabled(FormType, Enabled);
 end;
 
 function TModGUI.GetFormEnabled(FormType: TGUIFormType): Boolean;
 begin
-  Result := GUIForms[FormType].Enabled;
+  Result := TWXGUIBackend.GetFormEnabled(FormType);
 end;
 
 procedure TModGUI.SetDatabaseName(const Value : string);
@@ -165,24 +147,26 @@ end;
 
 procedure TModGUI.SetTrayHint(const Value : string);
 begin
-  TfrmMain(GUIForms[gfMain]).TrayHint := Value;
-  TfrmMain(GUIForms[gfMain]).Caption := DatabaseName;
+  // was frmMain.TrayHint := Value; frmMain.Caption := DatabaseName
+  TWXGUIBackend.SetTrayHint(Value, DatabaseName);
 end;
 
 procedure TModGUI.LoadTrayIcon(const Value : string);
 begin
-  TfrmMain(GUIForms[gfMain]).LoadTrayIcon(Value);
+  TWXGUIBackend.LoadTrayIcon(Value);
 end;
 
 
 function TModGUI.GetRecording: Boolean;
 begin
-  Result := TfrmMain(GUIForms[gfMain]).miRecording.Checked;
+  // was frmMain.miRecording.Checked (the menu item held the state); the module holds it now
+  Result := FRecording;
 end;
 
 procedure TModGUI.SetRecording(Value: Boolean);
 begin
-  TfrmMain(GUIForms[gfMain]).miRecording.Checked := Value;
+  FRecording := Value;
+  TWXGUIBackend.SetRecording(Value);
 end;
 
 
@@ -202,17 +186,17 @@ end;
 procedure TModGUI.AddToHistory(HistoryType: THistoryType; const Value: string);
 begin
   // add this stuff to the history form
-  TfrmHistory(GUIForms[gfHistory]).AddToHistory(HistoryType, Value);
+  TWXGUIBackend.AddToHistory(HistoryType, Value);
 end;
 
 procedure TModGUI.AddScriptMenu(Script: TScript);
 begin
-  TfrmMain(GUIForms[gfMain]).AddScriptMenu(Script);
+  TWXGUIBackend.AddScriptMenu(Script);
 end;
 
 procedure TModGUI.RemoveScriptMenu(Script: TScript);
 begin
-  TfrmMain(GUIForms[gfMain]).RemoveScriptMenu(Script);
+  TWXGUIBackend.RemoveScriptMenu(Script);
 end;
 
 procedure TModGUI.StateValuesLoaded;
