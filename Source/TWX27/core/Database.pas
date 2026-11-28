@@ -26,6 +26,8 @@ received this source in.
 unit
   Database;
 
+{$I twx.inc}
+
 interface
 
 uses
@@ -275,6 +277,155 @@ uses
   TWXGUIIntf,
   Ansi,
   TWXFiles;
+
+  // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
+type
+  PLayoutTDataHeader = ^TDataHeader;
+  PLayoutTSpaceObject = ^TSpaceObject;
+  PLayoutTTrader = ^TTrader;
+  PLayoutTShip = ^TShip;
+  PLayoutTPort = ^TPort;
+  PLayoutTSector = ^TSector;
+  PLayoutTPlanet = ^TPlanet;
+  PLayoutTSectorVar = ^TSectorVar;
+const
+  LayoutOfs_TDataHeader_ProgramName = PtrUInt(@PLayoutTDataHeader(nil)^.ProgramName);
+  LayoutOfs_TDataHeader_Version = PtrUInt(@PLayoutTDataHeader(nil)^.Version);
+  LayoutOfs_TDataHeader_Sectors = PtrUInt(@PLayoutTDataHeader(nil)^.Sectors);
+  LayoutOfs_TDataHeader_StarDock = PtrUInt(@PLayoutTDataHeader(nil)^.StarDock);
+  LayoutOfs_TDataHeader_AlphaCentauri = PtrUInt(@PLayoutTDataHeader(nil)^.AlphaCentauri);
+  LayoutOfs_TDataHeader_Rylos = PtrUInt(@PLayoutTDataHeader(nil)^.Rylos);
+  LayoutOfs_TDataHeader_Address = PtrUInt(@PLayoutTDataHeader(nil)^.Address);
+  LayoutOfs_TDataHeader_Description = PtrUInt(@PLayoutTDataHeader(nil)^.Description);
+  LayoutOfs_TDataHeader_ServerPort = PtrUInt(@PLayoutTDataHeader(nil)^.ServerPort);
+  LayoutOfs_TDataHeader_ListenPort = PtrUInt(@PLayoutTDataHeader(nil)^.ListenPort);
+  LayoutOfs_TDataHeader_LoginScript = PtrUInt(@PLayoutTDataHeader(nil)^.LoginScript);
+  LayoutOfs_TDataHeader_Password = PtrUInt(@PLayoutTDataHeader(nil)^.Password);
+  LayoutOfs_TDataHeader_LoginName = PtrUInt(@PLayoutTDataHeader(nil)^.LoginName);
+  LayoutOfs_TDataHeader_Game = PtrUInt(@PLayoutTDataHeader(nil)^.Game);
+  LayoutOfs_TDataHeader_IconFile = PtrUInt(@PLayoutTDataHeader(nil)^.IconFile);
+  LayoutOfs_TDataHeader_UseRLogin = PtrUInt(@PLayoutTDataHeader(nil)^.UseRLogin);
+  LayoutOfs_TDataHeader_UseLogin = PtrUInt(@PLayoutTDataHeader(nil)^.UseLogin);
+  LayoutOfs_TDataHeader_RobFactor = PtrUInt(@PLayoutTDataHeader(nil)^.RobFactor);
+  LayoutOfs_TDataHeader_StealFactor = PtrUInt(@PLayoutTDataHeader(nil)^.StealFactor);
+  LayoutOfs_TDataHeader_LastPortCIM = PtrUInt(@PLayoutTDataHeader(nil)^.LastPortCIM);
+  LayoutOfs_TSpaceObject_Quantity = PtrUInt(@PLayoutTSpaceObject(nil)^.Quantity);
+  LayoutOfs_TSpaceObject_Owner = PtrUInt(@PLayoutTSpaceObject(nil)^.Owner);
+  LayoutOfs_TSpaceObject_FigType = PtrUInt(@PLayoutTSpaceObject(nil)^.FigType);
+  LayoutOfs_TTrader_Name = PtrUInt(@PLayoutTTrader(nil)^.Name);
+  LayoutOfs_TTrader_ShipType = PtrUInt(@PLayoutTTrader(nil)^.ShipType);
+  LayoutOfs_TTrader_ShipName = PtrUInt(@PLayoutTTrader(nil)^.ShipName);
+  LayoutOfs_TTrader_Figs = PtrUInt(@PLayoutTTrader(nil)^.Figs);
+  LayoutOfs_TTrader_NextTrader = PtrUInt(@PLayoutTTrader(nil)^.NextTrader);
+  LayoutOfs_TShip_Name = PtrUInt(@PLayoutTShip(nil)^.Name);
+  LayoutOfs_TShip_Owner = PtrUInt(@PLayoutTShip(nil)^.Owner);
+  LayoutOfs_TShip_ShipType = PtrUInt(@PLayoutTShip(nil)^.ShipType);
+  LayoutOfs_TShip_Figs = PtrUInt(@PLayoutTShip(nil)^.Figs);
+  LayoutOfs_TShip_NextShip = PtrUInt(@PLayoutTShip(nil)^.NextShip);
+  LayoutOfs_TPort_Name = PtrUInt(@PLayoutTPort(nil)^.Name);
+  LayoutOfs_TPort_Dead = PtrUInt(@PLayoutTPort(nil)^.Dead);
+  LayoutOfs_TPort_BuildTime = PtrUInt(@PLayoutTPort(nil)^.BuildTime);
+  LayoutOfs_TPort_ClassIndex = PtrUInt(@PLayoutTPort(nil)^.ClassIndex);
+  LayoutOfs_TPort_BuyProduct = PtrUInt(@PLayoutTPort(nil)^.BuyProduct);
+  LayoutOfs_TPort_ProductPercent = PtrUInt(@PLayoutTPort(nil)^.ProductPercent);
+  LayoutOfs_TPort_ProductAmount = PtrUInt(@PLayoutTPort(nil)^.ProductAmount);
+  LayoutOfs_TPort_UpDate = PtrUInt(@PLayoutTPort(nil)^.UpDate);
+  LayoutOfs_TSector_Warp = PtrUInt(@PLayoutTSector(nil)^.Warp);
+  LayoutOfs_TSector_SPort = PtrUInt(@PLayoutTSector(nil)^.SPort);
+  LayoutOfs_TSector_NavHaz = PtrUInt(@PLayoutTSector(nil)^.NavHaz);
+  LayoutOfs_TSector_Figs = PtrUInt(@PLayoutTSector(nil)^.Figs);
+  LayoutOfs_TSector_Mines_Armid = PtrUInt(@PLayoutTSector(nil)^.Mines_Armid);
+  LayoutOfs_TSector_Mines_Limpet = PtrUInt(@PLayoutTSector(nil)^.Mines_Limpet);
+  LayoutOfs_TSector_Constellation = PtrUInt(@PLayoutTSector(nil)^.Constellation);
+  LayoutOfs_TSector_Beacon = PtrUInt(@PLayoutTSector(nil)^.Beacon);
+  LayoutOfs_TSector_UpDate = PtrUInt(@PLayoutTSector(nil)^.UpDate);
+  LayoutOfs_TSector_Anomaly = PtrUInt(@PLayoutTSector(nil)^.Anomaly);
+  LayoutOfs_TSector_Density = PtrUInt(@PLayoutTSector(nil)^.Density);
+  LayoutOfs_TSector_Warps = PtrUInt(@PLayoutTSector(nil)^.Warps);
+  LayoutOfs_TSector_Explored = PtrUInt(@PLayoutTSector(nil)^.Explored);
+  LayoutOfs_TSector_Ships = PtrUInt(@PLayoutTSector(nil)^.Ships);
+  LayoutOfs_TSector_Traders = PtrUInt(@PLayoutTSector(nil)^.Traders);
+  LayoutOfs_TSector_Planets = PtrUInt(@PLayoutTSector(nil)^.Planets);
+  LayoutOfs_TSector_Vars = PtrUInt(@PLayoutTSector(nil)^.Vars);
+  LayoutOfs_TPlanet_Name = PtrUInt(@PLayoutTPlanet(nil)^.Name);
+  LayoutOfs_TPlanet_NextPlanet = PtrUInt(@PLayoutTPlanet(nil)^.NextPlanet);
+  LayoutOfs_TSectorVar_VarName = PtrUInt(@PLayoutTSectorVar(nil)^.VarName);
+  LayoutOfs_TSectorVar_Value = PtrUInt(@PLayoutTSectorVar(nil)^.Value);
+  LayoutOfs_TSectorVar_NextVar = PtrUInt(@PLayoutTSectorVar(nil)^.NextVar);
+{$IF SizeOf(TDataHeader) <> 720}{$ERROR layout: SizeOf(TDataHeader) <> 720}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_ProgramName <> 0}{$ERROR layout: TDataHeader.ProgramName offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Version <> 13}{$ERROR layout: TDataHeader.Version offset <> 13}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Sectors <> 14}{$ERROR layout: TDataHeader.Sectors offset <> 14}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_StarDock <> 16}{$ERROR layout: TDataHeader.StarDock offset <> 16}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_AlphaCentauri <> 18}{$ERROR layout: TDataHeader.AlphaCentauri offset <> 18}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Rylos <> 20}{$ERROR layout: TDataHeader.Rylos offset <> 20}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Address <> 22}{$ERROR layout: TDataHeader.Address offset <> 22}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Description <> 63}{$ERROR layout: TDataHeader.Description offset <> 63}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_ServerPort <> 104}{$ERROR layout: TDataHeader.ServerPort offset <> 104}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_ListenPort <> 106}{$ERROR layout: TDataHeader.ListenPort offset <> 106}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_LoginScript <> 108}{$ERROR layout: TDataHeader.LoginScript offset <> 108}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Password <> 364}{$ERROR layout: TDataHeader.Password offset <> 364}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_LoginName <> 405}{$ERROR layout: TDataHeader.LoginName offset <> 405}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_Game <> 446}{$ERROR layout: TDataHeader.Game offset <> 446}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_IconFile <> 447}{$ERROR layout: TDataHeader.IconFile offset <> 447}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_UseRLogin <> 703}{$ERROR layout: TDataHeader.UseRLogin offset <> 703}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_UseLogin <> 704}{$ERROR layout: TDataHeader.UseLogin offset <> 704}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_RobFactor <> 705}{$ERROR layout: TDataHeader.RobFactor offset <> 705}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_StealFactor <> 706}{$ERROR layout: TDataHeader.StealFactor offset <> 706}{$ENDIF}
+{$IF LayoutOfs_TDataHeader_LastPortCIM <> 712}{$ERROR layout: TDataHeader.LastPortCIM offset <> 712}{$ENDIF}
+{$IF SizeOf(TSpaceObject) <> 48}{$ERROR layout: SizeOf(TSpaceObject) <> 48}{$ENDIF}
+{$IF LayoutOfs_TSpaceObject_Quantity <> 0}{$ERROR layout: TSpaceObject.Quantity offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TSpaceObject_Owner <> 4}{$ERROR layout: TSpaceObject.Owner offset <> 4}{$ENDIF}
+{$IF LayoutOfs_TSpaceObject_FigType <> 45}{$ERROR layout: TSpaceObject.FigType offset <> 45}{$ENDIF}
+{$IF SizeOf(TTrader) <> 132}{$ERROR layout: SizeOf(TTrader) <> 132}{$ENDIF}
+{$IF LayoutOfs_TTrader_Name <> 0}{$ERROR layout: TTrader.Name offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TTrader_ShipType <> 41}{$ERROR layout: TTrader.ShipType offset <> 41}{$ENDIF}
+{$IF LayoutOfs_TTrader_ShipName <> 82}{$ERROR layout: TTrader.ShipName offset <> 82}{$ENDIF}
+{$IF LayoutOfs_TTrader_Figs <> 124}{$ERROR layout: TTrader.Figs offset <> 124}{$ENDIF}
+{$IF LayoutOfs_TTrader_NextTrader <> 128}{$ERROR layout: TTrader.NextTrader offset <> 128}{$ENDIF}
+{$IF SizeOf(TShip) <> 132}{$ERROR layout: SizeOf(TShip) <> 132}{$ENDIF}
+{$IF LayoutOfs_TShip_Name <> 0}{$ERROR layout: TShip.Name offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TShip_Owner <> 41}{$ERROR layout: TShip.Owner offset <> 41}{$ENDIF}
+{$IF LayoutOfs_TShip_ShipType <> 82}{$ERROR layout: TShip.ShipType offset <> 82}{$ENDIF}
+{$IF LayoutOfs_TShip_Figs <> 124}{$ERROR layout: TShip.Figs offset <> 124}{$ENDIF}
+{$IF LayoutOfs_TShip_NextShip <> 128}{$ERROR layout: TShip.NextShip offset <> 128}{$ENDIF}
+{$IF SizeOf(TPort) <> 64}{$ERROR layout: SizeOf(TPort) <> 64}{$ENDIF}
+{$IF LayoutOfs_TPort_Name <> 0}{$ERROR layout: TPort.Name offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TPort_Dead <> 41}{$ERROR layout: TPort.Dead offset <> 41}{$ENDIF}
+{$IF LayoutOfs_TPort_BuildTime <> 42}{$ERROR layout: TPort.BuildTime offset <> 42}{$ENDIF}
+{$IF LayoutOfs_TPort_ClassIndex <> 43}{$ERROR layout: TPort.ClassIndex offset <> 43}{$ENDIF}
+{$IF LayoutOfs_TPort_BuyProduct <> 44}{$ERROR layout: TPort.BuyProduct offset <> 44}{$ENDIF}
+{$IF LayoutOfs_TPort_ProductPercent <> 47}{$ERROR layout: TPort.ProductPercent offset <> 47}{$ENDIF}
+{$IF LayoutOfs_TPort_ProductAmount <> 50}{$ERROR layout: TPort.ProductAmount offset <> 50}{$ENDIF}
+{$IF LayoutOfs_TPort_UpDate <> 56}{$ERROR layout: TPort.UpDate offset <> 56}{$ENDIF}
+{$IF SizeOf(TSector) <> 352}{$ERROR layout: SizeOf(TSector) <> 352}{$ENDIF}
+{$IF LayoutOfs_TSector_Warp <> 0}{$ERROR layout: TSector.Warp offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TSector_SPort <> 16}{$ERROR layout: TSector.SPort offset <> 16}{$ENDIF}
+{$IF LayoutOfs_TSector_NavHaz <> 80}{$ERROR layout: TSector.NavHaz offset <> 80}{$ENDIF}
+{$IF LayoutOfs_TSector_Figs <> 84}{$ERROR layout: TSector.Figs offset <> 84}{$ENDIF}
+{$IF LayoutOfs_TSector_Mines_Armid <> 132}{$ERROR layout: TSector.Mines_Armid offset <> 132}{$ENDIF}
+{$IF LayoutOfs_TSector_Mines_Limpet <> 180}{$ERROR layout: TSector.Mines_Limpet offset <> 180}{$ENDIF}
+{$IF LayoutOfs_TSector_Constellation <> 228}{$ERROR layout: TSector.Constellation offset <> 228}{$ENDIF}
+{$IF LayoutOfs_TSector_Beacon <> 269}{$ERROR layout: TSector.Beacon offset <> 269}{$ENDIF}
+{$IF LayoutOfs_TSector_UpDate <> 312}{$ERROR layout: TSector.UpDate offset <> 312}{$ENDIF}
+{$IF LayoutOfs_TSector_Anomaly <> 320}{$ERROR layout: TSector.Anomaly offset <> 320}{$ENDIF}
+{$IF LayoutOfs_TSector_Density <> 324}{$ERROR layout: TSector.Density offset <> 324}{$ENDIF}
+{$IF LayoutOfs_TSector_Warps <> 328}{$ERROR layout: TSector.Warps offset <> 328}{$ENDIF}
+{$IF LayoutOfs_TSector_Explored <> 329}{$ERROR layout: TSector.Explored offset <> 329}{$ENDIF}
+{$IF LayoutOfs_TSector_Ships <> 332}{$ERROR layout: TSector.Ships offset <> 332}{$ENDIF}
+{$IF LayoutOfs_TSector_Traders <> 336}{$ERROR layout: TSector.Traders offset <> 336}{$ENDIF}
+{$IF LayoutOfs_TSector_Planets <> 340}{$ERROR layout: TSector.Planets offset <> 340}{$ENDIF}
+{$IF LayoutOfs_TSector_Vars <> 344}{$ERROR layout: TSector.Vars offset <> 344}{$ENDIF}
+{$IF SizeOf(TPlanet) <> 48}{$ERROR layout: SizeOf(TPlanet) <> 48}{$ENDIF}
+{$IF LayoutOfs_TPlanet_Name <> 0}{$ERROR layout: TPlanet.Name offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TPlanet_NextPlanet <> 44}{$ERROR layout: TPlanet.NextPlanet offset <> 44}{$ENDIF}
+{$IF SizeOf(TSectorVar) <> 56}{$ERROR layout: SizeOf(TSectorVar) <> 56}{$ENDIF}
+{$IF LayoutOfs_TSectorVar_VarName <> 0}{$ERROR layout: TSectorVar.VarName offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TSectorVar_Value <> 11}{$ERROR layout: TSectorVar.Value offset <> 11}{$ENDIF}
+{$IF LayoutOfs_TSectorVar_NextVar <> 52}{$ERROR layout: TSectorVar.NextVar offset <> 52}{$ENDIF}
+{$IF SizeOf(TFighterType) <> 1}{$ERROR layout: SizeOf(TFighterType) <> 1}{$ENDIF}
+{$IF SizeOf(TSectorExploredType) <> 1}{$ERROR layout: SizeOf(TSectorExploredType) <> 1}{$ENDIF}
+{$IF SizeOf(TProductType) <> 1}{$ERROR layout: SizeOf(TProductType) <> 1}{$ENDIF}
 
 type
   TWarpItem = class(TObject)

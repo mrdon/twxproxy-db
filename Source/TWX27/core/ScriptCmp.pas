@@ -191,6 +191,20 @@ uses
   Encryptor,
   TWXFiles;
 
+  // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
+type
+  PLayoutTScriptFileHeader = ^TScriptFileHeader;
+const
+  LayoutOfs_TScriptFileHeader_ProgramName = PtrUInt(@PLayoutTScriptFileHeader(nil)^.ProgramName);
+  LayoutOfs_TScriptFileHeader_Version = PtrUInt(@PLayoutTScriptFileHeader(nil)^.Version);
+  LayoutOfs_TScriptFileHeader_DescSize = PtrUInt(@PLayoutTScriptFileHeader(nil)^.DescSize);
+  LayoutOfs_TScriptFileHeader_CodeSize = PtrUInt(@PLayoutTScriptFileHeader(nil)^.CodeSize);
+{$IF SizeOf(TScriptFileHeader) <> 24}{$ERROR layout: SizeOf(TScriptFileHeader) <> 24}{$ENDIF}
+{$IF LayoutOfs_TScriptFileHeader_ProgramName <> 0}{$ERROR layout: TScriptFileHeader.ProgramName offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TScriptFileHeader_Version <> 12}{$ERROR layout: TScriptFileHeader.Version offset <> 12}{$ENDIF}
+{$IF LayoutOfs_TScriptFileHeader_DescSize <> 16}{$ERROR layout: TScriptFileHeader.DescSize offset <> 16}{$ENDIF}
+{$IF LayoutOfs_TScriptFileHeader_CodeSize <> 20}{$ERROR layout: TScriptFileHeader.CodeSize offset <> 20}{$ENDIF}
+
 
 // ***************************************************************
 // TVarParam implementation

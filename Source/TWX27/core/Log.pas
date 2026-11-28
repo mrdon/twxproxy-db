@@ -26,6 +26,8 @@ received this source in.
 unit
   Log;
 
+{$I twx.inc}
+
 interface
 
 uses
@@ -114,6 +116,18 @@ uses
   Utility,
   TWXPlat,
   TWXFiles;
+
+  // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
+type
+  PLayoutTLogEntry = ^TLogEntry;
+const
+  LayoutOfs_TLogEntry_Timestamp = PtrUInt(@PLayoutTLogEntry(nil)^.Timestamp);
+  LayoutOfs_TLogEntry_EntrySize = PtrUInt(@PLayoutTLogEntry(nil)^.EntrySize);
+  LayoutOfs_TLogEntry_Entry = PtrUInt(@PLayoutTLogEntry(nil)^.Entry);
+{$IF SizeOf(TLogEntry) <> 7}{$ERROR layout: SizeOf(TLogEntry) <> 7}{$ENDIF}
+{$IF LayoutOfs_TLogEntry_Timestamp <> 0}{$ERROR layout: TLogEntry.Timestamp offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TLogEntry_EntrySize <> 4}{$ERROR layout: TLogEntry.EntrySize offset <> 4}{$ENDIF}
+{$IF LayoutOfs_TLogEntry_Entry <> 6}{$ERROR layout: TLogEntry.Entry offset <> 6}{$ENDIF}
 
 procedure TModLog.AfterConstruction;
 begin

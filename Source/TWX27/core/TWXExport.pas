@@ -23,6 +23,8 @@ received this source in.
 }
 unit TWXExport;
 
+{$I twx.inc}
+
 // Export of .TWX files for other helpers
 
 interface
@@ -80,6 +82,72 @@ type
     density       : Integer; // Sector density (-1=Unknown)
     reserved      : array[0..23] of ShortInt; // Reserved for future use (Set to 0)
   end;
+
+  // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
+type
+  PLayoutTExportHeader = ^TExportHeader;
+  PLayoutTExportSector = ^TExportSector;
+const
+  LayoutOfs_TExportHeader_id = PtrUInt(@PLayoutTExportHeader(nil)^.id);
+  LayoutOfs_TExportHeader_time_created = PtrUInt(@PLayoutTExportHeader(nil)^.time_created);
+  LayoutOfs_TExportHeader_ver = PtrUInt(@PLayoutTExportHeader(nil)^.ver);
+  LayoutOfs_TExportHeader_sectors = PtrUInt(@PLayoutTExportHeader(nil)^.sectors);
+  LayoutOfs_TExportHeader_stardock = PtrUInt(@PLayoutTExportHeader(nil)^.stardock);
+  LayoutOfs_TExportHeader_cls0port_sol = PtrUInt(@PLayoutTExportHeader(nil)^.cls0port_sol);
+  LayoutOfs_TExportHeader_cls0port_alpha = PtrUInt(@PLayoutTExportHeader(nil)^.cls0port_alpha);
+  LayoutOfs_TExportHeader_cls0port_rylos = PtrUInt(@PLayoutTExportHeader(nil)^.cls0port_rylos);
+  LayoutOfs_TExportHeader_crc32 = PtrUInt(@PLayoutTExportHeader(nil)^.crc32);
+  LayoutOfs_TExportHeader_reserved = PtrUInt(@PLayoutTExportHeader(nil)^.reserved);
+  LayoutOfs_TExportSector_info = PtrUInt(@PLayoutTExportSector(nil)^.info);
+  LayoutOfs_TExportSector_navhaz = PtrUInt(@PLayoutTExportSector(nil)^.navhaz);
+  LayoutOfs_TExportSector_reserved2 = PtrUInt(@PLayoutTExportSector(nil)^.reserved2);
+  LayoutOfs_TExportSector_sector_update = PtrUInt(@PLayoutTExportSector(nil)^.sector_update);
+  LayoutOfs_TExportSector_ftrs = PtrUInt(@PLayoutTExportSector(nil)^.ftrs);
+  LayoutOfs_TExportSector_ftr_owner = PtrUInt(@PLayoutTExportSector(nil)^.ftr_owner);
+  LayoutOfs_TExportSector_ftr_type = PtrUInt(@PLayoutTExportSector(nil)^.ftr_type);
+  LayoutOfs_TExportSector_anom = PtrUInt(@PLayoutTExportSector(nil)^.anom);
+  LayoutOfs_TExportSector_armids = PtrUInt(@PLayoutTExportSector(nil)^.armids);
+  LayoutOfs_TExportSector_armid_owner = PtrUInt(@PLayoutTExportSector(nil)^.armid_owner);
+  LayoutOfs_TExportSector_limpets = PtrUInt(@PLayoutTExportSector(nil)^.limpets);
+  LayoutOfs_TExportSector_limpet_owner = PtrUInt(@PLayoutTExportSector(nil)^.limpet_owner);
+  LayoutOfs_TExportSector_port_amt = PtrUInt(@PLayoutTExportSector(nil)^.port_amt);
+  LayoutOfs_TExportSector_port_per = PtrUInt(@PLayoutTExportSector(nil)^.port_per);
+  LayoutOfs_TExportSector_warps = PtrUInt(@PLayoutTExportSector(nil)^.warps);
+  LayoutOfs_TExportSector_warp_sect = PtrUInt(@PLayoutTExportSector(nil)^.warp_sect);
+  LayoutOfs_TExportSector_port_update = PtrUInt(@PLayoutTExportSector(nil)^.port_update);
+  LayoutOfs_TExportSector_density = PtrUInt(@PLayoutTExportSector(nil)^.density);
+  LayoutOfs_TExportSector_reserved = PtrUInt(@PLayoutTExportSector(nil)^.reserved);
+{$IF SizeOf(TExportHeader) <> 256}{$ERROR layout: SizeOf(TExportHeader) <> 256}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_id <> 0}{$ERROR layout: TExportHeader.id offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_time_created <> 4}{$ERROR layout: TExportHeader.time_created offset <> 4}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_ver <> 8}{$ERROR layout: TExportHeader.ver offset <> 8}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_sectors <> 12}{$ERROR layout: TExportHeader.sectors offset <> 12}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_stardock <> 16}{$ERROR layout: TExportHeader.stardock offset <> 16}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_cls0port_sol <> 20}{$ERROR layout: TExportHeader.cls0port_sol offset <> 20}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_cls0port_alpha <> 24}{$ERROR layout: TExportHeader.cls0port_alpha offset <> 24}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_cls0port_rylos <> 28}{$ERROR layout: TExportHeader.cls0port_rylos offset <> 28}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_crc32 <> 32}{$ERROR layout: TExportHeader.crc32 offset <> 32}{$ENDIF}
+{$IF LayoutOfs_TExportHeader_reserved <> 36}{$ERROR layout: TExportHeader.reserved offset <> 36}{$ENDIF}
+{$IF SizeOf(TExportSector) <> 96}{$ERROR layout: SizeOf(TExportSector) <> 96}{$ENDIF}
+{$IF LayoutOfs_TExportSector_info <> 0}{$ERROR layout: TExportSector.info offset <> 0}{$ENDIF}
+{$IF LayoutOfs_TExportSector_navhaz <> 1}{$ERROR layout: TExportSector.navhaz offset <> 1}{$ENDIF}
+{$IF LayoutOfs_TExportSector_reserved2 <> 2}{$ERROR layout: TExportSector.reserved2 offset <> 2}{$ENDIF}
+{$IF LayoutOfs_TExportSector_sector_update <> 4}{$ERROR layout: TExportSector.sector_update offset <> 4}{$ENDIF}
+{$IF LayoutOfs_TExportSector_ftrs <> 8}{$ERROR layout: TExportSector.ftrs offset <> 8}{$ENDIF}
+{$IF LayoutOfs_TExportSector_ftr_owner <> 12}{$ERROR layout: TExportSector.ftr_owner offset <> 12}{$ENDIF}
+{$IF LayoutOfs_TExportSector_ftr_type <> 14}{$ERROR layout: TExportSector.ftr_type offset <> 14}{$ENDIF}
+{$IF LayoutOfs_TExportSector_anom <> 15}{$ERROR layout: TExportSector.anom offset <> 15}{$ENDIF}
+{$IF LayoutOfs_TExportSector_armids <> 16}{$ERROR layout: TExportSector.armids offset <> 16}{$ENDIF}
+{$IF LayoutOfs_TExportSector_armid_owner <> 18}{$ERROR layout: TExportSector.armid_owner offset <> 18}{$ENDIF}
+{$IF LayoutOfs_TExportSector_limpets <> 20}{$ERROR layout: TExportSector.limpets offset <> 20}{$ENDIF}
+{$IF LayoutOfs_TExportSector_limpet_owner <> 22}{$ERROR layout: TExportSector.limpet_owner offset <> 22}{$ENDIF}
+{$IF LayoutOfs_TExportSector_port_amt <> 24}{$ERROR layout: TExportSector.port_amt offset <> 24}{$ENDIF}
+{$IF LayoutOfs_TExportSector_port_per <> 36}{$ERROR layout: TExportSector.port_per offset <> 36}{$ENDIF}
+{$IF LayoutOfs_TExportSector_warps <> 39}{$ERROR layout: TExportSector.warps offset <> 39}{$ENDIF}
+{$IF LayoutOfs_TExportSector_warp_sect <> 40}{$ERROR layout: TExportSector.warp_sect offset <> 40}{$ENDIF}
+{$IF LayoutOfs_TExportSector_port_update <> 64}{$ERROR layout: TExportSector.port_update offset <> 64}{$ENDIF}
+{$IF LayoutOfs_TExportSector_density <> 68}{$ERROR layout: TExportSector.density offset <> 68}{$ENDIF}
+{$IF LayoutOfs_TExportSector_reserved <> 72}{$ERROR layout: TExportSector.reserved offset <> 72}{$ENDIF}
 
 function ConvertToCTime(DateTime : TDateTime) : Integer;
 begin

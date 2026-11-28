@@ -36,6 +36,8 @@ Absolute <inputVar> <outputVar>
 unit
   ScriptCmd;
 
+{$I twx.inc}
+
 interface
 
 uses
@@ -1085,6 +1087,15 @@ type
     ProgramName : string[10];
     Version     : Word;
   end;
+  // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
+type
+  PLayoutShortHdr = ^ShortHdr;
+const
+  LayoutOfs_ShortHdr_ProgramName = PtrUInt(@PLayoutShortHdr(nil)^.ProgramName);
+  LayoutOfs_ShortHdr_Version = PtrUInt(@PLayoutShortHdr(nil)^.Version);
+{$IF SizeOf(ShortHdr) <> 14}{$ERROR layout: SizeOf(ShortHdr) <> 14}{$ENDIF}
+{$IF LayoutOfs_ShortHdr_ProgramName <> 0}{$ERROR layout: ShortHdr.ProgramName offset <> 0}{$ENDIF}
+{$IF LayoutOfs_ShortHdr_Version <> 12}{$ERROR layout: ShortHdr.Version offset <> 12}{$ENDIF}
 var
   F : File;
   Hdr : ShortHdr;
