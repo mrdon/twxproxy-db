@@ -28,7 +28,7 @@ interface
 uses
   GUI,
   Classes,
-  Windows,
+  TWXPlat,
   Bubble,
   Menu,
   Database,
