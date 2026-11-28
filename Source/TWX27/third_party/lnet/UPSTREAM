@@ -1,0 +1,11 @@
+# lNet (Lightweight Networking library, Ales Katona), unmodified subset.
+# Only the event layer (lEvents: epoll / kqueue / select eventers) and its helpers (lCommon)
+# are used, by core/TWXNet.pas. Licence: LGPL 2 with a static-linking exception (LICENSE,
+# LICENSE.ADDON).
+repo=https://github.com/almindor/lnet
+commit=b66c1c6ad6d8887e280d56d1d234d7987a96d70b
+commit-date=2026-03-22
+upstream-dir=lib
+files=LICENSE LICENSE.ADDON levents.pp lcommon.pp lws2tcpip.pp sys/osunits.inc sys/lepolleventer.inc sys/lepolleventerh.inc sys/lkqueueeventer.inc sys/lkqueueeventerh.inc
+# Check: make -f build.mk lnet-check        (offline: SHA256SUMS)
+#        make -f build.mk lnet-verify-upstream (network: fresh clone of the commit, byte compare)
