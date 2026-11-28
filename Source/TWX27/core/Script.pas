@@ -68,21 +68,19 @@ uses
   Core,
   SysUtils,
   Classes,
-  ExtCtrls,
+  TWXEvents,
   Contnrs,
-  Menus,
-  Messages,
   Observer,
   ScriptCmp,
   ScriptRef,
-  FormScript,
+  TWXGUIIntf,
   inifiles;
 
 type
   TScript = class;
   PTrigger = ^TTrigger;
 
-  TDelayTimer = class(TTimer) // extended timer to hold its delaytrigger
+  TDelayTimer = class(TTWXTimer) // extended timer to hold its delaytrigger
   protected
     FDelayTrigger : PTrigger;
   public
@@ -105,10 +103,10 @@ type
   TModInterpreter = class(TTWXModule, ITWXGlobals)
   private
     ScriptList: TList;
-    FScriptMenu: TMenuItem;
+    FScriptMenu: TObject; // a VCL TMenuItem in the GUI build; core never uses it
     FScriptRef: TScriptRef;
     FAutoRun: TStringList;
-    FtmrTime: TTimer;
+    FtmrTime: TTWXTimer;
     FTimerEventCount: Integer;
     FLastScript,
     FActiveBot,
@@ -171,7 +169,7 @@ type
     property ActiveBotTagLength   : integer read GetActiveBotTagLength;
     property ActiveLoginDisabled   : boolean read GetActiveLoginDisabled;
     property ActiveLoginScript   : string read GetActiveLoginScript;
-    property ScriptMenu : TMenuItem read FScriptMenu write FScriptMenu;
+    property ScriptMenu : TObject read FScriptMenu write FScriptMenu;
     property ScriptRef : TScriptRef read FScriptRef;
     property ProgramDir: string read GetProgramDir;
 
@@ -288,8 +286,6 @@ uses
   Global,
   Utility,
   Menu,
-  Forms,
-  Windows,
   Ansi;
 
 const
@@ -311,7 +307,7 @@ begin
   ScriptList := TList.Create;
   FLastScript := '';
   FScriptRef := TScriptRef.Create;
-  FtmrTime := TTimer.Create(Self);
+  FtmrTime := TTWXTimer.Create(Self);
 
   with FtmrTime do
   begin
@@ -1660,25 +1656,25 @@ end;}
 function TScript.ReadByte(var CodeRef : Pointer) : Byte;
 begin
   Result := Byte(CodeRef^);
-  CodeRef := Pointer(Integer(CodeRef) + SizeOf(Byte));
+  CodeRef := Pointer(PtrUInt(CodeRef) + SizeOf(Byte));
 end;
 
 function TScript.ReadChar(var CodeRef : Pointer) : Char;
 begin
   Result := Char(CodeRef^);
-  CodeRef := Pointer(Integer(CodeRef) + SizeOf(Char));
+  CodeRef := Pointer(PtrUInt(CodeRef) + SizeOf(Char));
 end;
 
 function TScript.ReadWord(var CodeRef : Pointer) : Word;
 begin
   Result := Word(CodeRef^);
-  CodeRef := Pointer(Integer(CodeRef) + SizeOf(Word));
+  CodeRef := Pointer(PtrUInt(CodeRef) + SizeOf(Word));
 end;
 
 function TScript.ReadInteger(var CodeRef : Pointer) : Integer;
 begin
   Result := Integer(CodeRef^);
-  CodeRef := Pointer(Integer(CodeRef) + SizeOf(Integer));
+  CodeRef := Pointer(PtrUInt(CodeRef) + SizeOf(Integer));
 end;
 
 function TScript.ReadIndexValues(var CodeRef : Pointer; IndexCount : Byte) : TStringArray;
@@ -1868,7 +1864,7 @@ begin
   ExecScriptID := 0;
   try
     // execute code from CodePos
-    if (Cmp.CodeSize = 0) or (Integer(CodePos) - Integer(Cmp.Code) >= Cmp.CodeSize) then
+    if (Cmp.CodeSize = 0) or (PtrInt(PtrUInt(CodePos) - PtrUInt(Cmp.Code)) >= Cmp.CodeSize) then
       CmdAction := caStop
     else
     repeat
@@ -1880,7 +1876,7 @@ begin
       Cmd := ReadWord(CodePos);
       // read and execute command
       CmdAction := ProcessCmd(Cmp.ScriptRef.Cmds[Cmd], CodePos, True);
-      if (Integer(CodePos) - Integer(Cmp.Code) >= Cmp.CodeSize) and (CmdAction <> caPause) then
+      if (PtrInt(PtrUInt(CodePos) - PtrUInt(Cmp.Code)) >= Cmp.CodeSize) and (CmdAction <> caPause) then
         CmdAction := caStop; // reached end of compiled code
     until (CmdAction <> ScriptRef.caNone);
     ExecScriptID := 0;
@@ -1926,7 +1922,7 @@ begin
     begin
       if (Cmp.Labels[I].Name = L) then
       begin
-        CodePos := Pointer(Integer(Cmp.Code) + Cmp.Labels[I].Location);
+        CodePos := Pointer(PtrUInt(Cmp.Code) + PtrUInt(Cmp.Labels[I].Location));
         Exit;
       end;
     end;
@@ -1996,7 +1992,7 @@ begin
       Except
         // Ignore runtime errors when parsing commands.
       end;
-    until (Integer(CodePos) - Integer(Cmp.Code) >= Cmp.CodeSize);
+    until (PtrInt(PtrUInt(CodePos) - PtrUInt(Cmp.Code)) >= Cmp.CodeSize);
 
     try
       // Append the Library Commands to the Code
