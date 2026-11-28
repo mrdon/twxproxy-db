@@ -230,9 +230,10 @@ var
   I : Integer;
 begin
   // take the directories out of the filename
-  for I := length(S) downto 1 do
-    if (S[I] = '\') then
-      break;
+  // (Delphi leaves I = 0 when the loop runs out; FPC leaves 1, so do not rely on the for loop)
+  I := Length(S);
+  while (I > 0) and (S[I] <> '\') do
+    Dec(I);
 
   ShortFilename := Copy(S, I + 1, length(S));
 end;
@@ -527,7 +528,9 @@ begin
     Separators := [#9, #32]; // Tab and Space, if omitted
 
   WhiteSpace := [];
-  ExtractStrings(Separators, WhiteSpace, @Line[1], TStrings(Strings));
+  // Delphi's ExtractStrings returns at once for nil Content (@Line[1] of ''); FPC's dereferences it
+  if (Line <> '') then
+    ExtractStrings(Separators, WhiteSpace, @Line[1], TStrings(Strings));
 end;
 
 end.
