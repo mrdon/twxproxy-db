@@ -372,6 +372,19 @@ Persisted values that contain **no** floating-point data, so no `Extended` (10-b
 
 TWX 3.0 does not read or write TPF0 or `TWX*.dat` (`git grep TPF0\|TWX2401 upstream/master -- Source/TWX30` returns nothing). `cs:Persistence.cs` copies the wrapper (size at 0, XOR checksum at 4, `i != 3` skip at `:74`, class tag = type name at `:84`, `ProcessStateValues`) but streams its modules through its own `GetStateValues`, not TPF0, so it is not interoperable and gives no evidence for section 4.3/4.4. Its `CalcChecksum` ignores a trailing partial word (`cs:187`) where Delphi zero-pads it. Agreement on wrapper: size field, checksum field position, class tag encoding, module skip index 3.
 
+### 4.6 Corrections from files written by the original (2026-11-28)
+
+Checked against settings files written by the unmodified 2.7.00a and 2.6.21a binaries, under Wine and on real Windows (GitHub `windows-latest`). Where this section and 4.3/4.4 disagree, this section wins.
+
+- **Empty string properties are not written.** Seen omitted: `TModDatabase.DatabaseName`, `TModServer.LerkerAddress`, `TModServer.ExternalAddress`, `TModInterpreter.AutoRunText` (the module can have zero properties), `TModGUI.DatabaseName`, `TModGUI.CmdLine`. Integers and Booleans are always written, including 0 and False.
+- **`TModGUI.StartupScripts` is never written**, even when the list is non-empty. The original frees the list at startup without clearing the field (`TWXP.dpr:559`).
+- **`TModGUI.DatabaseName` was absent in every file.** After a restart the original finds its database through the `TWXP.dpr` fallback that opens the last `.xdb`, not through this file.
+- **`TModGUI.ListenPort` is always 0** in 2.7.00a files. 2.6.21a's `TModGUI` has only `FirstLoad`.
+- **Confirmed as documented:** wrapper size and checksum (V13), the TPF0 prefix with an empty component name (V14), module order with `TModMenu` skipped, property order, and the value encodings (V12): Boolean `08`/`09`, integers in the smallest signed width, `Char` as `06 01 <ch>`.
+- **Save, load, save is a fixed point:** the second-generation file is byte-identical.
+- **When the original saves:** only on Setup OK and on exit. The Setup OK save always fails silently at module 8 (`TModGUI`); the exit save succeeds only in some states, for example with a terminal client connected. Both come from use-after-free bugs in the original.
+- **Not covered by any real file yet:** non-empty `LerkerAddress` or `AutoRunText`, strings of 256 bytes or more, `TWX26.dat`, `TWXSetup.dat`.
+
 ## 5. `.cap` binary capture files and `.log` text logs
 
 `Log.pas`: `TLogEntry = packed record Timestamp: Cardinal; EntrySize: Word; Entry: Byte end` (`:39-43`), SizeOf = 7 but the `Entry` byte is a placeholder for the variable payload. On disk each frame is:
