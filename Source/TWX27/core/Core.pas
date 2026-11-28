@@ -213,7 +213,8 @@ procedure PostNotification(Event: TNotificationEvent; Param: Pointer);
 implementation
 
 uses
-  TWXEvents;
+  TWXEvents,
+  TWXStream;
 
 
 procedure PostNotification(Event: TNotificationEvent; Param: Pointer);
@@ -274,12 +275,14 @@ end;
 
 procedure TTWXModule.GetStateValues(Values : TStream);
 begin
-  Values.WriteComponent(Self);
+  // was Values.WriteComponent(Self): the same TPF0 bytes, written explicitly (TWXStream)
+  WriteModuleState(Values, Self);
 end;
 
 procedure TTWXModule.SetStateValues(Values : TStream);
 begin
-  Values.ReadComponent(Self);
+  // was Values.ReadComponent(Self)
+  ReadModuleState(Values, Self);
 end;
 
 procedure TTWXModule.StateValuesLoaded;
