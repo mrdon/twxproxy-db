@@ -109,13 +109,17 @@ Shot 'after-inner-ok'
 
 if ($Variant -eq 'program') {
   try {
-    $pc = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TPageControl' } | Select-Object -First 1
-    [void][Win]::SetForegroundWindow([IntPtr]$setup.H)
-    [Win]::Click($pc.L + 71, $pc.T + 37)          # the "Program" tab header
-    Start-Sleep -Seconds 1
+    $cb = $null
+    for ($try = 1; $try -le 4 -and -not $cb; $try++) {
+      $pc = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TPageControl' } | Select-Object -First 1
+      Log "try $try : page control rect ($($pc.L),$($pc.T),$($pc.R),$($pc.B))"
+      [void][Win]::SetForegroundWindow([IntPtr]$setup.H)
+      [Win]::Click($pc.L + 71, $pc.T + 37)          # the "Program" tab header
+      Start-Sleep -Milliseconds 1200
+      $cb = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' -and $_.Vis } | Select-Object -First 1
+    }
     Shot 'program-tab'
     $kids = [Win]::Children($setup.H)
-    $cb = $kids | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' -and $_.Vis } | Select-Object -First 1
     if ($cb) {
       Log 'Program tab is showing'
       [Win]::BtnClick($cb.H); Log "toggled checkbox '$($cb.Text)'"; Start-Sleep -Milliseconds 500
