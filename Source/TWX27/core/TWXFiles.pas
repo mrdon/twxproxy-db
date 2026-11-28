@@ -16,6 +16,10 @@ all of this.
 
 Shadows (list TWXFiles after SysUtils/Classes in `uses`):
   FileExists            Windows semantics on the resolved path (false for directories).
+  FindFirst/FindNext/   Windows FindFirstFile semantics for a logical mask such as
+  FindClose             'data\*.xdb': the directory part is resolved like ResolvePath and the
+                        name part ('*' and '?') matches case-insensitively (ASCII). Call them
+                        qualified (TWXFiles.FindFirst) so the raw-API lint can tell them apart.
 
 Text loading with Delphi 2007 semantics (the original is an ANSI build):
   LoadTextFile          TStrings.LoadFromFile: raw bytes, no BOM/encoding detection, no
@@ -34,6 +38,13 @@ function ResolvePath(const Path: string): string;
 function ResolveCreatePath(const Path: string): string;
 
 function FileExists(const FileName: string): Boolean;
+
+function FindFirst(const Path: string; Attr: LongInt; out Rslt: TSearchRec): LongInt;
+function FindNext(var Rslt: TSearchRec): LongInt;
+procedure FindClose(var F: TSearchRec);
+
+// Windows-style wildcard match ('*', '?'; '*.*' matches every name), ASCII case-insensitive
+function MatchesMask(const Name, Mask: string): Boolean;
 
 procedure SetStringsText(List: TStrings; const Value: string);
 procedure LoadTextFile(List: TStrings; const FileName: string);
@@ -185,6 +196,159 @@ begin
   // SysUtils.FileExists is false for directories on every target, as on Windows
   Result := SysUtils.FileExists(ResolvePath(FileName));
 end;
+
+function MatchesMask(const Name, Mask: string): Boolean;
+
+  function Match(N, M: Integer): Boolean;
+  begin
+    while (M <= Length(Mask)) do
+    begin
+      if (Mask[M] = '*') then
+      begin
+        while (M <= Length(Mask)) and (Mask[M] = '*') do
+          Inc(M);
+        if (M > Length(Mask)) then
+        begin
+          Result := TRUE;
+          Exit;
+        end;
+        while (N <= Length(Name) + 1) do
+        begin
+          if Match(N, M) then
+          begin
+            Result := TRUE;
+            Exit;
+          end;
+          Inc(N);
+        end;
+        Result := FALSE;
+        Exit;
+      end
+      else if (N > Length(Name)) then
+      begin
+        // FindFirstFile: a trailing '.' or '?' run may match nothing ('*.*' matches 'abc')
+        Result := (Mask[M] = '.') and (Copy(Mask, M, 2) = '.*') and (M + 1 = Length(Mask));
+        if not Result then
+          Result := (Mask[M] = '?') and (Match(N, M + 1));
+        Exit;
+      end
+      else if (Mask[M] = '?') or (UpCase(Mask[M]) = UpCase(Name[N])) then
+      begin
+        Inc(M);
+        Inc(N);
+      end
+      else
+      begin
+        Result := FALSE;
+        Exit;
+      end;
+    end;
+    Result := (N > Length(Name));
+  end;
+
+begin
+  Result := Match(1, 1);
+end;
+
+{$IFDEF UNIX}
+type
+  TFindState = class
+    Handle: PtrUInt; // TSearchRec.FindHandle of the search it belongs to
+    Mask: string;
+  end;
+
+var
+  FindStates: TList; // open searches
+
+function FindStateIndex(const Rslt: TSearchRec): Integer;
+begin
+  if (FindStates <> nil) then
+    for Result := 0 to FindStates.Count - 1 do
+      if (TFindState(FindStates[Result]).Handle = PtrUInt(Rslt.FindHandle)) then
+        Exit;
+  Result := -1;
+end;
+{$ENDIF}
+
+function FindFirst(const Path: string; Attr: LongInt; out Rslt: TSearchRec): LongInt;
+{$IFDEF UNIX}
+var
+  I: Integer;
+  Dir, Mask: string;
+  State: TFindState;
+begin
+  I := Length(Path);
+  while (I > 0) and not IsSep(Path[I]) do
+    Dec(I);
+  if (I = 0) then
+    Dir := ''
+  else
+    Dir := ResolvePath(Copy(Path, 1, I));
+  if (Dir <> '') and (Dir[Length(Dir)] <> '/') then
+    Dir := Dir + '/';
+  Mask := Copy(Path, I + 1, Length(Path));
+
+  Result := SysUtils.FindFirst(Dir + '*', Attr, Rslt);
+  while (Result = 0) and not MatchesMask(Rslt.Name, Mask) do
+    Result := SysUtils.FindNext(Rslt);
+
+  if (Result = 0) then
+  begin
+    State := TFindState.Create;
+    State.Handle := PtrUInt(Rslt.FindHandle);
+    State.Mask := Mask;
+    if (FindStates = nil) then
+      FindStates := TList.Create;
+    FindStates.Add(State);
+  end
+  else
+    SysUtils.FindClose(Rslt); // Windows: a failed FindFirst leaves nothing to close
+end;
+{$ELSE}
+begin
+  Result := SysUtils.FindFirst(Path, Attr, Rslt);
+end;
+{$ENDIF}
+
+function FindNext(var Rslt: TSearchRec): LongInt;
+{$IFDEF UNIX}
+var
+  I: Integer;
+  Mask: string;
+begin
+  I := FindStateIndex(Rslt);
+  if (I < 0) then
+    Mask := '*'
+  else
+    Mask := TFindState(FindStates[I]).Mask;
+  repeat
+    Result := SysUtils.FindNext(Rslt);
+  until (Result <> 0) or MatchesMask(Rslt.Name, Mask);
+end;
+{$ELSE}
+begin
+  Result := SysUtils.FindNext(Rslt);
+end;
+{$ENDIF}
+
+procedure FindClose(var F: TSearchRec);
+{$IFDEF UNIX}
+var
+  I: Integer;
+begin
+  I := FindStateIndex(F);
+  if (I >= 0) then
+  begin
+    TFindState(FindStates[I]).Free;
+    FindStates.Delete(I);
+  end;
+  SysUtils.FindClose(F);
+end;
+{$ELSE}
+begin
+  SysUtils.FindClose(F);
+end;
+{$ENDIF}
 
 procedure SetStringsText(List: TStrings; const Value: string);
 var
