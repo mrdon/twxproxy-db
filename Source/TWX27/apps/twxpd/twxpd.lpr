@@ -1,22 +1,46 @@
 {
-twxpd: headless TWX Proxy (port-plan §9 Phase 3).
+twxpd: headless TWX Proxy (port-plan §9 Phase 2/3).
 
-Phase 1 skeleton only: it proves that the whole core links without the LCL. The module set is
-created exactly like apps/twxproxy/twxproxy.lpr (same classes, same order: the order is the
-module index used by Persistence and is therefore file-format relevant, breakdown §0.7), with
-the TNullGUI backend. There is no event loop and no networking yet (Phase 2/3).
+The program follows TWXP.dpr: InitProgram (directories, modules, settings file, the original
+command line switches), open the database, start the listener, run the start-up scripts, write
+twxp.cfg, run the event loop until the terminal menu's Exit ($ X) or SIGINT/SIGTERM, then
+FinaliseProgram. The terminal `$` menu is the user interface; GUI actions report NotPorted.
 
-  twxpd --version     print the version and exit
-  twxpd --selftest    create the modules, create and open a 1000-sector database in a
-                      temporary directory, close it, free the modules, exit 0
+  twxpd [options] [original TWXP switches]
+
+Headless options (they stand in for the Setup form; everything else is the original's):
+  --dir DIR               program directory (data\, scripts\, logs\, TWX2401.dat, twxp.cfg);
+                          default: the directory of the executable, as the original
+  --db NAME               open data\NAME.xdb (same as the original's "NAME.xdb" argument, but the
+                          name keeps its case)
+  --create                if data\NAME.xdb does not exist, create it as the Setup form does
+                          ("Add", then "OK": TWXDatabase.CreateDatabase with the form's header)
+  --sectors N             sectors for --create (Setup default 5000)
+  --server-host HOST      server address for --create (required with --create)
+  --server-port PORT      server port for --create (Setup default 2002)
+  --listen-port PORT      listen port for --create (Setup default 2300)
+  --accept-external       Setup "Program" tab: accept external connections
+  --external-address LIST Setup "Program" tab: external address list ("10.* 192.168.*")
+                          The "Program" tab options are applied like the Setup form's OK
+                          button, which also saves the settings file.
+  --version | --selftest | --help
+Original switches: [NAME.xdb] [script [args]] /p PORT /script NAME [args] /dblist
+  (/dbcreate and /sectors are accepted and ignored, as in the original)
+
+Environment: TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' pins the wall clock (TESTS ONLY; see
+plat/TWXPlat.pas TWXNow).
 }
 program twxpd;
 
 {$APPTYPE CONSOLE}
 
 uses
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   SysUtils,
   Classes,
+  IniFiles,
   Core,
   TWXGUIIntf,
   Persistence,
@@ -30,25 +54,60 @@ uses
   Script,
   Log,
   ScriptCmd,
-  TWXExport;
+  TWXExport,
+  Utility,
+  Ansi,
+  TWXEvents,
+  TWXNet,
+  TWXPlat,
+  TWXFiles;
 
 type
   TModuleClass = class of TTWXModule;
   TModuleType = (mtDatabase, mtBubble, mtExtractor, mtMenu, mtServer, mtInterpreter, mtClient, mtLog, mtGUI);
 
+  // the Setup form's actions, run from the event loop like the form's button handlers
+  THeadlessSetup = class(TObject)
+  public
+    procedure Run(Param: Pointer);
+  end;
+
 const
-  // ModuleClasses: as apps/twxproxy/twxproxy.lpr (must line up with TModuleType)
+  // ModuleClasses: as TWXP.dpr (must line up with TModuleType; the order is the module index
+  // used by Persistence, i.e. part of the settings file format)
   ModuleClasses: array[TModuleType] of TModuleClass = (TModDatabase, TModBubble, TModExtractor, TModMenu, TModServer, TModInterpreter, TModClient, TModLog, TModGUI);
 
 var
   ProgramDir: string;
+  Args: TStringList;          // the command line minus the headless options (the original parser's input)
+  OptDir: string = '';
+  OptDB: string = '';
+  OptCreate: Boolean = FALSE;
+  OptSectors: string = '5000';
+  OptServerHost: string = '';
+  OptServerPort: string = '2002';
+  OptListenPort: string = '2300';
+  OptAcceptExternal: Boolean = FALSE;
+  OptExternalAddress: string = '';
+  OptExternalGiven: Boolean = FALSE;
+  HeadlessSetup: THeadlessSetup;
+
+function ParamCountX: Integer;
+begin
+  Result := Args.Count;
+end;
+
+function ParamStrX(I: Integer): string;
+begin
+  Result := Args[I - 1];
+end;
 
 function ModuleFactory(Module: TModuleType): TTWXModule;
 var
   Globals: ITWXGlobals;
 begin
-  // twxproxy.lpr: ModuleClasses[Module].Create(Application, PersistenceManager); the modules
-  // are freed explicitly below in FinaliseModules' order, so no owner is needed here
+  // TWXP.dpr: ModuleClasses[Module].Create(Application, PersistenceManager); the modules are
+  // freed explicitly in FinaliseProgram, so no owner is needed here
   Result := ModuleClasses[Module].Create(nil, PersistenceManager);
 
   if (Result.GetInterface(ITWXGlobals, Globals)) then
@@ -67,13 +126,11 @@ begin
   end;
 end;
 
-procedure InitModules;
+procedure CreateModules;
 var
   ModuleType: TModuleType;
 begin
   SetTWXGUIBackend(TNullGUI.Create);
-  ProgramDir := GetCurrentDir;
-
   TWXGlobalVars := TList.Create;
   TWXTimers := TList.Create;
 
@@ -84,14 +141,20 @@ begin
     ModuleFactory(ModuleType);
 end;
 
-procedure FinaliseModules;
+procedure FreeModulesAndGlobals;
 var
   I: Integer;
 begin
-  // twxproxy.lpr FinaliseProgram's destruction order
+  // TWXP.dpr FinaliseProgram's destruction order, except: TWXInterpreter and TWXGUI are freed
+  // after TWXClient. The original frees them first and TWXClient's destructor (CloseClient ->
+  // OnDisconnect when a server is connected) then calls TWXGUI.Connected and
+  // TWXInterpreter.ProgramEvent on the freed objects. The interpreter's scripts are stopped at
+  // the same point as in the original (StopAll is the first thing its destructor does), so the
+  // late ProgramEvent finds no script, as the original's read of freed memory did.
+  TWXInterpreter.StopAll(TRUE);
+  TWXClient.Free;
   TWXInterpreter.Free;
   TWXGUI.Free;
-  TWXClient.Free;
   TWXServer.Free;
   TWXLog.Free;
   TWXMenu.Free;
@@ -109,13 +172,474 @@ begin
   TWXTimers.Free;
 end;
 
+{$HINTS OFF}
+procedure InitProgram;
+var
+  I, J,
+  Sectors   : Integer;
+  DBName,
+  Usage,
+  Switch    : string;
+  NewDB     : Boolean;
+  S         : TSearchRec;
+begin
+  Randomize;
+  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+
+  // Create dirs if they aren't there
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\data'))) then
+  begin
+    CreateDir(ResolveCreatePath(ProgramDir + '\data'));
+
+    MessageDlg('Welcome to TWX Proxy!' + endl + endl +
+    'This helper does not have a graphical terminal as usual' + endl +
+    'Helpers do, so it is strongly recommended that you visit' + endl +
+    'the WIKI before Continuing:' + endl + endl +
+    'https://github.com/TW2002/twxp/wiki/Getting-Started' + endl + endl +
+    'You will need to create a new database' + endl +
+    'before connecting to a server.', mtInformation, [mbOk], 0);
+  end;
+
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\scripts'))) then
+    CreateDir(ResolveCreatePath(ProgramDir + '\scripts'));
+
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\logs'))) then
+    CreateDir(ResolveCreatePath(ProgramDir + '\logs'));
+
+  CreateModules;
+
+  PersistenceManager.LoadStateValues;
+  TWXGUI.DatabaseName := '';
+  TWXGUI.ListenPort := 0;
+  TWXGUI.StartupScripts := TStringList.Create;
+  // check command line values
+  I := 1;
+  while (I <= ParamCountX) do
+  begin
+    Usage := 'Usage:/ntwxp [database] /p <port#> /dblist';
+    Switch := UpperCase(ParamStrX(I));
+
+    // MB - Set Database name from first paramater
+    //      for windows file association.
+    if (Copy(Switch, 1, 1) <> '/') and (Length(Switch) > 0) then
+    begin
+      if ExtractFileExt(Switch) = '.XDB' then
+        TWXGUI.DatabaseName := StripFileExtension(ShortFilename(Switch))
+      else
+      begin
+        if (I = 1) then
+        begin
+          TWXGUI.StartupScripts.Add(Switch);
+          TWXGUI.CmdLine := '';
+          J := I;
+          while (J <= ParamCountX) do
+          begin
+            if (Copy(ParamStrX(J), 1, 1) = '/') then
+              break;
+
+            TWXGUI.CmdLine := TWXGUI.CmdLine + ParamStrX(J) + ' ';
+
+            Inc(J)
+          end;
+          TWXGUI.CmdLine := Trim(TWXGUI.CmdLine);
+        end;
+      end;
+
+    end
+
+    // EP - New Switches
+    // Single Parameters
+    else if (Switch = '/DBLIST') then
+    begin
+      // List Database Files
+      WriteLn('You specified /dblist' + endl);
+      SetCurrentDir(ResolvePath(ProgramDir));
+      if (TWXFiles.FindFirst('data\*.xdb', faAnyFile, S) = 0) then
+      begin
+        repeat
+          WriteLn(S.Name);
+        until (TWXFiles.FindNext(S) <> 0);
+        TWXFiles.FindClose(S);
+      end;
+      Exit;
+    end
+
+    // Multiple Parameters
+    else if (ParamCountX > I) then
+    begin
+      Inc(I);
+      // Alternate syntax for listening port, e.g. "twxproxy /p 2002"
+      if Switch = '/P' then
+      begin
+        TWXGUI.ListenPort := StrToIntSafe(ParamStrX(I));
+      end
+      else if Switch = '/DBCREATE' then // Create a new Database
+      begin
+        // Get Database Name (unused by the original)
+        DBName := ParamStrX(I);
+        NewDB := TRUE;
+      end
+      else if Switch = '/SECTORS' then
+      begin
+        try
+          Sectors := StrToIntSafe(ParamStrX(I));
+          NewDB := TRUE;
+        except
+          TWXServer.Broadcast(Usage);
+        end;
+      end
+      else if Switch = '/SCRIPT' then
+      begin
+        // Launch the specified script
+        TWXGUI.StartupScripts.Add(ParamStrX(I));
+        TWXGUI.CmdLine := '';
+        J := I;
+        while (J <= ParamCountX) do
+        begin
+          if (Copy(ParamStrX(J), 1, 1) = '/') then
+            break;
+
+          TWXGUI.CmdLine := TWXGUI.CmdLine + ParamStrX(J) + ' ';
+
+          Inc(J)
+        end;
+        TWXGUI.CmdLine := Trim(TWXGUI.CmdLine);
+      end;
+    end; // End Multi-Parameters
+  Inc(I);
+  end; // End While (I <= ParamCount)
+end;
+{$HINTS ON}
+
+procedure FinaliseProgram;
+var
+  IniFile     : TIniFile;
+begin
+  try
+    // MB - Save the current database name amd Clost the database.
+    TWXGUI.DatabaseName := StripFileExtension(ShortFilename(TWXDatabase.DatabaseName));
+    TWXDatabase.CloseDatabase;
+
+    IniFile := TIniFile.Create(ResolvePath(ProgramDir + '\twxp.cfg'));
+    try
+      Inifile.DeleteKey('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)));
+    finally
+      Inifile.Free;
+    end;
+
+    PersistenceManager.SaveStateValues;
+  except
+    TWXServer.ClientMessage('Errror - Unable to save program state.');
+  end;
+
+  TWXServer.ClientMessage('TWXProxy is shutting down. Goodbye!');
+  Sleep(500);
+
+  try
+    FreeModulesAndGlobals;
+  except
+    on E: Exception do
+      MessageDlg('Exception occured trying to free modules: ' + E.Message, mtError, [mbOK], 0);
+  end;
+end;
+
+procedure CreateConfig();
+var
+   IniFile     : TIniFile;
+   Upgrade     : String;
+begin
+  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+
+  if not FileExists(ProgramDir + '\twxp.cfg') then
+  begin
+    IniFile := TIniFile.Create(ResolveCreatePath(ProgramDir + '\twxp.cfg'));
+
+    try
+      IniFile.WriteString('TWX Proxy', 'Upgrade', '230401');  // YYMMDD
+      if TWXGUI.DatabaseName <> '' then
+        IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetProcessID()));
+
+      IniFile.WriteString('Bot:Mom', 'Name', 'Mind Over Matter Bot');
+      IniFile.WriteString('Bot:Mom', 'Script', 'Mombot\mombot.cts');
+      IniFile.WriteString('Bot:Mom', 'NameVar', '$BOT~BOT_NAME');
+      IniFile.WriteString('Bot:Mom', 'CommsVar', '$SWITCHBOARD~BOT_NAME');
+      IniFile.WriteString('Bot:Mom', 'LoginScript', 'Disabled');
+      IniFile.WriteString('Bot:1045', 'Name', 'Legacy Mombot 3.1045');
+      IniFile.WriteString('Bot:1045', 'Script', 'Mombot3\__mom_bot3_1045.cts');
+      IniFile.WriteString('Bot:1045', 'NameVar', 'FILE:_MOM_{GAME}.bot');
+      IniFile.WriteString('Bot:1045', 'LoginScript', 'Disabled');
+      IniFile.WriteString('Bot:Zed', 'Name', 'Zed Bot Unleashed');
+      IniFile.WriteString('Bot:Zed', 'Script', 'z-bot.cts');
+      IniFile.WriteString('Bot:Zed', 'NameVar', '$Z_BOTNAME');
+      IniFile.WriteString('Bot:Zed', 'LoginScript', 'z-login.cts');
+
+      IniFile.WriteString('Bot:Mom',    'Theme', '8|~A[~CMombot~A]~5|^[0m^[1;36m|^[0m^[1;35m|^[0m^[32m|^[0m^[35m|^[0m^[1;33m');
+      IniFile.WriteString('Bot:1045', 'Theme', '10|~A[~DMom 1044~A]~5|^[0m^[1;36m|^[0m^[1;35m|^[0m^[31m|^[0m^[33m|^[0m^[1;31m');
+      IniFile.WriteString('Bot:Zed', 'Theme', '9|~B<<-=Z=->>|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m');
+
+      IniFile.WriteString('QuickLoad', 'Ignore', 'LIBRARY,SOURCE,COMMAND');
+      IniFile.WriteString('QuickLoadc', '1_', 'Xide Pack1');
+      IniFile.WriteString('QuickLoad', '2_', 'Xide Pack2');
+      IniFile.WriteString('QuickLoad', 'Al_', 'Alexio');
+      IniFile.WriteString('QuickLoad', 'end_', 'Ender');
+      IniFile.WriteString('QuickLoad', 'ep_', 'ElderProphit');
+      IniFile.WriteString('QuickLoad', 'ck_', 'Cherokee');
+      IniFile.WriteString('QuickLoad', 'dny_', 'Dynarri');
+      IniFile.WriteString('QuickLoad', 'Kaus_', 'Kaus');
+      IniFile.WriteString('QuickLoad', 'ls_', 'Lonestar');
+      IniFile.WriteString('QuickLoad', 'oz_', 'Ozz');
+      IniFile.WriteString('QuickLoad', 'ph_', 'Parrothead');
+      IniFile.WriteString('QuickLoad', 'pro_', 'Promethies');
+      IniFile.WriteString('QuickLoad', 'ram_', 'Rammer');
+      IniFile.WriteString('QuickLoad', 'rin_', 'Rincrast');
+      IniFile.WriteString('QuickLoad', 'vid_', 'Vid Kid');
+      IniFile.WriteString('QuickLoad', 'wild_', 'Wildstar');
+      IniFile.WriteString('QuickLoad', 'z_', 'Zed / Archie');
+    finally
+      IniFile.Free;
+    end;
+  end
+  else
+  begin
+    IniFile := TIniFile.Create(ResolvePath(ProgramDir + '\twxp.cfg'));
+
+    try
+      Upgrade := IniFile.ReadString('TWX Proxy', 'Upgrade', '');
+
+      if Upgrade <> '230401' then
+      begin
+
+        IniFile.WriteString('TWX Proxy', 'Upgrade', '230318');  // YYMMDD
+        if TWXGUI.DatabaseName <> '' then
+          IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetProcessID()));
+
+        IniFile.WriteString('Bot:Mom', 'Name', 'Mind Over Matter Bot');
+        IniFile.WriteString('Bot:Mom', 'Script', 'Mombot\mombot.cts');
+        IniFile.WriteString('Bot:Mom', 'NameVar', 'FILE:scripts\Mombot\games\{GAME}\bot.cfg');
+        IniFile.WriteString('Bot:Mom', 'CommsVar', '$SWITCHBOARD~BOT_NAME');
+        IniFile.WriteString('Bot:Mom', 'LoginScript', 'Disabled');
+        IniFile.WriteString('Bot:1045', 'NameVar', 'FILE:_MOM_{GAME}.bot');
+        IniFile.WriteString('Bot:1045', 'LoginScript', 'Disabled');
+        IniFile.WriteString('Bot:Zed', 'NameVar', '$Z_BOTNAME');
+        IniFile.WriteString('Bot:Zed', 'Script', 'z-bot.cts');
+        IniFile.WriteString('Bot:Zed', 'LoginScript', 'z-login.cts');
+
+
+        IniFile.WriteString('Bot:Mom',    'Theme', '8|~A[~CMombot~A]~5|^[0m^[1;36m|^[0m^[1;35m|^[0m^[32m|^[0m^[35m|^[0m^[1;33m');
+        IniFile.WriteString('Bot:1045', 'Theme', '10|~A[~DMom 1044~A]~5|^[0m^[1;36m|^[0m^[1;35m|^[0m^[31m|^[0m^[33m|^[0m^[1;31m');
+        IniFile.WriteString('Bot:Zed', 'Theme', '9|~B<<-=Z=->>|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m|^[0m^[1;37m');
+
+        IniFile.WriteString('QuickLoad', 'Ignore', 'LIBRARY,SOURCE,COMMAND');
+
+      end;
+    finally
+      IniFile.Free;
+    end;
+  end
+
+end;
+
+// --------------------------------------------------------------------------- headless Setup
+
+// FormSetup.btnSaveClick for a new game ("Add": the form's defaults, then the given values),
+// FormSetup.btnOKMainClick for the "Program" tab. Values come from the command line.
+procedure THeadlessSetup.Run(Param: Pointer);
+var
+  Error,
+  S, DB    : string;
+  Port,
+  ListenPort,
+  Sectors  : Word;
+  I        : Integer;
+  Head     : PDataHeader;
+begin
+  if OptCreate then
+  begin
+    // btnAddClick defaults: '<New Game>', '<Address>', 2002, 2300, 5000, no login, 'Login.ts'
+    // btnSaveClick: verify values
+    S := OptDB;
+    StripChar(S, ';');
+    StripChar(S, ':');
+    StripChar(S, '?');
+
+    Error := '';
+    if ((S = '') or (Pos('<', S) > 0) or (Pos('>', S) > 0)) then
+      Error := 'You must enter a valid name'
+    else if (OptServerHost = '') then
+      Error := 'You must enter a valid host';
+
+    Val(OptServerPort, Port, I);
+    if (I <> 0) then
+      Error := 'You must enter a valid server port number';
+    Val(OptListenPort, ListenPort, I);
+    if (I <> 0) then
+      Error := 'You must enter a valid listen port number';
+    Val(OptSectors, Sectors, I);
+    if (I <> 0) then
+      Error := 'You must enter a valid number of sectors';
+
+    if (Error <> '') then
+    begin
+      MessageDlg(Error, mtError, [mbOk], 0);
+      Exit;
+    end;
+
+    Head := GetBlankHeader;
+    Head^.Address := OptServerHost;
+    Head^.Sectors := Sectors;
+    Head^.ServerPort := Port;
+    Head^.ListenPort := ListenPort;
+    Head^.UseLogin := FALSE;
+    Head^.UseRLogin := FALSE;
+    Head^.LoginName := '';
+    Head^.Password := '';
+    Head^.LoginScript := 'Login.ts';
+    Head^.IconFile := '';
+    Head^.Game := ' ';
+
+    // create new database
+    SetCurrentDir(ResolvePath(ProgramDir));
+    DB := 'data\' + S + '.xdb';
+    if FileExists(DB) then
+      // the form asks "Replace existing file?"; headless never replaces
+      MessageDlg(DB + #13 + 'This database already exists.' + #13 + 'Not replaced.', mtWarning, [mbOk], 0)
+    else
+    begin
+      try
+        TWXDatabase.CreateDatabase(DB, Head^);
+      except
+        MessageDlg('An error occured while trying to create the database', mtError, [mbOK], 0);
+        FreeMem(Head);
+        Exit;
+      end;
+    end;
+    FreeMem(Head);
+  end
+  else
+    DB := TWXDatabase.DatabaseName;
+
+  // btnOKMainClick ("OK"): copy the Program-tab settings into the modules
+  if OptExternalGiven or OptAcceptExternal then
+  begin
+    if (TWXServer.AcceptExternal <> OptAcceptExternal) or
+       (OptExternalGiven and (TWXServer.ExternalAddress <> OptExternalAddress)) then
+    begin
+      TWXServer.AcceptExternal := OptAcceptExternal;
+      if OptExternalGiven then
+        TWXServer.ExternalAddress := OptExternalAddress;
+
+      TWXServer.Broadcast(ANSI_15 + 'Closing all client connections... Goodbye!' + endl);
+      TWXServer.Deactivate();
+      TWXServer.Activate()
+    end;
+  end;
+
+  // setup has changed, so update terminal menu
+  TWXMenu.ApplySetup;
+
+  // MB - Save object states to TWXS.dat
+  try
+    TWXDatabase.CloseDatabase;
+    PersistenceManager.SaveStateValues;
+  except
+    TWXServer.ClientMessage('Errror - Unable to save program state.');
+  end;
+
+  // the selected game (UpdateGameList: 'data\' + the file's name)
+  if (DB <> '') then
+    TWXDatabase.DatabaseName := DB;
+end;
+
+// ----------------------------------------------------------------------- command line, signals
+
+function TakeOptions: Boolean;
+var
+  I: Integer;
+  A: string;
+
+  function Next: string;
+  begin
+    Inc(I);
+    if (I > ParamCount) then
+    begin
+      WriteLn(StdErr, 'twxpd: ' + A + ' needs a value');
+      Halt(2);
+    end;
+    Result := ParamStr(I);
+  end;
+
+begin
+  Result := TRUE;
+  Args := TStringList.Create;
+  I := 1;
+  while (I <= ParamCount) do
+  begin
+    A := ParamStr(I);
+    if (A = '--dir') then OptDir := Next
+    else if (A = '--db') then OptDB := Next
+    else if (A = '--create') then OptCreate := TRUE
+    else if (A = '--sectors') then OptSectors := Next
+    else if (A = '--server-host') then OptServerHost := Next
+    else if (A = '--server-port') then OptServerPort := Next
+    else if (A = '--listen-port') then OptListenPort := Next
+    else if (A = '--accept-external') then OptAcceptExternal := TRUE
+    else if (A = '--external-address') then
+    begin
+      OptExternalAddress := Next;
+      OptExternalGiven := TRUE;
+    end
+    else if (Copy(A, 1, 2) = '--') then
+    begin
+      WriteLn(StdErr, 'twxpd: unknown option ' + A + ' (see --help)');
+      Halt(2);
+    end
+    else
+      Args.Add(A);
+    Inc(I);
+  end;
+  if OptCreate and (OptDB = '') then
+  begin
+    WriteLn(StdErr, 'twxpd: --create needs --db NAME');
+    Halt(2);
+  end;
+end;
+
+{$IFDEF UNIX}
+procedure OnStopSignal(Sig: cint); cdecl;
+begin
+  // only a flag: the loop finishes its round and FinaliseProgram runs on the main path
+  EventLoop.Terminate;
+end;
+
+procedure InstallSignals;
+var
+  Act: SigActionRec;
+begin
+  FillChar(Act, SizeOf(Act), 0);
+  Act.sa_handler := SigActionHandler(@OnStopSignal);
+  Act.sa_flags := 0; // no SA_RESTART: the poll returns EINTR at once
+  fpSigAction(SIGINT, @Act, nil);
+  fpSigAction(SIGTERM, @Act, nil);
+  FillChar(Act, SizeOf(Act), 0);
+  Act.sa_handler := SigActionHandler(SIG_IGN);
+  fpSigAction(SIGPIPE, @Act, nil);
+end;
+{$ELSE}
+procedure InstallSignals;
+begin
+  // Windows: Ctrl+C ends the process (the original had no console); $ X is the clean exit
+end;
+{$ENDIF}
+
+// --------------------------------------------------------------------------------- selftest
+
 function SelfTest: Integer;
 var
   Dir, OldDir: string;
   Head: PDataHeader;
 begin
   Result := 1;
-  OldDir := GetCurrentDir;
+  OldDir := GetCurrentDir; // lint:file-ok real path
   Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxpd-selftest-' + IntToStr(GetProcessID);
   if not ForceDirectories(Dir + PathDelim + 'data') then // lint:file-ok real temp path, not a logical name
   begin
@@ -123,8 +647,9 @@ begin
     Exit;
   end;
   SetCurrentDir(Dir); // lint:file-ok real temp path, not a logical name
+  ProgramDir := Dir;
 
-  InitModules;
+  CreateModules;
   try
     Head := GetBlankHeader;
     try
@@ -143,7 +668,7 @@ begin
       Result := 0;
     TWXDatabase.CloseDataBase;
   finally
-    FinaliseModules;
+    FreeModulesAndGlobals;
     SetCurrentDir(OldDir); // lint:file-ok real path
     DeleteFile(Dir + PathDelim + 'data' + PathDelim + 'selftest.xdb'); // lint:file-ok real temp path
     RemoveDir(Dir + PathDelim + 'data'); // lint:file-ok real temp path
@@ -154,17 +679,122 @@ begin
     WriteLn('selftest: OK');
 end;
 
+procedure Usage;
+begin
+  WriteLn('usage: twxpd [--dir DIR] [--db NAME [--create --server-host HOST [--server-port N]');
+  WriteLn('             [--listen-port N] [--sectors N]]] [--accept-external] [--external-address LIST]');
+  WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
+  WriteLn('       twxpd --version | --selftest | --help');
+  WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' freezes the wall clock (tests only)');
+end;
+
+// ------------------------------------------------------------------------------------- main
+
+var
+  I          : Integer;
+  S          : TSearchRec;
+  fileDate   : Longint;
+  FileName,
+  dbFile     : string;
 begin
   if (ParamCount = 1) and (ParamStr(1) = '--version') then
   begin
-    WriteLn('twxpd (TWX Proxy ' + ProgramVersion + ' port, headless; Phase 1 skeleton)');
+    WriteLn('twxpd (TWX Proxy ' + ProgramVersion + Chr(ReleaseNumber + 96) + ' port, headless)');
+    Halt(0);
+  end;
+  if (ParamCount = 1) and (ParamStr(1) = '--selftest') then
+    Halt(SelfTest);
+  if (ParamCount = 1) and ((ParamStr(1) = '--help') or (ParamStr(1) = '-h')) then
+  begin
+    Usage;
     Halt(0);
   end;
 
-  if (ParamCount = 1) and (ParamStr(1) = '--selftest') then
-    Halt(SelfTest);
+  TakeOptions;
+  if (OptDir = '') then
+    OptDir := ExtractFilePath(ParamStr(0));
+  if not SetCurrentDir(OptDir) then // lint:file-ok real path given by the user
+  begin
+    WriteLn(StdErr, 'twxpd: cannot enter program directory ' + OptDir);
+    Halt(2);
+  end;
 
-  WriteLn(StdErr, 'usage: twxpd --version | --selftest');
-  WriteLn(StdErr, '(the headless runtime is Phase 3: no event loop or networking yet)');
-  Halt(2);
+  InstallSignals;
+  HeadlessSetup := THeadlessSetup.Create;
+  InitProgram;
+
+  // --db NAME: the database to open (the original's "NAME.xdb" argument)
+  if (OptDB <> '') and (TWXGUI.DatabaseName = '') then
+    if FileExists('data\' + OptDB + '.xdb') or not OptCreate then
+      TWXGUI.DatabaseName := OptDB;
+
+  if TWXGUI.DatabaseName <> '' then
+    TWXDatabase.OpenDataBase( 'data\' + TWXGUI.DatabaseName + '.xdb', TWXGUI.ListenPort)
+  else
+  begin
+    dbFile := '';
+    fileDate := 0;
+
+    // MB - Load the last databse that isn't open
+    if (TWXFiles.FindFirst('data\*.xdb', faAnyfile, S) = 0) then
+    begin
+    repeat
+      // MB - Check to see if the file is open
+      if FileOpenExclusive(ResolvePath('data\' + S.Name)) then
+      Begin
+        // MB - set the file name if it is newer
+        if FileAge(ResolvePath('data\' + S.Name)) > fileDate then
+        Begin
+          fileDate := FileAge(ResolvePath('data\' + S.Name));
+          dbFile := 'data\' + S.Name;
+        End;
+      End;
+    until (TWXFiles.FindNext(S) <> 0);
+    TWXFiles.FindClose(S);
+    end;
+
+    if OptCreate then
+      // the Setup form, filled in from the command line, "clicked" from the event loop
+      PostEvent(HeadlessSetup.Run, nil)
+    else if dbFile <> '' then
+      TWXDatabase.OpenDataBase(dbFile, TWXGUI.ListenPort)
+    else
+      TWXGUI.ShowForm(gfSetup);
+
+  end;
+
+  // the Program-tab options for an existing database (Setup form opened later, then OK)
+  if not OptCreate and (OptAcceptExternal or OptExternalGiven) then
+    PostEvent(HeadlessSetup.Run, nil);
+
+  if TWXDatabase.DataBaseOpen then
+    TWXServer.Activate;
+
+  for I := 0 to TWXGUI.StartupScripts.Count - 1 do
+  begin
+    Filename := ProgramDir + '\scripts\' + TWXGUI.StartupScripts[i];
+
+    if (Pos('bot', LowerCase(ExtractFileName(Filename))) > 0) and
+       (Pos('switchbot', LowerCase(ExtractFileName(Filename))) = 0)
+    then
+      TWXInterpreter.SwitchBot(Filename, '', True)
+    else
+      TWXInterpreter.Load(Filename, False)
+  end;
+
+  TWXGUI.StartupScripts.Free;
+  // the original leaves the freed list in TWXGUI (a later save crashes or streams nothing);
+  // nil streams the bytes of the original's successful saves (docs/decisions.md)
+  TWXGUI.StartupScripts := nil;
+  CreateConfig();
+
+  try
+    // TWXP.dpr: repeat Application.HandleMessage until Application.Terminated
+    EventLoop.Run;
+  finally
+    FinaliseProgram;
+  end;
+
+  HeadlessSetup.Free;
+  Args.Free;
 end.
