@@ -29,8 +29,7 @@ interface
 
 uses
   SysUtils,
-  Classes,
-  Windows;
+  Classes;
 
 const
   ProgramVersion = '2.7.00';
@@ -214,18 +213,13 @@ procedure PostNotification(Event: TNotificationEvent; Param: Pointer);
 implementation
 
 uses
-  Messages,
-  Forms,
-  Persistence;
+  TWXEvents;
 
 
 procedure PostNotification(Event: TNotificationEvent; Param: Pointer);
-var
-  PEvent: ^TNotificationEvent;
 begin
-  New(PEvent);
-  CopyMemory(PEvent, @@Event, SizeOf(TNotificationEvent));
-  PostMessage(Application.Handle, WM_USER, Integer(PEvent), Integer(Param));
+  // was PostMessage(Application.Handle, WM_USER, ...), dispatched by TWXP.dpr's OnMessage
+  PostEvent(Event, Param);
 end;
 
 constructor TTWXModule.Create(AOwner : TComponent; const APersistenceController : IPersistenceController = nil);
