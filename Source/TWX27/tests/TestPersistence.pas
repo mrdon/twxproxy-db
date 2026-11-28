@@ -7,7 +7,7 @@
   port leaves it nil, which streams the same bytes as the original's successful saves.)
 
   Oracle files: settings files written by the unmodified original under Wine
-  (out/t4-oracle/files, override with TWX_T4_ORACLE) and on native Windows (out/t4-windows/files,
+  (fixtures/golden/t4/wine, override with TWX_T4_ORACLE) and on native Windows (fixtures/golden/t4/windows,
   override with TWX_T4_WINDOWS); see the README in each. They are optional input: tests that need them say so
   and pass vacuously when the directory is absent. }
 unit TestPersistence;
@@ -39,8 +39,8 @@ type
   end;
 
 var
-  T4OracleDir: string; // set in initialization from TWX_T4_ORACLE or out/t4-oracle/files
-  T4WindowsDir: string; // TWX_T4_WINDOWS or out/t4-windows/files
+  T4OracleDir: string; // set in initialization from TWX_T4_ORACLE or fixtures/golden/t4/wine
+  T4WindowsDir: string; // TWX_T4_WINDOWS or fixtures/golden/t4/windows
   T4OutDir: string;    // where the port's default file is dumped for inspection (out/t4)
 
 implementation
@@ -260,10 +260,10 @@ end;
 initialization
   T4OracleDir := GetEnvironmentVariable('TWX_T4_ORACLE');
   if (T4OracleDir = '') then
-    T4OracleDir := ExpandFileName('out/t4-oracle/files');
+    T4OracleDir := ExpandFileName('fixtures/golden/t4/wine');
   T4WindowsDir := GetEnvironmentVariable('TWX_T4_WINDOWS');
   if (T4WindowsDir = '') then
-    T4WindowsDir := ExpandFileName('out/t4-windows/files');
+    T4WindowsDir := ExpandFileName('fixtures/golden/t4/windows');
   if DirectoryExists('out') then
     T4OutDir := ExpandFileName('out/t4');
   RegisterTest(TTestPersistence);
