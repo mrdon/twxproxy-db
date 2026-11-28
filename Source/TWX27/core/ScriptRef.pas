@@ -229,7 +229,7 @@ var
   DecPos: Integer;
 begin
   if FIsNumeric = FALSE then
-    if TextToFloat(PChar(FStrValue), F, fvExtended) then
+    if TextToFloatDelphi(PChar(FStrValue), F) then // was SysUtils.TextToFloat (FPC accepts inf/nan)
     begin
       FDecValue := F;
       DecPos := Pos('.', FStrValue);

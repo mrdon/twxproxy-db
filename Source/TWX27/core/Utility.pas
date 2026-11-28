@@ -54,6 +54,7 @@ function IsIpAddress(Addr : string) : Boolean;
 function rdtsc : Int64;
 procedure ReverseTList(var List : TList);
 procedure Split(const Line : string; var Strings : TStringList; const Delimiters : string = ''); // default string parameter should be blank
+function TextToFloatDelphi(Buffer : PChar; out Value : Extended) : Boolean;
 
 implementation
 
@@ -532,6 +533,74 @@ begin
   // Delphi's ExtractStrings returns at once for nil Content (@Line[1] of ''); FPC's dereferences it
   if (Line <> '') then
     ExtractStrings(Separators, WhiteSpace, @Line[1], TStrings(Strings));
+end;
+
+// Port: Delphi 2007 SysUtils.TextToFloat accepts [blanks] [+|-] digits [. digits]
+// [E|e [+|-] digits] [blanks] with at least one mantissa digit; the exponent digits may be
+// missing ('1E' is 1). FPC's TextToFloat also accepts 'inf'/'nan' and rejects '1E'. The
+// accepted set was confirmed against the original (tests/traps/arith.ts, isNumber probes).
+// The value itself comes from FPC's conversion of the normalised text.
+function TextToFloatDelphi(Buffer : PChar; out Value : Extended) : Boolean;
+var
+  S, T : string;
+  I, Digits : Integer;
+begin
+  Result := FALSE;
+  Value := 0;
+  if (Buffer = nil) then
+    Exit;
+  S := StrPas(Buffer);
+  I := 1;
+  while (I <= Length(S)) and (S[I] = ' ') do
+    Inc(I);
+  T := '';
+  if (I <= Length(S)) and (S[I] in ['+', '-']) then
+  begin
+    T := T + S[I];
+    Inc(I);
+  end;
+  Digits := 0;
+  while (I <= Length(S)) and (S[I] in ['0'..'9']) do
+  begin
+    T := T + S[I];
+    Inc(I);
+    Inc(Digits);
+  end;
+  if (I <= Length(S)) and (S[I] = DefaultFormatSettings.DecimalSeparator) then
+  begin
+    T := T + '.';
+    Inc(I);
+    while (I <= Length(S)) and (S[I] in ['0'..'9']) do
+    begin
+      T := T + S[I];
+      Inc(I);
+      Inc(Digits);
+    end;
+  end;
+  if (Digits = 0) then
+    Exit;
+  if (I <= Length(S)) and (S[I] in ['E', 'e']) then
+  begin
+    Inc(I);
+    if (I <= Length(S)) and (S[I] in ['+', '-']) then
+    begin
+      if (I < Length(S)) and (S[I + 1] in ['0'..'9']) then
+        T := T + 'E' + S[I];
+      Inc(I);
+    end
+    else if (I <= Length(S)) and (S[I] in ['0'..'9']) then
+      T := T + 'E';
+    while (I <= Length(S)) and (S[I] in ['0'..'9']) do
+    begin
+      T := T + S[I];
+      Inc(I);
+    end;
+  end;
+  while (I <= Length(S)) and (S[I] = ' ') do
+    Inc(I);
+  if (I <= Length(S)) then
+    Exit;
+  Result := TextToFloat(PChar(T), Value, fvExtended);
 end;
 
 end.

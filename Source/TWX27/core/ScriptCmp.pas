@@ -884,7 +884,7 @@ begin
         NewVar := TVarParam.Create;
         NewVar.Name := Value;
         // EP - See if it could be a number
-        if TextToFloat(PChar(Value), DecValue, fvExtended) then
+        if TextToFloatDelphi(PChar(Value), DecValue) then // was SysUtils.TextToFloat
           NewVar.DecValue := DecValue;
 
         ID := FParamList.Add(NewVar);
