@@ -13,115 +13,25 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $script:OutDir = (Resolve-Path $Out).Path
 $ProgDir = (Resolve-Path $ProgDir).Path
 $exe = Join-Path $ProgDir 'twxp.exe'
-$menuKey = if ($Variant -eq 'program') { '#' } else { '$' }
-Log "build=$Build exit=$ExitMethod variant=$Variant progdir=$ProgDir"
-Log ("session: user={0} sessionId={1} interactive={2}" -f $env:USERNAME, (Get-Process -Id $PID).SessionId, [Environment]::UserInteractive)
-Log ("screen: {0}" -f [System.Windows.Forms.SystemInformation]::VirtualScreen)
-Log ("os: {0}" -f [Environment]::OSVersion.VersionString)
-
-$dbg = New-Object DbgCapture (Join-Path $script:OutDir 'debugstring.txt'); $dbg.Start()
-$fsw = New-Object FsWatch $ProgDir, (Join-Path $script:OutDir 'fswatch.txt')
-
-# Start state: like the Wine oracle, pre-create data\ and logs\ (otherwise a welcome dialog is shown).
-if ($Variant -ne 'nodatadir') { New-Item -ItemType Directory -Force -Path (Join-Path $ProgDir 'data'), (Join-Path $ProgDir 'logs') | Out-Null }
-List-Files $ProgDir 'before'
-
-function Start-Twx([string[]]$argv) {
-  $psi = @{ FilePath = $exe; WorkingDirectory = $ProgDir; PassThru = $true }
-  if ($argv -and $argv.Count) { $psi.ArgumentList = $argv }
-  $p = Start-Process @psi
-  Log "started twxp.exe pid=$($p.Id) args='$($argv -join ' ')'"
-  $p
-}
-
-function Stop-Twx($p, [string]$label) {
-  # Returns $true if the program exited by itself.
-  switch ($ExitMethod) {
-    'telnet' {
-      [void](Invoke-Telnet $ListenPort @($menuKey, 'X', 'Y') "exit-$label" 1500)
-    }
-    'wmclose' {
-      foreach ($w in (Get-TwxTop $p.Id)) { Log "WM_CLOSE -> $($w.Cls) '$($w.Text)'"; [Win]::Close($w.H) }
-    }
-    'wmquit' {
-      foreach ($t in $p.Threads) { [void][Win]::PostThreadMessage([uint32]$t.Id, 0x0012, [IntPtr]::Zero, [IntPtr]::Zero) }
-      Log 'WM_QUIT posted to all threads'
-    }
-  }
-  $t0 = Get-Date
-  while (((Get-Date) - $t0).TotalSeconds -lt 40 -and -not $p.HasExited) {
-    [void](Dismiss-Dialogs $p.Id "exit-$label")
-    Start-Sleep -Milliseconds 400
-  }
-  if ($p.HasExited) { Log "twxp.exe exited by itself, exit code $($p.ExitCode), after $([int]((Get-Date) - $t0).TotalMilliseconds) ms"; return $true }
-  Log 'twxp.exe did NOT exit within 40 s'
-  Shot "noexit-$label"; Dump-Windows "noexit-$label" $p.Id
-  return $false
-}
-
-# ---------------------------------------------------------------- generation 1
-$t1 = Get-Date
-$argv = @()
-if ($Variant -eq 'scriptarg') { $argv = @('1_Port.ts') }
-$p = Start-Twx $argv
-Start-Sleep -Seconds 3
-Shot 'launch+3s'
-Dump-Windows 'launch' $p.Id
-
-$setup = $null
-$ok = Wait-Until { $script:setup = Find-Win $p.Id 'TfrmSetup'; [bool]$script:setup } 60 $p.Id 'waiting-for-setup'
-if (-not $ok) { Shot 'no-setup'; Dump-Windows 'no-setup' $p.Id; Log 'FATAL: Setup form never appeared'; $dbg.Stop(); exit 2 }
-Start-Sleep -Seconds 2
-$setup = Find-Win $p.Id 'TfrmSetup'
-Log "Setup form: $setup"
-Shot 'setup-open'
-Dump-Windows 'setup-open' $p.Id
-Dump-Uia 'setup-open' $setup.H
-
-$kids = [Win]::Children($setup.H)
-$panels = $kids | Where-Object { $_.Cls -eq 'TPanel' }
-$edits = $kids | Where-Object { $_.Cls -eq 'TEdit' -and $_.Vis } | Sort-Object { $_.T }, { $_.L }
-Log "visible TEdit count (server tab): $(@($edits).Count)"
-if (@($edits).Count -lt 9) { Log 'FATAL: expected 9 visible edits'; Shot 'edits-wrong'; $dbg.Stop(); exit 3 }
-# order by (top,left): Name, Host, ServerPort, ListenPort, Sectors, LoginScript, LoginName, Password, Game
-$set = @{0 = $GameName; 1 = '127.0.0.1'; 2 = "$SrvPort"; 3 = "$ListenPort"; 4 = "$Sectors"}
-foreach ($i in 0..4) { [Win]::SetText($edits[$i].H, $set[$i]); Log "edit[$i] <- '$($set[$i])'" }
-Start-Sleep -Milliseconds 800
-foreach ($i in 0..4) { Log ("edit[$i] reads back '{0}'" -f ($edits[$i].Text)) }
-$kids = [Win]::Children($setup.H)
-foreach ($i in 0..4) { $h = $edits[$i].H; $cur = ($kids | Where-Object { $_.H -eq $h }).Text; Log "edit[$i] now '$cur'" }
-Shot 'setup-filled'
-
-$innerOk = $kids | Where-Object { $_.Cls -eq 'TButton' -and $_.Text -eq '&OK' -and $panels.H -contains $_.Parent } | Select-Object -First 1
-$outerOk = $kids | Where-Object { $_.Cls -eq 'TButton' -and $_.Text -eq '&OK' -and $_.Parent -eq $setup.H } | Select-Object -First 1
-Log "inner OK: $innerOk"; Log "outer OK: $outerOk"
-if (-not $innerOk -or -not $outerOk) { Log 'FATAL: OK buttons not found'; Shot 'buttons'; $dbg.Stop(); exit 4 }
-[Win]::BtnClick($innerOk.H)
-$xdb = Join-Path $ProgDir "data\$GameName.xdb"
-$ok = Wait-Until { Test-Path $xdb } 20 $p.Id 'inner-ok'
-Log "data\$GameName.xdb created: $ok"
-Start-Sleep -Seconds 1
-Shot 'after-inner-ok'
-
-if ($Variant -eq 'program') {
+$menuKey = if ($Variant -eq 'program') {
   try {
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$setup.H)
-    $cond = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::NameProperty), 'Program'
-    $tab = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
-    $pat = $tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
-    $pat.Select(); Log 'Program tab selected via UIA'
+    $pc = [Win]::Children($setup.H) | Where-Object { $_.Cls -eq 'TPageControl' } | Select-Object -First 1
+    [void][Win]::SetForegroundWindow([IntPtr]$setup.H)
+    [Win]::Click($pc.L + 71, $pc.T + 37)          # the "Program" tab header
     Start-Sleep -Seconds 1
     Shot 'program-tab'
     $kids = [Win]::Children($setup.H)
-    $cb = $kids | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' } | Select-Object -First 1
-    if ($cb) { [Win]::BtnClick($cb.H); Log "toggled checkbox '$($cb.Text)'"; Start-Sleep -Milliseconds 500 }
-    $pe = $kids | Where-Object { $_.Cls -eq 'TEdit' -and $_.Vis } | Sort-Object { $_.T }
-    foreach ($e in $pe) { Log "program-tab edit: $e" }
-    if (@($pe).Count -ge 2) {
+    $cb = $kids | Where-Object { $_.Cls -eq 'TCheckBox' -and $_.Text -like 'Broadcast*' -and $_.Vis } | Select-Object -First 1
+    if ($cb) {
+      Log 'Program tab is showing'
+      [Win]::BtnClick($cb.H); Log "toggled checkbox '$($cb.Text)'"; Start-Sleep -Milliseconds 500
+      $pe = $kids | Where-Object { $_.Cls -eq 'TEdit' -and $_.Vis } | Sort-Object { $_.T }
+      foreach ($e in $pe) { Log "program-tab edit: $e" }
       [Win]::SetText($pe[0].H, '#'); [Win]::SetText($pe[1].H, '30'); Start-Sleep -Milliseconds 500
       Log 'set MenuKey=# and MaxBubbleSize=30'
-    }
-    Shot 'program-tab-toggled'
+      $script:menuKey = '#'
+      Shot 'program-tab-toggled'
+    } else { Log 'Program tab did NOT open (click missed)' }
   } catch { Log "program tab step failed: $_" }
 }
 
@@ -166,7 +76,7 @@ Dump-Windows 'gen2-running' $p2.Id
 if ($listening) {
   $b2 = Invoke-Telnet $ListenPort @() 'banner2' 1500
   $m = [regex]::Match($b2, 'Press \x1b\[33;1m(.)')
-  Log "gen2 banner terminal-menu key = '$($m.Groups[1].Value)' (expected '$menuKey')"
+  Log "gen2 banner terminal-menu key = '$($m.Groups[1].Value)' (expected '$($script:menuKey)')"
 }
 if ($setup2 -and -not $listening) { Log 'gen2: Setup form came up -> settings NOT restored'; }
 if (-not $setup2 -and $listening) {

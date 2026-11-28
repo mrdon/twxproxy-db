@@ -18,6 +18,7 @@ jobs:
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: none }
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: program }
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: wmclose, variant: none }
+          - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: wmquit, variant: client }
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: wmquit, variant: none }
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: scriptarg }
           - { build: '2.7.00a', msi: 'oracle/TWXP27-2.7.00a.msi', md5: '7bd9b86e37974398658a0231f117e500', exit: telnet, variant: nodatadir }
