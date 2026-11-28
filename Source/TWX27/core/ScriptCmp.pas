@@ -23,6 +23,8 @@ received this source in.
 }
 unit ScriptCmp;
 
+{$I twx.inc}
+
 interface
 
 uses
@@ -66,6 +68,9 @@ type
     DescSize,
     CodeSize    : Integer;
   end;
+  // compile-time layout check: SizeOf(TScriptFileHeader) = 24 (docs/file-formats.md 2.1)
+  TScriptFileHeaderSizeIs24 = array[0..SizeOf(TScriptFileHeader) - 24] of Byte;
+  TScriptFileHeaderSizeIs24b = array[0..24 - SizeOf(TScriptFileHeader)] of Byte;
 
   TConditionStruct = record
     ConLabel,
@@ -179,10 +184,11 @@ implementation
 
 uses
   Utility,
+{$IFNDEF TWXC_LITE}
   Global,
+{$ENDIF}
   Ansi,
-  Encryptor,
-  Windows;
+  Encryptor;
 
 
 // ***************************************************************
@@ -429,6 +435,12 @@ begin
 end;
 
 procedure TVarParam.Dump(Tab : string);
+{$IFDEF TWXC_LITE}
+begin
+  // twxc has no telnet server to broadcast to (and the compiler never dumps variables)
+  raise EScriptError.Create('TVarParam.Dump is not available in twxc');
+end;
+{$ELSE}
 var
   I : Integer;
 begin
@@ -452,6 +464,7 @@ begin
       TVarParam(Vars.Items[I]).Dump(Tab + '  ');
   end;
 end;
+{$ENDIF}
 
 
 // ***************************************************************
@@ -563,14 +576,14 @@ begin
   // write this data to the end of the byte-code
 
   ReallocMem(FCode, FCodeSize + NewCodeSize);
-  P1 := Pointer(Integer(FCode) + FCodeSize);
+  P1 := Pointer(PtrUInt(FCode) + PtrUInt(FCodeSize));
   P2 := NewCode;
 
   for B := 1 to NewCodeSize do
   begin
     Byte(P1^) := Byte(P2^);
-    P1 := Pointer(Integer(P1) + 1);
-    P2 := Pointer(Integer(P2) + 1);
+    P1 := Pointer(PtrUInt(P1) + 1);
+    P2 := Pointer(PtrUInt(P2) + 1);
   end;
 
   Inc(FCodeSize, NewCodeSize);
@@ -1894,6 +1907,7 @@ var
   I         : Integer;
   ParamType : Byte;
   Val       : PChar;
+  ValStr    : string; // holds the string Val points into (FPC frees temporaries per statement)
 begin
   // write script to a file to be loaded from later
 
@@ -1910,7 +1924,8 @@ begin
   if (Hdr.DescSize > 0) then
   begin
     // write description to file
-    Val := PChar(FDescription.Text);
+    ValStr := FDescription.Text;
+    Val := PChar(ValStr);
     BlockWrite(F, Val^, Hdr.DescSize);
   end;
 
@@ -1922,7 +1937,8 @@ begin
     for I := 0 to FParamList.Count - 1 do
     begin
       Param := TCmdParam(FParamList[I]);
-      Val := PChar(ApplyEncryption(Param.Value, 113));
+      ValStr := ApplyEncryption(Param.Value, 113);
+      Val := PChar(ValStr);
       Len := Length(Param.Value);
 
       if (Param is TVarParam) then
@@ -1931,7 +1947,8 @@ begin
         BlockWrite(F, ParamType, 1);
         BlockWrite(F, Len, 4);
         BlockWrite(F, Val^, Len);
-        Val := PChar(ApplyEncryption(TVarParam(Param).Name, 113));
+        ValStr := ApplyEncryption(TVarParam(Param).Name, 113);
+        Val := PChar(ValStr);
         Len := Length(TVarParam(Param).Name);
         BlockWrite(F, Len, 4);
         BlockWrite(F, Val^, Len);
