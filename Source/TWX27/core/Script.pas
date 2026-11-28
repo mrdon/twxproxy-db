@@ -1754,8 +1754,6 @@ var
   //CmdParams : array of TCmdParam; // EP - Now declared globally to persist, for performance - SCRATCH THAT
   CodeInt   : Integer;
   ParamCount : Integer;
-  Ptr : Pointer;
-  RealCount : Integer;
   I: Integer;
   ArrayLength : Integer;
 
@@ -1799,22 +1797,19 @@ begin
       ParamType := ReadByte(cmdValues);
       if (ParamType = 0) then
       begin
-        // EP - Low-level hack so that Length(CmdParams) will return a fake array size
-        Ptr := Pointer(CmdParams);
-        Dec(PLongint(Ptr));
-        RealCount := PLongint(Ptr)^; // EP - Preserve actual length of dynamic array
-        PLongint(Ptr)^ := ParamCount; // EP - Fake the length
+        // EP's original passed CmdParams with its length word temporarily overwritten by
+        // ParamCount (Dec(PLongint(Ptr)) on the Delphi 32-bit array header) so the handler saw
+        // exactly ParamCount parameters. FPC's header is {refcount, high} as SizeInt, so the
+        // port passes the first ParamCount elements as the open array instead.
 
         if Exec then
           // MB - Do not execute Cmd when parsing Library Command inclusion.
-          Result := Cmd.onCmd(Self, CmdParams)
+          Result := Cmd.onCmd(Self, Slice(CmdParams, ParamCount))
         else
           // MB - Store the Library Command Name to be loaded when parsing.
           if Cmd.Name = 'LIBCMD' then
             LibCmdName := CmdParams[0].Value;
 
-        PLongint(Ptr)^ := RealCount; // EP - Set length back to actual length
-        Inc(PLongint(Ptr));
         Break;
       end
       else
