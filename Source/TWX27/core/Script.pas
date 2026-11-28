@@ -286,7 +286,8 @@ uses
   Global,
   Utility,
   Menu,
-  Ansi;
+  Ansi,
+  TWXFiles;
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
@@ -393,7 +394,7 @@ begin
       if (TWXInterpreter.Scripts[I].Cmp.ScriptFile = Filename) then
         TWXInterpreter.Stop(I);
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
   Script := TScript.Create(Self);
   Script.Silent := Silent;
   ScriptList.Add(Script);
@@ -520,8 +521,8 @@ var
    FileData     : TStringList;
    Strings      : TStringList;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
-  INI := TINIFile.Create(FProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
+  INI := TINIFile.Create(ResolvePath(FProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
   ScriptList := TStringList.Create;
   Strings := TStringList.Create;
 
@@ -614,8 +615,8 @@ begin
         fileData.add(BotName);
         fileData.add('');
         try
-          mkDir(TWXGUI.ProgramDir + '\' + ExtractFilePath(FileName));
-          fileData.SaveToFile(TWXGUI.ProgramDir + '\' + FileName);
+          mkDir(ResolvePath(TWXGUI.ProgramDir + '\' + ExtractFilePath(FileName)));
+          SaveTextFile(fileData, TWXGUI.ProgramDir + '\' + FileName);
         finally
           fileData.Free;
         end;
@@ -661,7 +662,7 @@ var
    FileName  : String;
    FileData  : TStringList;
 begin
-  INI := TINIFile.Create(FProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+  INI := TINIFile.Create(ResolvePath(FProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
 
   if Length(FActiveBotNameVar) > 0 then
     if Pos('file:', LowerCase(FActiveBotNameVar)) = 0 then
@@ -670,11 +671,11 @@ begin
     begin
       FileName := StringReplace(FActiveBotNameVar, 'FILE:', '', [rfReplaceAll, rfIgnoreCase]);
       FileName := StringReplace(FileName, '{GAME}', StringReplace(StripFileExtension(TWXDatabase.DatabaseName),'data\', '', [rfReplaceAll, rfIgnoreCase]), [rfReplaceAll, rfIgnoreCase]);
-      if (FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
+      if (TWXFiles.FileExists(TWXGUI.ProgramDir + '\' + FileName)) then
       begin
         fileData := TStringList.Create;
         try
-          fileData.LoadFromFile(TWXGUI.ProgramDir + '\' + FileName);
+          LoadTextFile(fileData, TWXGUI.ProgramDir + '\' + FileName);
           result := fileData[0];
         except
           result := '';
@@ -1003,7 +1004,7 @@ begin
   end
   else
   begin
-    FCmp.LoadFromFile(Filename);
+    FCmp.LoadFromFile(Filename); // lint:file-ok TScriptCmp.LoadFromFile resolves the logical name itself
     CompileLib();
   end;
 
