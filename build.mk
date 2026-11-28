@@ -3,8 +3,9 @@
 # under out/: binaries in out/bin/<target>/, units in out/lib/<target>/<program>/, generated
 # sources in out/gen/. Nothing is written next to the sources.
 #
-#   make -f build.mk all      twxc for linux-x86_64 and win64 (cross)
-#   make -f build.mk test     FPCUnit tests + T1 golden compare (linux-x86_64)
+#   make -f build.mk all      twxc (lite and full), twxpd for linux-x86_64 and win64 (cross)
+#   make -f build.mk test     core lint, FPCUnit tests, T1 (lite and full twxc), twxpd selftest
+#                             (linux-x86_64)
 #   make -f build.mk clean
 
 FPC     ?= fpc
@@ -29,12 +30,12 @@ TARGETS := linux-x86_64 win64
 # FCL's `process`.
 CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core
 
-.PHONY: all twxc test clean
-all: twxc
+.PHONY: all twxc full test lint clean
+all: twxc full
 
 # ---------------------------------------------------------------------------------------------
 # twxc ("Track A" in docs/research/phase1/breakdown.md): ScriptCmp + ScriptRef + a twxc-only
-# ScriptCmd shim (apps/twxc/ScriptCmd.pas) that includes the frozen command/sysconst table
+# ScriptCmd shim (apps/twxc/lite/ScriptCmd.pas) that includes the frozen command/sysconst table
 # core/ScriptTable.inc. TWXC_LITE drops ScriptCmp's dependency on Global.
 
 TWXC_STUBS := $(GEN)/twxc/ScriptCmdStubs.inc
@@ -60,6 +61,26 @@ endef
 $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
 
 # ---------------------------------------------------------------------------------------------
+# Full-core programs ("Track B"): the whole of core/ with no LCL. twxc-full is apps/twxc/twxc.lpr
+# built against the real core/ScriptCmd.pas (no shim, no TWXC_LITE); twxpd is the headless
+# skeleton. Each program gets its own unit directory.
+
+FULL_PROGS := twxc-full twxpd
+SRC_twxc-full := $(SRC)/apps/twxc/twxc.lpr
+SRC_twxpd     := $(SRC)/apps/twxpd/twxpd.lpr
+
+full: $(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(OUT)/bin/$(t)/$(p)$(EXE_$(t))))
+
+define full_rule
+$(OUT)/bin/$(1)/$(2)$(EXE_$(1)): FORCE
+	@mkdir -p $(OUT)/bin/$(1) $(OUT)/lib/$(1)/$(2)
+	$(FPC) $(FPCCFG) -T$(OS_$(1)) -P$(CPU_$(1)) \
+	  -FU$(OUT)/lib/$(1)/$(2) $(CORE_PATHS) \
+	  -o$$@ $(SRC_$(2))
+endef
+$(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(eval $(call full_rule,$(t),$(p)))))
+
+# ---------------------------------------------------------------------------------------------
 # FPCUnit tests (Source/TWX27/tests) and T1 (tests/t1/compare.py vs fixtures/golden/t1), linux only
 # (win64 T1 needs Wine: run compare.py --runner wine in the twx/wine-base image). Tests that need the twxc closure build with
 # the same shim and TWXC_LITE.
@@ -67,9 +88,17 @@ $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
 TEST_T   := linux-x86_64
 TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
 
-test: $(TEST_BIN) $(OUT)/bin/linux-x86_64/twxc
+TB := $(OUT)/bin/$(TEST_T)
+
+test: lint $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd
 	$(TEST_BIN)
-	python3 tests/t1/compare.py --twxc $(OUT)/bin/linux-x86_64/twxc --out $(OUT)/t1
+	python3 tests/t1/compare.py --twxc $(TB)/twxc --out $(OUT)/t1
+	python3 tests/t1/compare.py --twxc $(TB)/twxc-full --out $(OUT)/t1-full
+	$(TB)/twxpd --version
+	$(TB)/twxpd --selftest
+
+lint:
+	python3 tests/lint/lint_core.py --baseline tests/lint/baseline.json
 
 $(TEST_BIN): $(TWXC_STUBS) FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests
