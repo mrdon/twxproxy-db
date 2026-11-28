@@ -271,10 +271,10 @@ implementation
 uses
   Global,
   Utility,
-  Windows,
-  Forms,
+  TWXPlat,
+  TWXGUIIntf,
   Ansi,
-  Dialogs;
+  TWXFiles;
 
 type
   TWarpItem = class(TObject)
@@ -359,10 +359,10 @@ begin
 
   TWXServer.Broadcast(endl + ANSI_15 + 'Loading database: ' + ANSI_7 + Filename + endl);
   FDataFilename := Filename;
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
   // Open database
-  AssignFile(DataFile, Filename);
+  AssignFile(DataFile, ResolvePath(Filename));
 
 {$I-}
   Reset(DataFile, 1);
@@ -413,7 +413,7 @@ begin
   CacheEmptyRecords;
 
   // construct sector warp cache
-  SectorWarpCache := AllocMem(DBHeader.Sectors * 4);
+  SectorWarpCache := AllocMem(DBHeader.Sectors * SizeOf(Pointer));
   FWarpCount := 0;
 
   // create persistent structures used by getCourse
@@ -469,8 +469,8 @@ var
   W,
   Last     : PWarpIn;
   P        : Pointer;
-  I,
-  CacheEnd : Integer;
+  I        : Integer;
+  CacheEnd : PtrUInt;
 begin
   if not (FDatabaseOpen) then
     Exit;
@@ -482,9 +482,9 @@ begin
 
   // deconstruct sector warp cache
   P := SectorWarpCache;
-  CacheEnd := Integer(P) + DBHeader.Sectors * 4;
+  CacheEnd := PtrUInt(P) + DBHeader.Sectors * SizeOf(Pointer);
 
-  while (Integer(P) < CacheEnd) do
+  while (PtrUInt(P) < CacheEnd) do
   begin
     W := PWarpIn(P^);
 
@@ -495,7 +495,7 @@ begin
       FreeMem(Last);
     end;
 
-    P := Pointer(Integer(P) + SizeOf(Pointer));
+    P := Pointer(PtrUInt(P) + SizeOf(Pointer));
   end;
 
   // purge old empty record caches
@@ -535,12 +535,12 @@ var
 begin
   // Make a database - it doesn't exist
   TWXServer.Broadcast(endl + ANSI_15 + 'Creating database: ' + ANSI_7 + Filename + ANSI_15 + ' (' + IntToStr(Head.Sectors) + ')' + ANSI_7 + endl);
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
   FileOpen := FALSE;
 
   // MB - AssignFile / ReWrite was crashing randomly - trying newer file stream instead
-  FS := TFileStream.Create(Filename, fmCreate or fmOpenReadWrite);
+  FS := TFileStream.Create(ResolvePath(Filename), fmCreate or fmOpenReadWrite);
   try
     FS.Write(Head, SizeOf(Head));
 
@@ -583,7 +583,7 @@ begin
 
     if Bad then
     begin
-      SetForegroundWindow(Application.Handle);
+      TWXGUIBackend.BringToFront; // was SetForegroundWindow(Application.Handle)
       TWXServer.ClientMessage('Unable to store sector ''' + IntToStr(Index) + ''', closing database.');
       CloseDatabase;
       Exit;
@@ -772,7 +772,7 @@ begin
   if not (DatabaseOpen) then
     Exit;
 
-  W := PWarpIn(Pointer(Integer(SectorWarpCache) + (Sect - 1) * 4)^);
+  W := PWarpIn(Pointer(PtrUInt(SectorWarpCache) + PtrUInt(Sect - 1) * SizeOf(Pointer))^);
 
   while (W <> nil) do
   begin
@@ -866,7 +866,7 @@ begin
   Top := @Que[1];
   Top^ := FromSect;
   Bottom := Top;
-  while (Integer(Bottom) <= Integer(Top)) do begin
+  while (PtrUInt(Bottom) <= PtrUInt(Top)) do begin
     Focus := Bottom^;
     CacheIndex := Focus * 7;
     PFocusWarp := @EPWarpCache[CacheIndex + 1];
@@ -1130,14 +1130,14 @@ var
 begin
   // display all items in 'data\' directory
   Result := TStringList.Create;
-  SetCurrentDir(FProgramDir);
-  if (FindFirst('data\*.xdb', faAnyFile, S) = 0) then
+  SetCurrentDir(ResolvePath(FProgramDir));
+  if (TWXFiles.FindFirst('data\*.xdb', faAnyFile, S) = 0) then
   begin
     repeat
       Errored := FALSE;
       FileOpen := FALSE;
       try
-        AssignFile(F, 'data\' + S.Name);
+        AssignFile(F, ResolvePath('data\' + S.Name));
         Reset(F, 1);
         FileOpen := TRUE;
         BlockRead(F, Head, SizeOf(TDataHeader));
@@ -1152,8 +1152,8 @@ begin
         Sectors := IntToStr(Head.Sectors);
         Result.Add(Name + '(' + Sectors + ')' + endl)
       end;
-    until (FindNext(S) <> 0);
-    SysUtils.FindClose(S);
+    until (TWXFiles.FindNext(S) <> 0);
+    TWXFiles.FindClose(S);
   end;
 end;
 
@@ -1245,7 +1245,7 @@ begin
   W^.Origin := Origin;
 
   // hook the new warp into this sector's warpin list
-  P := Pointer(Integer(SectorWarpCache) + (Sect - 1) * SizeOf(Pointer));
+  P := Pointer(PtrUInt(SectorWarpCache) + PtrUInt(Sect - 1) * SizeOf(Pointer));
   W^.NextWarpIn := PWarpIn(P^);
   Pointer(P^) := W;
 end;
@@ -1409,7 +1409,7 @@ procedure TModDatabase.ReadData(Data : Pointer; Index, Size : Integer);
 begin
   if (UseCache) then
     // cache enabled - read data directly from data cache
-    CopyMemory(Data, Pointer(Integer(DataCache) + Index), Size)
+    CopyMemory(Data, Pointer(PtrUInt(DataCache) + PtrUInt(Index)), Size)
   else
   begin
     // cache disabled - read data from file
@@ -1442,7 +1442,7 @@ begin
       end;
     end;
 
-    DataIndex := Pointer(Integer(DataCache) + Index);
+    DataIndex := Pointer(PtrUInt(DataCache) + PtrUInt(Index));
 
     if not (CompareMem(DataIndex, Data, Size)) then
       begin
