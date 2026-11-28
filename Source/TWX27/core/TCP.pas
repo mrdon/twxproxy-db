@@ -27,11 +27,11 @@ interface
 
 uses
   SysUtils,
-  Windows,
+  TWXPlat,
   Classes,
-  ScktComp,
+  TWXNet,
   //OverbyteICSTnCnx,
-  ExtCtrls,
+  TWXEvents,
   //OverbyteICSWSocket,
   Database,
   Core;
@@ -85,7 +85,7 @@ type
     FClientEchoMarks : array[0..255] of Boolean;
     FCurrentClient   : Integer;
     FBufferOut       : TStringList;
-    FBufTimer        : TTimer;
+    FBufTimer        : TTWXTimer;
     FStreamEnabled,
     FAllowLerkers    : Boolean;
     FLerkerAddress   : String;
@@ -171,7 +171,7 @@ type
   TModClient = class(TTelnetClientSocket, IModClient)
   private
     tmrIdle,
-    tmrReconnect    : TTimer;
+    tmrReconnect    : TTWXTimer;
     FFirstConnect,
     FReconnect,
     FUserDisconnect,
@@ -228,8 +228,9 @@ uses
   Ansi,
   Utility,
   StrUtils,
-  Dialogs,
-  inifiles;
+  TWXGUIIntf,
+  inifiles,
+  TWXFiles;
 
 
 // ***************** TModServer Implementation *********************
@@ -253,7 +254,7 @@ begin
   end;
 
   FBufferOut := TStringList.Create;
-  FBufTimer := TTimer.Create(Self);
+  FBufTimer := TTWXTimer.Create(Self);
   FBufTimer.OnTimer := OnBufTimer;
   FBufTimer.Interval := 1;
   FBufTimer.Enabled := FALSE;
@@ -662,7 +663,7 @@ var
   TempAddress   : String;
   AddressList   : TStringList;
 begin
-  IniFile := TIniFile.Create(TWXGUI.ProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(TWXGUI.ProgramDir + '\twxp.cfg'));
 
   RemoteAddress := Socket.RemoteAddress;
   AddressList := TStringList.Create;
@@ -1068,7 +1069,7 @@ begin
   FReconnectCount := 0;
   FBlockExtended := FALSE;
 
-  tmrReconnect := TTimer.Create(Self);
+  tmrReconnect := TTWXTimer.Create(Self);
   with (tmrReconnect) do
   begin
     Enabled := FALSE;
@@ -1076,7 +1077,7 @@ begin
     OnTimer := tmrReconnectTimer;
   end;
 
-  tmrIdle := TTimer.Create(Self);
+  tmrIdle := TTWXTimer.Create(Self);
   with (tmrIdle) do
   begin
     Enabled := FALSE;
