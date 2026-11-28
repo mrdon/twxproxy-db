@@ -7,7 +7,8 @@ uses
   SysUtils,
   Classes,
   consoletestrunner,
-  TestTWXFiles;
+  TestTWXFiles,
+  TestCompilerStrings;
 
 var
   App: TTestRunner;
