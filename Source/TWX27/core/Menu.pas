@@ -31,10 +31,8 @@ interface
 uses
   Core,
   Classes,
-  Extctrls,
   Script,
   ScriptCmp,
-  Windows,
   SysUtils;
 
 type
@@ -242,7 +240,7 @@ implementation
 uses
   Utility,
   Database,
-  Forms,
+  TWXGUIIntf,
   Global,
   Bubble,
   TCP,
@@ -1176,8 +1174,8 @@ end;
 
 procedure TModMenu.miExit(ClientIndex : Byte);
 begin
-  // exit program
-  Application.Terminate;
+  // exit program (was Application.Terminate)
+  TWXGUIBackend.Terminate;
 end;
 
 
