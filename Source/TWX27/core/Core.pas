@@ -214,7 +214,8 @@ implementation
 
 uses
   TWXEvents,
-  TWXStream;
+  TWXStream,
+  TWXLocale;
 
 
 procedure PostNotification(Event: TNotificationEvent; Param: Pointer);
