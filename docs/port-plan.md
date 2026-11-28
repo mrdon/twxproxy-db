@@ -211,7 +211,7 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
   - Rebuilding 2.7.00 with a period Delphi compiler is **not needed**. Only reconsider it if oracle and source disagree in ways that block progress, and ask the owner first (it requires buying a Delphi license).
 - Get a TWGS test game running and reachable from `runner`. Write the login helper and `make reset-twgs`.
 - Prove the full **oracle path** end to end: `runner` → oracle TWXProxy (Wine) → TWGS. That means: log in, `$` menu, run a Pack1 script, export the DB.
-- Measure persisted record layouts (sizes and field offsets for `.xdb`, the `.cts` header and `TWXSetup.dat`). Cross-check against TWX 3.0's C# readers, and write `docs/file-formats.md`.
+- Measure persisted record layouts (sizes and field offsets for `.xdb`, the `.cts` header and the settings files). Cross-check against TWX 3.0's C# readers, and write `docs/file-formats.md`.
 - Generate the first goldens: T1 `.cts` for the corpus, and T3/T5/T6 transcripts from captures recorded through the oracle. These need owner approval, so ask.
 - Extract the `msi/` script packs into `corpus/`.
 - **Gate:** `make up && make test-oracle` passes; goldens committed; verifier reproduces an oracle session against TWGS from scratch on a clean checkout.
@@ -260,16 +260,16 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
 **Rough effort:** 9–13 human-weeks. Phases 1–2 carry the most technical risk; the macOS GUI and packaging carry the most platform risk.
 
 ## 10. Top risks
-1. **Oracle fidelity.** The 2.7.00a binary may not exactly match `e38486e`. When port and oracle disagree, investigate against the source and 2.6.21a before changing the port. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests.
+1. **Oracle fidelity.** The 2.7.00a binary may not exactly match `e38486e`. When port and oracle disagree, investigate against the source and 2.6.21a before changing the port. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests.
 2. **Record layout drift.** Covered by layout asserts plus byte-exact goldens.
 3. **Telnet/buffering/timing parity.** Covered by T5/T6 byte comparisons.
 4. **Re-entrancy and ordering** assumptions from the Windows message pump. Covered by keeping single-threaded FIFO ordering.
 5. **Case-insensitive paths** failing silently. Covered by `ResolvePath` everywhere and the raw-file-API lint test.
-6. **TWXSetup.dat** is a Delphi component stream; FPC's reader is mostly compatible. T4 runs early.
+6. **Settings files** (`TWX2401.dat` etc.) are Delphi component streams; FPC's reader is mostly compatible. T4 runs early.
 7. **TWGS under Wine in Docker.** It may need GUI interaction or registration. Phase 0 de-risks this first; fall back to capture replay if blocked, and ask the owner.
 8. **Script ID tables.** Any drift in command or sysconst ordering silently breaks shipped `.cts` files. Freeze the tables and run `tools/ctsscan.py`-based tests over every shipped `.cts` (Mombot, Zedbot, TWXS27).
 
 ## 11. Open questions for the owner
-- Which real data files (`.xdb`, `TWXSetup.dat`, captures) can go in `fixtures/private/`?
+- Which real data files (`.xdb`, `TWX2401.dat`, captures) can go in `fixtures/private/`?
 - Is there an Apple Developer ID for signing?
 - Should this be offered upstream to TW2002/twxp once it works?
