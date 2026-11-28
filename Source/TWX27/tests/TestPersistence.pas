@@ -6,8 +6,9 @@
   without nil-ing it, TWXP.dpr:198/559, so a save either crashes or streams nothing for it; the
   port leaves it nil, which streams the same bytes as the original's successful saves.)
 
-  Oracle files: settings files written by the unmodified original (out/t4-oracle/files, see its
-  README; override with TWX_T4_ORACLE). They are optional input: tests that need them say so
+  Oracle files: settings files written by the unmodified original under Wine
+  (out/t4-oracle/files, override with TWX_T4_ORACLE) and on native Windows (out/t4-windows/files,
+  override with TWX_T4_WINDOWS); see the README in each. They are optional input: tests that need them say so
   and pass vacuously when the directory is absent. }
 unit TestPersistence;
 
@@ -32,12 +33,14 @@ type
     procedure TestDefaultFileMatchesOriginalNoDb;
     procedure TestRoundTripPortOnly;
     procedure TestOriginalFilesRoundTripByteIdentical;
+    procedure TestWindowsFilesRoundTripByteIdentical;
     procedure TestOriginal2621FileLoads;
     procedure TestChecksumZeroPadsTail;
   end;
 
 var
   T4OracleDir: string; // set in initialization from TWX_T4_ORACLE or out/t4-oracle/files
+  T4WindowsDir: string; // TWX_T4_WINDOWS or out/t4-windows/files
   T4OutDir: string;    // where the port's default file is dumped for inspection (out/t4)
 
 implementation
@@ -167,6 +170,47 @@ begin
     WriteLn('  (T4: ', Done, ' original 2.7.00a settings files round-tripped byte-identically)');
 end;
 
+procedure TTestPersistence.TestWindowsFilesRoundTripByteIdentical;
+var
+  SR: TSearchRec;
+  Dirs: TStringList;
+  I, J, Done: Integer;
+  Name, Orig, Port: string;
+begin
+  Done := 0;
+  Dirs := TStringList.Create;
+  try
+    if SysUtils.FindFirst(T4WindowsDir + PathDelim + '2.7.00a-*', faDirectory, SR) = 0 then
+    begin
+      repeat
+        Dirs.Add(SR.Name);
+      until SysUtils.FindNext(SR) <> 0;
+      SysUtils.FindClose(SR);
+    end;
+    Dirs.Sort;
+    for I := 0 to Dirs.Count - 1 do
+      for J := 1 to 2 do
+      begin
+        Name := T4WindowsDir + PathDelim + Dirs[I] + PathDelim + 'gen' + IntToStr(J) + '-' + SetupFile;
+        if not FileExists(Name) then
+          Continue;
+        Orig := ReadFileBytes(Name);
+        WriteFileBytes(FDir + PathDelim + SetupFile, Orig);
+        StartProgram;
+        Port := SaveAndRead;
+        FreeModules;
+        AssertEquals('T4 windows ' + Dirs[I] + ' gen' + IntToStr(J) + ': load + save byte-identical', Hex(Orig), Hex(Port));
+        Inc(Done);
+      end;
+  finally
+    Dirs.Free;
+  end;
+  if (Done = 0) then
+    WriteLn('  (T4: no native-Windows settings files under ', T4WindowsDir, ': skipped)')
+  else
+    WriteLn('  (T4: ', Done, ' native-Windows 2.7.00a settings files round-tripped byte-identically)');
+end;
+
 procedure TTestPersistence.TestOriginal2621FileLoads;
 var
   Name: string;
@@ -217,6 +261,9 @@ initialization
   T4OracleDir := GetEnvironmentVariable('TWX_T4_ORACLE');
   if (T4OracleDir = '') then
     T4OracleDir := ExpandFileName('out/t4-oracle/files');
+  T4WindowsDir := GetEnvironmentVariable('TWX_T4_WINDOWS');
+  if (T4WindowsDir = '') then
+    T4WindowsDir := ExpandFileName('out/t4-windows/files');
   if DirectoryExists('out') then
     T4OutDir := ExpandFileName('out/t4');
   RegisterTest(TTestPersistence);
