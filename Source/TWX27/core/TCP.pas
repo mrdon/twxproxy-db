@@ -1404,7 +1404,9 @@ begin
   end
   else
   begin
-    OutputDebugString(PChar('Unexpected Client Socket Error received. Error Code ') + ErrorCode);
+    // the original added ErrorCode to the PChar (pointer arithmetic, a garbage message); the
+    // intended text is used instead (debugger output only)
+    OutputDebugString(PChar('Unexpected Client Socket Error received. Error Code ' + IntToStr(ErrorCode)));
   end;
 
   // Disable error message
