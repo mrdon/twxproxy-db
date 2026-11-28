@@ -208,7 +208,7 @@ begin
       FStrValue := IntToStr(Trunc(FDecValue))
     else
     begin
-      Len := FloatToText(Buffer, FDecValue, fvExtended, ffFixed, 18, FSigDigits);
+      Len := FloatToText(Buffer, FDecValue, ffFixed, 18, FSigDigits); // FPC: no TFloatValue overload, Value is Extended
       SetString(FStrValue, Buffer, Len);
       FNumChanged := FALSE;
     end;
