@@ -58,7 +58,8 @@ procedure Split(const Line : string; var Strings : TStringList; const Delimiters
 implementation
 
 uses
-  SysUtils;
+  SysUtils,
+  TWXPlat;
 
 procedure SetFileExtension(var Filename : String; Extension : String);
 begin
@@ -476,10 +477,28 @@ begin
     Result := FALSE;
 end;
 
+{$IFDEF CPUI386}
 function rdtsc : Int64;
 asm
   rdtsc
 end;
+{$ELSE}
+{$IFDEF CPUX86_64}
+{$ASMMODE INTEL}
+function rdtsc : Int64; assembler; nostackframe;
+asm
+  rdtsc
+  shl rdx, 32
+  or rax, rdx
+end;
+{$ELSE}
+function rdtsc : Int64;
+begin
+  NotPorted('rdtsc');
+  Result := 0;
+end;
+{$ENDIF}
+{$ENDIF}
 
 procedure ReverseTList(var List : TList);
 // This procedure flips a lists' order, primarily for course lists
