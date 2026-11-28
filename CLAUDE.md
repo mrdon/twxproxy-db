@@ -1,0 +1,48 @@
+# twxproxy-db: agent instructions
+
+This repo is a fork of TW2002/twxp. Its goal is to port TWX Proxy 2.7 (`Source/TWX27`, Delphi) to Free Pascal/Lazarus on Linux, macOS and Windows. It needs a GUI that matches the original, a headless `twxpd`, and byte-compatible file formats.
+
+**Start here:** read `docs/port-plan.md` in full, then `docs/status.md` (create it if missing), then `docs/decisions.md`.
+
+## Hard rules
+1. **"Done" means a passing gate plus a passing verifier subagent.** Never mark a phase or task done on your own say-so. Record evidence (command, result, artifact path) in `docs/status.md`.
+2. **Goldens are sacred.** Never create, regenerate or edit anything in `fixtures/golden/` without the owner's explicit approval in the conversation. If a golden test fails, the port is wrong until proven otherwise.
+3. **No silent stubs.** Unported functionality calls `NotPorted('<name>')`, which logs loudly, and gets a line in `docs/not-ported.md`.
+4. **Port in place, minimal diffs.**
+   - Moves use `git mv` in their own commits.
+   - Keep mechanical changes (casts, paths, uses clauses) separate from behavioral ones.
+   - Never create `.backup`, `.old` or copied trees.
+   - Don't modify `Source/TWX25`, `Source/TWX26` or `msi/`.
+5. **Core never depends on the LCL.** Units under `core/` must not use `Forms`, `Controls`, `Dialogs`, `Graphics`, `Windows`, `Messages` or `ScktComp`. Enforce this with a test.
+6. **Single-threaded event model.** No threads in core. Networking uses lNet behind `TWXNet`.
+7. **Case-exact unit and file names.** Every file access in core goes through `ResolvePath`.
+8. **Everything runs in Docker** (`make ...`). Don't install toolchains on the host. macOS is the only exception, and runs in CI or on the owner's Mac.
+9. **Missing `vendor/` inputs, licensing or registration prompts, or owner-only decisions: stop and ask.** Never download substitute binaries from unofficial sources.
+
+## Verification protocol
+At the end of every phase, and whenever you claim runtime behavior works, spawn a **fresh verifier subagent**:
+- Brief it with the repo path, the phase gate and the checklist from `docs/port-plan.md` §9, and the instruction "try to prove it does not work". Don't give it your conclusions.
+- It must actually run things in Docker:
+  1. `make build`, then `make up`.
+  2. Start `twxpd` (or the GUI under Xvfb).
+  3. Connect a terminal through the proxy to the dockerized TWGS.
+  4. Log in, use the `$` menu, and run real scripts.
+  5. Repeat the same steps through the oracle (original TWX under Wine) and compare.
+- It reports commands, transcript excerpts and diffs, and saves artifacts under `test-results/`.
+- It never edits source or goldens.
+- When it finds a failure: fix it, then spawn a **new** verifier.
+
+Use worker subagents for bounded tasks on disjoint files. Brief each one with the exact files, these rules, and the gate it must pass.
+
+## Commits
+- Subject is imperative and at most 50 characters, with a short bullet body. No issue keys or co-author lines.
+- Use one branch per phase (`phase-0-env`, ...) and merge to `main` when the gate and the verifier pass.
+
+## Commands
+Phase 0 fills these in. Keep this list accurate.
+- `make build`: build all port binaries in Docker
+- `make test`: unit + golden tests
+- `make up` / `make down`: compose stack (TWGS, oracle, port, runner)
+- `make reset-twgs`: restore the TWGS test game to its snapshot
+- `make test-oracle`: oracle end-to-end smoke test
+- `make verify-headless` / `make verify-gui`: scripted live sessions

@@ -328,3 +328,25 @@ ASALocalRun/
 
 # MFractors (Xamarin productivity tool) working folder 
 .mfractor/
+
+# --- twxproxy-db port additions ---
+# Local, non-redistributable inputs (see vendor/README.md)
+/vendor/*
+!/vendor/README.md
+# Private real-world data files (see fixtures/README.md)
+/fixtures/private/
+# Build output
+lib/
+bin/
+*.o
+*.ppu
+*.compiled
+*.exe.dbg
+/out/
+# Delphi IDE cruft
+*.identcache
+*.local
+*.stat
+__history/
+# Test run artifacts
+/test-results/
