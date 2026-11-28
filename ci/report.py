@@ -61,8 +61,9 @@ def main():
     err = re.search(r"Number of errors:\s+(\d+)", log)
     fail = re.search(r"Number of failures:\s+(\d+)", log)
     if run and err and fail:
+        ign = sum(int(x) for x in re.findall(r"\bI:(\d+)", log))
         items["FPCUnit"] = (int(err.group(1)) == 0 and int(fail.group(1)) == 0 and int(run.group(1)) > 0,
-                            "%s run, %s err, %s fail" % (run.group(1), err.group(1), fail.group(1)))
+                            "%s run, %s err, %s fail, %d ignored" % (run.group(1), err.group(1), fail.group(1), ign))
     else:
         items["FPCUnit"] = (False, "MISSING (suite did not complete)")
     t4 = re.findall(r"\(T4: (\d+) ([^)]*)\)", log)

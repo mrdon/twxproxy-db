@@ -189,6 +189,10 @@ jobs:
           command -v fpc; fpc -iV | grep -qx 3.2.2 || { echo "FPC is not exactly 3.2.2"; exit 1; }
           fpc -iTO -iTP
           echo "---- /etc/fpc.cfg (excerpt)"; grep -vE '^\s*(#|$)' /etc/fpc.cfg | head -40 || true
+      - name: Diagnostic - record layout under this compiler
+        continue-on-error: true
+        run: |
+          mkdir -p out/diag && fpc -Mdelphi -FUout/diag -oout/diag/layout ci/diag/layout.pas >/dev/null && out/diag/layout
       - name: Build
         run: |
           mkdir -p out
