@@ -1,0 +1,85 @@
+# Private lab for the capture/replay harness. Project name `twxreplay` (never `twx`).
+#
+#   runner (10.77.0.10) --telnet--> oracle:2300 --telnet--> gameserver:23
+#
+# `gameserver` is ONE service that is either the recording tap (in front of the real
+# TWGS, profile `record`) or the fake replay server, chosen by GS_SCRIPT/GS_ARGS.
+# Both appear under the same network name `gameserver`, so the proxy database holds the
+# same server address in every run. The runner has a fixed IP so the proxy banner
+# ("Active connection detected from: ...") is identical in every run.
+#
+# Driven by tests/replay/lab.py; direct use:
+#   docker compose -p twxreplay -f tests/replay/compose.replay.yaml --profile record up -d
+name: twxreplay
+
+services:
+  twgs:
+    image: twx/twgs
+    hostname: twgs
+    profiles: [record]
+    networks: [rep]
+    stop_grace_period: 5s
+
+  gameserver:
+    image: twx/toolchain
+    hostname: gameserver
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /work
+    environment:
+      HOME: /tmp/home
+      GS_SCRIPT: ${GS_SCRIPT:-fake_server.py}
+      GS_ARGS: ${GS_ARGS:---listen 0.0.0.0:23 --arm /work/out/replay-dryrun/arm.json}
+    volumes:
+      - ../..:/work
+    networks: [rep]
+    init: true
+    stop_grace_period: 2s
+    command: ["sh", "-c", "exec python3 -u /work/tests/replay/$${GS_SCRIPT} $${GS_ARGS}"]
+
+  oracle:
+    image: ${ORACLE_IMAGE:-twx/twx-original}
+    hostname: oracle
+    networks: [rep]
+    environment:
+      TWX_BUILD: ${TWX_BUILD:-2.7.00a}
+      TWX_DB: test
+      TWX_SERVER_HOST: gameserver
+      TWX_SERVER_PORT: "23"
+      TWX_LISTEN_PORT: "2300"
+      TWX_SECTORS: "1000"
+      TWX_KEEP_DATA: ${TWX_KEEP_DATA:-0}
+      # only meaningful with ORACLE_IMAGE=twxreplay/twx-original-faketime (see faketime/Dockerfile)
+      REPLAY_FAKETIME: ${REPLAY_FAKETIME:-}
+    volumes:
+      - oracle-out:/work/out
+      - ../../corpus:/corpus:ro
+    stop_grace_period: 5s
+
+  runner:
+    image: twx/toolchain
+    hostname: runner
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    working_dir: /work
+    environment:
+      HOME: /tmp/home
+      ORACLE_HOST: oracle
+      ORACLE_PORT: "2300"
+      TWGS_HOST: twgs
+    volumes:
+      - ../..:/work
+      - oracle-out:/oracle-out:ro
+    networks:
+      rep:
+        ipv4_address: ${REPLAY_RUNNER_IP:-10.77.0.10}
+    command: ["sleep", "infinity"]
+    init: true
+    stop_grace_period: 2s
+
+networks:
+  rep:
+    ipam:
+      config:
+        - subnet: ${REPLAY_SUBNET:-10.77.0.0/24}
+
+volumes:
+  oracle-out:
