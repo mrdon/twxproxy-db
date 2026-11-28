@@ -38,7 +38,8 @@ Status: ready to execute, written 2026-11-28. Read this file and `CLAUDE.md` bef
 | `Source/TWX25`, `Source/TWX26` | Older versions, upstream as-is. Reference only, do not modify. |
 | `Source/TWX27` | **The code being ported, in place.** |
 | `Source/TWX27/Scripts/` | Small corpus of upstream scripts. |
-| `msi/` | Upstream installers. `msi/TWXP27.msi` is the **oracle**. Phase 0 must confirm its version matches `Source/TWX27`; if not, build an oracle another way, e.g. from the matching upstream release. |
+| `msi/` | Upstream installers. `msi/TWXP27-Pre1.msi` is 2.6.21a (cross-check only). |
+| `oracle/` | **Primary oracle**: the official 2.7.00a installer (see `oracle/README.md`). |
 | `docs/` | This plan, `file-formats.md`, `decisions.md`, `not-ported.md`, `status.md`. |
 | `docker/` | Dockerfiles and compose (§6). |
 | `corpus/` | Script corpus for the golden tests. |
@@ -119,8 +120,7 @@ All images are defined in `docker/`. `docker compose` (file `docker/compose.yaml
 |---|---|---|
 | `toolchain` | Ubuntu LTS + FPC 3.2.2 + Lazarus 4.x (pin exact versions), win64 cross-compiler, `xvfb`, `msitools`, Python 3 + pytest + pexpect | Build the Linux and win64 binaries, run unit tests, extract MSIs |
 | `wine-base` | Wine (pinned) + Xvfb + xdotool, a 64-bit prefix with common fonts | Base for the two Windows-app images |
-| `delphi-build` | `wine-base` + the owner-supplied pre-Unicode Delphi command-line compiler (`vendor/delphi/`) | Builds the **2.7.00 oracle** from unmodified `Source/TWX27` |
-| `twx-original` | `wine-base` + the 2.7.00 oracle built by `delphi-build`, plus the shipped 2.6.21a (`msi/TWXP27.msi` / `Source/Installer`) | **Oracles.** Each provides `TWXC.exe` (CLI compiler) and `TWXP.exe` (GUI under Xvfb, listening for terminals). |
+| `twx-original` | `wine-base` + `oracle/TWXP27-2.7.00a.msi` (primary), plus 2.6.21a from `msi/TWXP27-Pre1.msi` (cross-check) | **Oracles.** Each provides `TWXC.exe` (CLI compiler) and `TWXP.exe` (GUI under Xvfb, listening for terminals). |
 | `twgs` | `wine-base` + TWGS from `vendor/twgs/installed` + `vendor/twgs/twgs-registry.system.reg` imported with `wine regedit`, running `twgsserv.exe` | **Real game server** on port 23 in the compose network |
 | `twx-port` | Runtime image with the built `twxpd` | System under test (headless) |
 | `twx-port-gui` | Runtime image with the built Lazarus GUI under Xvfb, plus a VNC/screenshot helper | System under test (GUI) |
@@ -204,22 +204,11 @@ Run independent workers in parallel only on disjoint files.
 Each phase ends with a **gate**, a command whose expected output proves the phase is done, followed by a verifier run.
 
 ### Phase 0: Environment, oracle, TWGS
-- Build the `toolchain`, `wine-base`, `delphi-build`, `twx-original` and `twgs` images and `docker/compose.yaml`.
-- **Build a 2.7.00 oracle from the unmodified source with a period Delphi compiler under Wine** (owner decision, 2026-11-28). The only shipped binary, `Source/Installer/TWXP27/TWXP27/TWXP.exe`, reports **v2.6.21a**, not 2.7.00.
-  1. **Get a compiler.** It must be a **pre-Unicode** Delphi: 2006/2007 (what the `.bdsproj` files target), or Turbo Delphi 2006 / Delphi 7 if the code compiles with it (TTrayIcon needs 2006+ unless shimmed). Delphi 2009+ / Community Edition is **not** acceptable, because it builds Unicode and changes behavior.
-     - The owner supplies the licensed compiler in `vendor/delphi/`: an installed tree, or the installer plus the registration.
-     - Only the command-line compiler (`dcc32.exe` + RTL/VCL `.dcu`/`.pas` + `ScktComp`) is needed, not the IDE.
-     - **If `vendor/delphi/` is missing, stop and ask.** Never fetch Delphi from unofficial sources.
-  2. **Build the `delphi-build` image** (FROM `wine-base`). It runs `dcc32` on `Source/TWX27/TWXP.dpr` and `TWXC.dpr`, using the compiler switches from the `.cfg`/`.bdsproj` files (`$A`, `$Z`, `$H`, defines). Source changes are not allowed; if something won't compile, record why and ask. Upstream `TWXP.dll` and resources come as-is.
-  3. **Validate the toolchain before trusting it.** Build the **2.6.21** source (`upstream/master:Source/TWX27`) with the same compiler and compare it with the shipped 2.6.21a `TWXP.exe`/`TWXC.exe`:
-     - the corpus must compile to identical `.cts`
-     - a capture replay must produce an identical `.xdb`
-     - sessions must produce identical transcripts
-
-     Any difference means the compiler or switches are wrong. Fix that first.
-  4. **Results:** the `twx-original` image ships **both** oracles. The built **2.7.00 is the primary oracle**, and the shipped **2.6.21a is a cross-check** for everything they share. Record the compiler version, switches and the validation results in `docs/decisions.md`.
-
-  **Fallback** (only with owner OK): use 2.6.21a as the oracle, and cover the 2.7-only commands with tests derived from the source and the wiki.
+- Build the `toolchain`, `wine-base`, `twx-original` and `twgs` images and `docker/compose.yaml`.
+- **Install the oracles.** The primary oracle is `oracle/TWXP27-2.7.00a.msi`, the official MicroBlaster 2.7.00a build from upstream commit `57cdefc`; see `oracle/README.md` for provenance and caveats. The cross-check is the 2.6.21a build in `msi/TWXP27-Pre1.msi`.
+  - Install both with `msiexec /qn` (or `msiextract`) into `twx-original`.
+  - Confirm each one's version from the About box / welcome banner and record it in `docs/decisions.md`.
+  - Rebuilding 2.7.00 with a period Delphi compiler is **not needed**. Only reconsider it if oracle and source disagree in ways that block progress, and ask the owner first (it requires buying a Delphi license).
 - Get a TWGS test game running and reachable from `runner`. Write the login helper and `make reset-twgs`.
 - Prove the full **oracle path** end to end: `runner` → oracle TWXProxy (Wine) → TWGS. That means: log in, `$` menu, run a Pack1 script, export the DB.
 - Measure persisted record layouts (sizes and field offsets for `.xdb`, the `.cts` header and `TWXSetup.dat`). Cross-check against TWX 3.0's C# readers, and write `docs/file-formats.md`.
@@ -271,7 +260,7 @@ Each phase ends with a **gate**, a command whose expected output proves the phas
 **Rough effort:** 9–13 human-weeks. Phases 1–2 carry the most technical risk; the macOS GUI and packaging carry the most platform risk.
 
 ## 10. Top risks
-1. **Oracle fidelity.** A self-built 2.7.00 is only trustworthy if the compiler and switches match the original's. Covered by validating the toolchain against the shipped 2.6.21a in Phase 0. Delphi under Wine may also need fiddling; dcc32 itself usually works. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests.
+1. **Oracle fidelity.** The 2.7.00a binary may not exactly match `e38486e`. When port and oracle disagree, investigate against the source and 2.6.21a before changing the port. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests. Also watch FPC codepage conversion silently mangling CP437/high-bit bytes; covered by the Phase 1 raw-string tests.
 2. **Record layout drift.** Covered by layout asserts plus byte-exact goldens.
 3. **Telnet/buffering/timing parity.** Covered by T5/T6 byte comparisons.
 4. **Re-entrancy and ordering** assumptions from the Windows message pump. Covered by keeping single-threaded FIFO ordering.
