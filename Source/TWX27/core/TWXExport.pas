@@ -31,10 +31,9 @@ uses
   Core,
   SysUtils,
   Database,
-  Windows,
-  Dialogs,
-  Utility,
-  Winsock;
+  TWXPlat,
+  TWXGUIIntf,
+  Utility;
 
 procedure ExportTWXFile(Filename : string);
 procedure ImportTWXFile(Filename : string; KeepRecent : Boolean);
@@ -43,7 +42,8 @@ implementation
 
 uses
   Global,
-  Ansi;
+  Ansi,
+  TWXFiles;
 
 type
   TExportHeader = record
@@ -100,7 +100,7 @@ begin
     Result := Result xor Integer(P^);
 
     Dec(ByteLen, 4);
-    P := Pointer(Integer(P) + 4);
+    P := Pointer(PtrUInt(P) + 4);
   end;
 end;
 
@@ -218,7 +218,7 @@ begin
   Head.crc32 := Crc;
 
   // write it all to file
-  AssignFile(F, Filename);
+  AssignFile(F, ResolvePath(Filename));
   ReWrite(F, 1);
 
   try
@@ -255,7 +255,7 @@ var
   end;
 
 begin
-  AssignFile(F, Filename);
+  AssignFile(F, ResolvePath(Filename));
   Reset(F, 1);
 
   try
