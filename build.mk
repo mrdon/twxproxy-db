@@ -28,7 +28,7 @@ TARGETS := linux-x86_64 win64
 # ScriptCmd shim wins over core/ScriptCmd.pas), then the -Fu paths in the order given, then the
 # fpc.cfg defaults. core/ before the FCL means the local `Process` unit can never be shadowed by
 # FCL's `process`.
-CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core
+CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 
 .PHONY: all twxc full test lint clean
 all: twxc full
