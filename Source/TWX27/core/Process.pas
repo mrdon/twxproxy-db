@@ -174,7 +174,8 @@ implementation
 uses
   Global,
   Utility,
-  Ansi;
+  Ansi,
+  TWXFiles;
 
 
 procedure TModExtractor.AfterConstruction;
@@ -1269,7 +1270,7 @@ begin
         TWXDatabase.SaveSector(Sect, I, nil, nil, nil);
 
         // MB - Store the stardoc sector in config file.
-        INI := TINIFile.Create(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg');
+        INI := TINIFile.Create(ResolvePath(TWXGUI.ProgramDir + '\' + StripFileExtension(TWXDatabase.DatabaseName) + '.cfg'));
         try
           INI.WriteString('Variables', '$STARDOCK', inttostr(I));
         finally
