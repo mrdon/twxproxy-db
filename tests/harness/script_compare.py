@@ -546,9 +546,30 @@ def check_totals(case, o: Side, p: Side):
         if not _ratio_ok(ca[k], cb[k], tot['cls'], tot['slack']):
             msgs.append('key token %r sent %d times by the oracle, %d times by the port (tolerance %.0f%%, at least %d)' % (
                 k, ca[k], cb[k], 100 * tot['cls'], tot['slack']))
+    # the proxy's own menu prompts in the compared window, those it erased for incoming server data (MENU_REDRAW
+    # evidence, livecmp.redraw_context) not counted: the number each side printed must be the same
+    wa, wb = o.post_login_text(), p.post_login_text()
+    if case.cut:
+        wa, wb = cut_text(wa, case.cut) or wa, cut_text(wb, case.cut) or wb
+    ma, mb = own_menu_prompts(o, wa), own_menu_prompts(p, wb)
+    info['own_menu_prompts'] = (ma, mb)
+    if ma != mb:
+        msgs.append('menu prompts the proxy printed itself (not redrawn for server data) in the compared window: oracle %s, port %s' % (ma, mb))
     if msgs:
         raise Diff('\n'.join(msgs[:12]))
     return info
+
+
+def own_menu_prompts(sd: Side, window: str) -> dict:
+    """{prompt: count} of menu prompt lines in `window` (a post-login slice of the transcript) minus those the raw
+    terminal stream shows erased for server data."""
+    start = len(sd.transcript) - len(sd.post_login_text())
+    skip = C.menu_prompt_counts(sd.transcript[:start])
+    have = C.menu_prompt_counts(window)
+    C.redraw_context(sd.terminal_raw, None, skip)
+    flags = C.REDRAW_CTX['flags'] or {}
+    C.redraw_context(None)
+    return {k: n - sum(flags.get(k, [])[:n]) for k, n in sorted(have.items())}
 
 
 # ---- per-side consistency ---------------------------------------------------------------------------------------
