@@ -69,7 +69,7 @@ jobs:
         run: |
           make -f build-gui.mk macos-layoutcheck macos-app LAZ="$RUNNER_TEMP/laz/lazarus" 2>&1 | tee out/build-macos-2.log
           ls -lR out/bin/darwin-*/ | head -30
-      - name: Build twxpd (same core, headless: provisioning and comparison)
+      - name: Build twxpd (same core, headless)
         run: make -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' "out/bin/darwin-$(fpc -iTP)/twxpd" 2>&1 | tail -5
       - name: Loopback alias 10.77.0.10 and gameserver in /etc/hosts
         run: |
