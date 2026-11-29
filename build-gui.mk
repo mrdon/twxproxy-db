@@ -30,6 +30,10 @@ FPCOPT ?=
 # core, then the GUI units, then the LCL
 CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 GUI_PATHS  := -Fu$(SRC)/gui -Fi$(SRC)/gui
+# core/TWXBrand.pas: the same generated build id as build.mk (the include is produced by build.mk's
+# own rule, not duplicated here)
+BRAND_INC  := $(OUT)/gen/brand/TWXBuildId.inc
+BRAND_PATHS := -Fi$(OUT)/gen/brand -dTWX_HAVE_BUILD_ID
 
 # lcl_paths(fpc-target-dir, widgetset)
 lcl_paths = -Fu$(LAZ)/lcl/units/$(1) -Fu$(LAZ)/lcl/units/$(1)/$(2) \
@@ -50,9 +54,10 @@ endif
 # gui_rule(output, os, cpu, fpc-target-dir, widgetset, extra flags[, unit dir tag (default: widgetset)])
 define gui_rule
 $(1): FORCE
+	@$(MAKE) --no-print-directory -s -f build.mk $(BRAND_INC)
 	@mkdir -p $$(@D) $(OUT)/lib/$(4)-$(or $(7),$(5))/twxproxy
 	$(FPC) $(FPCCFG) -T$(2) -P$(3) $(6) $(FPCOPT) \
-	  -FU$(OUT)/lib/$(4)-$(or $(7),$(5))/twxproxy $(CORE_PATHS) $(GUI_PATHS) \
+	  -FU$(OUT)/lib/$(4)-$(or $(7),$(5))/twxproxy $(CORE_PATHS) $(BRAND_PATHS) $(GUI_PATHS) \
 	  $(call lcl_paths,$(4),$(5)) \
 	  -o$$@ $(SRC)/apps/twxproxy/twxproxy.lpr
 endef
