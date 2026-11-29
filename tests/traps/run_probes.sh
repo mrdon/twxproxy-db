@@ -17,7 +17,7 @@ cd "$(dirname "$0")/../.."
 save=0
 if [ "${1:-}" = "--save" ]; then save=1; shift; fi
 [ $# -gt 0 ] || { echo "usage: $0 [--save] NAME..." >&2; exit 2; }
-name="twxmath-probes-$$"
+name="${PROBES_CONTAINER:-twxmath-probes-$$}"
 dest="out/traps/oracle"
 mkdir -p "$dest"
 master="out/traps/master"
@@ -63,7 +63,7 @@ docker exec -e PROBES="$*" "$name" bash -c '
 # except its NAME-in-*.txt inputs
 for p in "$@"; do
   # saveVar's INI file is <database>.cfg, ".cfg" with no database: p_ini's p_ini-dotcfg.txt
-  [ "$p" = p_ini ] && docker exec "$name" bash -c "cd /wine/drive_c/TWX27 && [ -f .cfg ] && cp .cfg p_ini-dotcfg.txt || true"
+  case "$p" in p_ini|p_coll_ini) docker exec "$name" bash -c "cd /wine/drive_c/TWX27 && [ -f .cfg ] && cp .cfg $p-dotcfg.txt || true";; esac
   files=$(docker exec "$name" bash -c "cd /wine/drive_c/TWX27 && ls $p-*.txt 2>/dev/null | grep -v -- '^$p-in-' || true")
   [ -n "$files" ] || { echo "$p: no output" >&2; continue; }
   for f in $files; do

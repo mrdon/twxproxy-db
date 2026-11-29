@@ -168,6 +168,14 @@ class Probe:
     def bits(self, idexpr, var):
         self.add('setVar $id %s' % idexpr, "setVar $y %s" % var, "gosub :bits")
 
+    def save_raw(self):
+        """the lines as they are (no :bits routine), written as cp1252 bytes"""
+        self.lines.remove("gosub :bits_init")
+        path = os.path.join(OUT, self.name + ".ts")
+        with open(path, "w", newline="\r\n", encoding="latin-1") as fh:
+            fh.write("\n".join(self.lines) + "\n")
+        return path
+
     def save(self):
         self.add('write $f "done"', "halt", BITS)
         path = os.path.join(OUT, self.name + ".ts")
@@ -878,6 +886,138 @@ def gen_sort():
     return p.save()
 
 
+# ---------------------------------------------------------------------------------------------
+# collation probes (tests/traps/collation/README.md): inputs from collation/input/ (gen_corpus.py);
+# their expectations come from the ORIGINAL on native Windows (collation/windows/probes/)
+
+COLL_IN = os.path.join(HERE, "collation", "input")
+
+
+def coll_unhex(t):
+    return b"" if t == "_" else bytes.fromhex(t)
+
+
+def bchars(b):
+    """like chars() for a byte string, and '/' as #47 too (a "//" starts a comment, even in quotes)"""
+    out, run = [], ""
+    for c in b:
+        if 32 <= c < 127 and chr(c) not in '"*/':
+            run += chr(c)
+        else:
+            if run:
+                out.append(q(run))
+                run = ""
+            out.append("#%d" % c)
+    if run:
+        out.append(q(run))
+    return " & ".join(out) if out else '""'
+
+
+DUMP = r"""
+# --- write $sorted[1..$sorted] as character codes, tagged $tag -------------------------------
+:dump
+setVar $i 1
+:dump_l
+if ($i <= $sorted)
+  setVar $w $sorted[$i]
+  setVar $codes ""
+  getLength $w $n
+  setVar $j 1
+  :dump_c
+  if ($j <= $n)
+    cutText $w $ch $j 1
+    getCharCode $ch $cc
+    setVar $codes $codes & " " & $cc
+    add $j 1
+    goto :dump_c
+  end
+  write $f $tag & " " & $i & ":" & $codes
+  add $i 1
+  goto :dump_l
+end
+return
+"""
+
+
+def gen_collation():
+    """p_coll_sort: sortArray of every list in collation/input/lists.txt; p_coll_eq: isEqual and
+    isNotEqual (precision 0 and 3) of the first 2500 pairs of pairs.txt; p_coll_ini: saveVar/loadVar
+    of variables whose names differ only in case (high-bit letters: Windows' profile functions
+    match keys case-insensitively); p_coll_repl: replaceText around embedded NULs; p_coll_names:
+    variables and labels with punctuation and high-bit bytes (its .cts is also compared)"""
+    made = []
+    lists = [[coll_unhex(t) for t in l.split()] for l in open(os.path.join(COLL_IN, "lists.txt"))]
+    p = Probe("p_coll_sort", "sortArray (TStringList.Sort = CompareString NORM_IGNORECASE) of the collation lists")
+    p.add("setPrecision 0")
+    for k, lst in enumerate(lists):
+        p.add("setArray $arr %d" % len(lst))
+        for i, s in enumerate(lst):
+            p.add("setVar $arr[%d] %s" % (i + 1, bchars(s)))
+        p.add("sort $arr $sorted", 'setVar $tag "L%d"' % k, "gosub :dump")
+    p.add('write $f "done"', "halt", DUMP)
+    made.append(p.save_raw())
+
+    pairs = [tuple(coll_unhex(t) for t in l.split()) for l in open(os.path.join(COLL_IN, "pairs.txt"))]
+    p = Probe("p_coll_eq", "isEqual/isNotEqual (AnsiSameStr = CompareString flags 0) of the collation pairs")
+    for k, (a_, b_) in enumerate(pairs[:2500]):
+        p.add("setPrecision 0", "setVar $x " + bchars(a_), "setVar $y " + bchars(b_),
+              "isEqual $e $x $y", "isNotEqual $n $x $y", "setPrecision 3",
+              "isEqual $e3 $x $y", "isNotEqual $n3 $x $y",
+              'write $f "q%d " & $e & $n & $e3 & $n3' % k)
+    made.append(p.save())
+
+    p = Probe("p_coll_ini", "saveVar/loadVar of names that differ only in case (profile key matching)")
+    p.add("setPrecision 0", 'delete ".cfg"')
+    # (lower, upper) pairs of cp1252 and a few other near names
+    # (bytes 0xE6..0xEC cannot be used in names: the compiler uses them as operator codes)
+    pairs = [(0xE1, 0xC1), (0xFF, 0x9F), (0x9A, 0x8A), (0x9C, 0x8C), (0x9E, 0x8E), (0xFC, 0xDC),
+             (0xFE, 0xDE), (0xF0, 0xD0), (0xE0, 0xC0), (0xF1, 0xD1), (0xF8, 0xD8), (0xB5, 0xCC),
+             (0xDF, 0xA7), (0xAA, 0xBA), (0xB2, 0xB3), (0x83, 0x86)]
+    for k, (lo, up) in enumerate(pairs):
+        a_ = "$k%d%s" % (k, chr(lo))
+        b_ = "$k%d%s" % (k, chr(up))
+        p.add('setVar %s "lo%d"' % (a_, k), "saveVar " + a_,
+              'setVar %s "unset"' % b_, "loadVar " + b_, 'write $f "a%d " & %s' % (k, b_),
+              'setVar %s "up%d"' % (b_, k), "saveVar " + b_,
+              'setVar %s "unset"' % a_, "loadVar " + a_, 'write $f "b%d " & %s' % (k, a_))
+    # names that CompareString would call equal, but that are different keys for the profile API?
+    for k, (a_, b_) in enumerate([("ss", "\xdf"), ("oe", "\x9c"), ("x", "x\xad"), ("\x96x", "x"),
+                                  ("x\xa0", "x"), ("x\x7f", "x")]):
+        a_, b_ = "$c%d" % k + a_, "$c%d" % k + b_
+        p.add('setVar %s "first%d"' % (a_, k), "saveVar " + a_,
+              'setVar %s "unset"' % b_, "loadVar " + b_, 'write $f "c%d " & %s' % (k, b_))
+    made.append(p.save_raw())
+
+    p = Probe("p_coll_repl", "replaceText (StringReplace, AnsiPos) and the string compares around NUL")
+    p.add("setPrecision 0")
+    cases = [("a\x00a", "a", "b"), ("ab\x00ab", "b", "XY"), ("\x00aa", "a", "b"), ("aa\x00", "a", ""),
+             ("a\x00b\x00a", "\x00", "-"), ("xa\x00by", "a\x00b", "Q"), ("xa\x00by", "a\x00c", "Q"),
+             ("a\x00", "\x00", "z"), ("\xe9\xc9\xe9", "\xc9", "E"), ("abcabc", "", "z"),
+             ("aXbxc", "x", "-"), ("a\x00x\x00x", "x", "yy")]
+    for k, (s, o, n) in enumerate(cases):
+        p.add("setVar $x " + chars(s), "replaceText $x " + chars(o) + " " + chars(n),
+              "setVar $sorted 1", "setVar $sorted[1] $x", 'setVar $tag "r%d"' % k, "gosub :dump")
+    p.add('write $f "done"', "halt", DUMP)
+    made.append(p.save_raw())
+
+    p = Probe("p_coll_names", "variables and labels whose names hold punctuation and high-bit bytes")
+    p.add("setPrecision 0")
+    names = ["$a\xe1", "$A\xc1", "$a.b", "$a!b", "$ab", "$AB", "$\xdf", "$ss", "$\x9c", "$oe", "$x\xadx",
+             "$xx", "$_u", "$u_", "$\xff", "$\x9f", "$a\xa0b", "$a\x96b", "$\xb5", "$\xd7"]
+    for k, nm in enumerate(names):
+        p.add('setVar %s "v%d"' % (nm, k))
+    for k, nm in enumerate(names):
+        p.add('write $f "n%d " & %s' % (k, nm))
+    labels = [":l\xe1", ":L\xc1", ":la", ":LA", ":l\xdf", ":lss", ":l\x9a", ":l\x8a"]
+    for k, lb in enumerate(labels):
+        p.add("gosub " + lb)
+    p.add('write $f "done"', "halt")
+    for k, lb in enumerate(labels):
+        p.add(lb, 'write $f "label%d %s"' % (k, lb[1:].encode("latin-1").hex()), "return")
+    made.append(p.save_raw())
+    return made
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = [gen_parse(),
@@ -891,7 +1031,7 @@ def main():
             gen_date(),
             gen_text(),
             gen_ini(),
-            gen_sort()]
+            gen_sort()] + gen_collation()
     for m in made:
         print(m)
 

@@ -1,0 +1,22 @@
+02:20:53.993 probes: p_coll_eq p_coll_ini p_coll_names p_coll_repl p_coll_sort p_collate p_sort
+02:20:54.010 os: Microsoft Windows NT 10.0.26100.0
+02:20:55.143 compiled p_coll_eq.cts (791334 bytes, md5 63e4dd8247b497150240c2ae34763b5d)
+02:20:56.151 compiled p_coll_ini.cts (5586 bytes, md5 47164fa78a0dd771c5cae6bb4dcb7e30)
+02:20:57.160 compiled p_coll_names.cts (2450 bytes, md5 14f398a74b314962335cc26b87a1960e)
+02:20:58.168 compiled p_coll_repl.cts (3401 bytes, md5 6ce42032f4daa19410c6f31b2b6c298b)
+02:20:59.182 compiled p_coll_sort.cts (376102 bytes, md5 507ef5d0ec33b15ffa150b2b711027d8)
+02:21:00.194 compiled p_collate.cts (19053 bytes, md5 ee2481ae9f12fb80c04d78940a652e46)
+02:21:01.206 compiled p_sort.cts (58918 bytes, md5 8a89d337ef87d0950713a59cd48b533a)
+02:21:02.215 compiled probemaster.cts (362 bytes, md5 bb26ae65ca3a41ed42c36c77566e0e05)
+02:21:02.248 started twxp.exe pid=7036
+02:21:07.400 screenshot D:\a\_temp\collation-probes\shot-01-start.png (1024x768)
+02:21:07.413 master finished: True after 5 s
+02:21:09.425 collected p_coll_eq-out.txt (28896 bytes)
+02:21:09.430 collected p_coll_ini-dotcfg.txt (440 bytes)
+02:21:09.432 collected p_coll_ini-out.txt (278 bytes)
+02:21:09.434 collected p_coll_names-out.txt (272 bytes)
+02:21:09.436 collected p_coll_repl-out.txt (226 bytes)
+02:21:09.437 collected p_coll_sort-out.txt (106578 bytes)
+02:21:09.439 collected p_collate-out.txt (5350 bytes)
+02:21:09.441 collected p_sort-out.txt (6110 bytes)
+02:21:09.447 twxp.exe stopped

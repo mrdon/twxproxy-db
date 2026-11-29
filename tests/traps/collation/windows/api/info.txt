@@ -1,0 +1,15 @@
+ACP=1252
+OEMCP=437
+UserDefaultLCID=0x0409
+SystemDefaultLCID=0x0409
+ThreadLocale=0x0409
+UserDefaultUILanguage=0x0409
+UserDefaultLocaleName=en-US
+LOCALE_IDEFAULTANSICODEPAGE=1252
+NLSVersion(COMPARE_STRING,en-US)=0x00060502 defined=0x00060502 effectiveId=0x00000409 custom=00000001-57ee-1e5c-00b4-d0000bb1e11e
+ProcessIs64Bit=False
+OSVersion=Microsoft Windows NT 10.0.26100.0
+
+WindowsBuild=26100.33828 (Windows Server 2025 Datacenter 24H2)
+ImageOS=win25-vs2026 ImageVersion=20261123.321.1
+Culture=en-US UICulture=en-US

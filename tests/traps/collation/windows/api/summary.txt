@@ -1,0 +1,34 @@
+02:20:51 process is 64-bit: False; PowerShell 5.1.26100.33822
+02:20:51 ACP=1252
+02:20:51 OEMCP=437
+02:20:51 UserDefaultLCID=0x0409
+02:20:51 SystemDefaultLCID=0x0409
+02:20:51 ThreadLocale=0x0409
+02:20:51 UserDefaultUILanguage=0x0409
+02:20:51 UserDefaultLocaleName=en-US
+02:20:51 LOCALE_IDEFAULTANSICODEPAGE=1252
+02:20:51 NLSVersion(COMPARE_STRING,en-US)=0x00060502 defined=0x00060502 effectiveId=0x00000409 custom=00000001-57ee-1e5c-00b4-d0000bb1e11e
+02:20:51 ProcessIs64Bit=False
+02:20:51 OSVersion=Microsoft Windows NT 10.0.26100.0
+02:20:51 
+02:20:51 Windows: Windows Server 2025 Datacenter 24H2 build 26100.33828 (ServerDatacenter)
+02:20:51 bytes.tsv: written
+02:20:51 cmp1-0.txt: flags=0 CompareStringA vs memcmp(sort keys) disagreements=0
+02:20:51 cmp1-ic.txt: flags=1 CompareStringA vs memcmp(sort keys) disagreements=0
+02:20:51 keys.tsv: 7249 strings
+02:20:51 pairs.tsv: 6000 pairs, CompareStringA vs memcmp(sort keys) disagreements=0 (pairs with an empty string not checked: 124)
+02:20:51 sorts.txt: 221 lists
+02:20:52 keys2.tsv: 65536 strings
+02:20:52 keys3.tsv: 19683 strings
+02:20:52 profile.tsv: written
+02:20:52        20362 bytes.tsv
+02:20:52        65792 cmp1-0.txt
+02:20:52        65792 cmp1-ic.txt
+02:20:52          530 info.txt
+02:20:52       605512 keys.tsv
+02:20:52      3255346 keys2.tsv
+02:20:52      1226809 keys3.tsv
+02:20:52        93960 pairs.tsv
+02:20:52         2302 profile.tsv
+02:20:52        42837 sorts.txt
+02:20:52         1138 summary.txt

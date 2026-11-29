@@ -36,20 +36,22 @@ result; `p_text` and `p_ini` also check the other files they write.
 | `p_ini` | `saveVar`/`loadVar` and the INI file they write |
 | `p_sort` | `sort` of arrays of letters and digits (many case-equal strings), `upperCase`/`lowerCase` of every byte 128..255, case-sensitive `replaceText` |
 
-`p_collate` is **characterisation only**: its output is not an expectation. The original's
-`sort` is `TStringList.Sort`, i.e. `AnsiCompareText` = Windows `CompareString` (NORM_IGNORECASE,
-word sort) answered by **Wine** for the oracle, and the string fallback of `isEqual`/`isNotEqual`
-is `AnsiSameStr` = `CompareString` (case-sensitive). The port sorts with Delphi 2007's
-`TStringList.QuickSort` (so strings that compare equal end up where the original puts them; FPC's
-own sort picks a random pivot) but compares with FPC's `AnsiCompareText` and `AnsiSameStr`, which
-compare bytes (case-insensitively for A-Z). `characterization/p_collate-out.txt` is what the
-original printed, `p_collate-port-out.txt` what the port prints:
+`p_collate` and the `p_coll_*` probes cover the original's locale-dependent string RTL: `sort` is
+`TStringList.Sort`, i.e. `AnsiCompareText` = Windows `CompareString` (NORM_IGNORECASE, word sort);
+the string fallback of `isEqual`/`isNotEqual` is `AnsiSameStr` (`CompareString` with flags 0);
+`replaceText` is Delphi's `StringReplace`, whose `AnsiPos` stops at a NUL. Their expectations come
+from the original on **native Windows** and live in `collation/windows/probes/` (see
+`collation/README.md`), and the port reproduces them with `core/TWXCollate.pas`. Under Wine the
+original printed the same bytes for all of them (`run_probes.sh p_collate p_coll_sort p_coll_eq
+p_coll_ini p_coll_repl p_coll_names`). `characterization/` keeps the earlier Wine output of
+`p_collate` and what the port printed before TWXCollate. In short:
 
 * one-character strings sort as: ignorable controls (1-8, 14-31, 127) first, then `'` `-`,
   space and 9-13, punctuation in Windows' order (`! " # $ % & ( ) * , . / : ; ? @ [ \ ] ^ _ \` { | } ~`
   and high-bit symbols), then `+ < = >`, digits (with `¹ ² ³` next to `1 2 3`), letters with
   their accented forms (`a A ª á Á à À â Â ä Ä ã Ã å Å æ Æ`, `ß` after `s`, `þ` after `t`, ...);
-* in words, `-` and `'` are ignored at first (`co-op` sorts next to `coop`);
+* in words, `-`, `'`, en and em dash and most control bytes are ignored at first (`co-op` sorts
+  next to `coop`) and only break ties, by position;
 * `AnsiSameStr` says equal for `ss`/`ß`, `ae`/`æ`, and when the only difference is a soft hyphen
   (#173) or a NUL; `a`#1`b` is not equal to `ab`.
 
@@ -64,7 +66,7 @@ sign·(h + f/2)·2^-k, so all 64 mantissa bits are compared, not only the 18 pri
 * `expected/` holds the original's output: **test data derived from the oracle, not goldens**
   (`fixtures/golden/` is untouched). Regenerate with
   `python3 tests/traps/gen_probes.py && tests/traps/run_probes.sh --save p_parse p_add p_sub p_mul p_div p_fmt p_misc p_exc p_date p_text p_ini p_sort`
-  (and `tests/traps/run_probes.sh p_collate` for `characterization/`);
+  (the collation probes' expectations come from Windows: `collation/README.md`);
   a change to `expected/` must come from such a run, never from the port.
 * The FPCUnit test `TestScriptTraps.TestProbesAgainstOracle` (part of `make test`) runs every
   probe that has an expectation in the port's interpreter and compares every expected file byte

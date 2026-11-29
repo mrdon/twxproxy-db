@@ -1,0 +1,3 @@
+# Windows-run data and its inputs: keep the bytes (CRLF in the probe output) as recorded
+windows/** -text
+input/** -text
