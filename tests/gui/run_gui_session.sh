@@ -1,6 +1,7 @@
 #!/bin/bash
 # run_gui_session.sh WS [EXIT] [SHOTS] : host side of tests/gui/gui_session.sh
 #   WS    gtk2 | qt6           (binary out/bin/linux-x86_64/twxproxy-WS, built by build-gui.mk)
+#         win32                (out/bin/win64/twxproxy.exe under Wine, image twx/wine-base)
 #   EXIT  tray | menu          (default tray)
 #   SHOTS 1 | 0                (default 1)
 # Output: test-results/phase4/<WS>/ (screenshots) and test-results/phase4/runs/<WS>-<EXIT>/ (the
@@ -9,13 +10,15 @@
 set -eu
 cd "$(dirname "$0")/../.."
 WS=${1:?gtk2|qt6}; EXIT=${2:-tray}; SHOTS=${3:-1}
-docker image inspect twxg/gui-test >/dev/null 2>&1 || docker build -t twxg/gui-test tests/gui/docker
+IMAGE=twxg/gui-test; BIN=out/bin/linux-x86_64/twxproxy-$WS
+if [ "$WS" = win32 ]; then IMAGE=twx/wine-base; BIN=out/bin/win64/twxproxy.exe
+else docker image inspect twxg/gui-test >/dev/null 2>&1 || docker build -t twxg/gui-test tests/gui/docker; fi
 RUN=test-results/phase4/runs/$WS-$EXIT
 rm -rf "$RUN"; mkdir -p "$RUN"
 docker run --rm --name "twxg-gui-$$" -e WS="$WS" -e EXIT="$EXIT" -e SHOTS="$SHOTS" \
-  -e BIN="out/bin/linux-x86_64/twxproxy-$WS" -e OUT="$RUN" \
+  -e BIN="$BIN" -e OUT="$RUN" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-  -v "$PWD":/work twxg/gui-test bash /work/tests/gui/gui_session.sh
+  -v "$PWD":/work "$IMAGE" bash /work/tests/gui/gui_session.sh
 if [ "$SHOTS" = 1 ]; then
   mkdir -p "test-results/phase4/$WS/full"
   cp "$RUN"/*.png "test-results/phase4/$WS/" 2>/dev/null || true
