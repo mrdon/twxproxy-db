@@ -247,7 +247,8 @@ uses
 //  Windows,
   Ansi,
   TWXFiles,
-  TWXExtended;
+  TWXExtended,
+  TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos)
 
 const
   MENU_DARK = ANSI_2;

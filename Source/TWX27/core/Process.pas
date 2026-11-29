@@ -177,7 +177,8 @@ uses
   Ansi,
   TWXFiles,
   TWXPlat,
-  TWXExtended;
+  TWXExtended,
+  TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos, ContainsText)
 
 
 procedure TModExtractor.AfterConstruction;

@@ -289,7 +289,8 @@ uses
   Ansi,
   TWXFiles,
   TWXPlat,
-  TWXExtended;
+  TWXExtended,
+  TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos)
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
