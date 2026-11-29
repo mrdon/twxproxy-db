@@ -19,19 +19,14 @@ as twxpd does:
                   pending tick, lowest priority) from the inherited timer heap; one LCL TTimer is
                   armed for the earliest due core timer and runs a round when it fires.
   sockets         the lNet eventer is polled non-blockingly (the installed TIOPoller with a
-                  0 ms timeout) inside every round. Where the eventer has a pollable descriptor
-                  (TWXNet.NetWaitHandle: epoll on Linux, kqueue on BSD/macOS) the LCL main loop
-                  watches it (AddEventHandler: a QSocketNotifier on Qt, a GIOChannel watch on
-                  GTK) and runs a round when it turns readable; nothing is polled while idle.
-                  Where it has none (the select eventer: Windows), the loop waits in the
-                  eventer instead of in the widgetset while idle: AppIdle runs a round that
-                  waits up to IDLE_WAIT_MS in select() and keeps the LCL loop from sleeping
-                  (Done := FALSE), so socket data is handled as soon as it arrives and window
-                  messages wait at most one such slice. (A TTimer cannot do this: Windows
-                  timers fire every 10-16 ms at best, which added ~20 ms per round trip.) Inside
-                  a modal loop opened by a round, the TTimer still polls every POLL_MS. The core
-                  change that would let the win32 widgetset wait on sockets and messages
-                  together is in the Phase 4 report (a WSAEventSelect event as NetWaitHandle).
+                  0 ms timeout) inside every round. The eventer's waitable handle
+                  (TWXNet.NetWaitHandle: the epoll descriptor on Linux, the kqueue descriptor on
+                  BSD/macOS, a WSA event that every socket signals on Windows) is watched by the
+                  LCL main loop (AddEventHandler: a QSocketNotifier on Qt, a GIOChannel watch on
+                  GTK, MsgWaitForMultipleObjects next to the window messages on win32), which
+                  runs a round when it becomes ready; nothing is polled while idle. Only without
+                  a handle (no epoll, no kqueue: not a target) a TTimer polls every POLL_MS.
+                  Inside a modal loop opened by a round the same watch keeps running.
   exceptions      an exception escaping an event handler shows the VCL default box
                   (Application.ShowException: the message, the application title, a stop icon),
                   as the original's Application.HandleException did (it set no OnException);
@@ -51,12 +46,11 @@ uses
   TWXEvents;
 
 const
-  // socket poll period while sockets are registered and there is no descriptor to watch
+  // socket poll period while sockets are registered and there is no handle to watch
   // (see "sockets" above)
   POLL_MS = 1;
-  // longest wait in the eventer while idle, when there is no descriptor to watch
-  IDLE_WAIT_MS = 1;
-  // AddEventHandler's read flag (G_IO_IN on GTK; the Qt widgetset uses the same values)
+  // AddEventHandler's read flag (G_IO_IN on GTK; the Qt widgetset uses the same values; win32
+  // ignores it and waits for the handle to be signalled)
   IO_READ = 1;
 
 type
@@ -203,22 +197,9 @@ procedure TLclEventLoop.AppIdle(Sender: TObject; var Done: Boolean);
 begin
   // GUI event handlers call the core directly (menu items, Setup's OK: a socket starts
   // listening, a connection opens); re-arm the wake timer for what they changed before the
-  // LCL loop goes to sleep. Done is left as it is (the loop may wait for messages)...
+  // LCL loop goes to sleep. Done is left as it is (the loop may wait for messages).
   if (FDepth > 0) then
     Exit;
-  // ...except with sockets and no descriptor to watch (Windows): wait in the eventer
-  if (FNetWatch = nil) and (NetHandleCount > 0) and (PendingEvents = 0) and
-     not (inherited Terminated) then
-  begin
-    Inc(FDepth);
-    try
-      Inc(FRounds);
-      RunOnce(IDLE_WAIT_MS);
-    finally
-      Dec(FDepth);
-    end;
-    Done := FALSE;
-  end;
   Reschedule;
 end;
 

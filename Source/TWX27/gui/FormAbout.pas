@@ -68,11 +68,9 @@ begin
   // the captions are set here, not in FormShow, so that tests/gui/check_clipping.py measures them
   lbVersion.AutoSize := True;
   lbVersion.Caption := ProductName + ' v' + CompatVersion;
-  // the longer title stays centred where the original's shorter one was
-  lbVersion.Left := (ClientWidth - lbVersion.Width) div 2;
   lbBuild := TLabel.Create(Self);
   lbBuild.Parent := Self;
-  lbBuild.SetBounds(8, 44, ClientWidth - 16, 39);
+  lbBuild.SetBounds(8, 44, 186, 39);  // the original's client area is 202 x 152
   lbBuild.AutoSize := False;
   lbBuild.WordWrap := True;
   lbBuild.Alignment := taCenter;
@@ -87,6 +85,9 @@ procedure TfrmAbout.FormShow(Sender: TObject);
 begin
   Left := (Screen.Width div 2) - (Width div 2);
   Top := (Screen.Height div 2) - (Height div 2);
+  // the longer title stays centred where the original's shorter one was
+  lbVersion.AdjustSize;
+  lbVersion.Left := (ClientWidth - lbVersion.Width) div 2;
 end;
 
 procedure TfrmAbout.btnOKClick(Sender: TObject);

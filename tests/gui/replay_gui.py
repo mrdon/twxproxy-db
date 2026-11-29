@@ -6,10 +6,10 @@
 The same contract and the same comparison as tests/replay/port_lab.py (which runs twxpd); this
 script imports port_lab for everything but the proxy start (port_lab is not modified):
 
-    drive.py (terminal) --10.77.0.10:2300--> twxproxy (GUI, Xvfb) --gameserver:23--> fake_server.py
+    drive.py (terminal) --10.77.0.10:2300--> twxp (GUI, Xvfb) --gameserver:23--> fake_server.py
 
 all in one throwaway container (`twxg-replay-...`; linux: twxg/gui-test with openbox, the Qt6
-build; win64: twx/wine-base, twxproxy.exe under Wine). Per session:
+build; win64: twx/wine-base, twxp.exe under Wine). Per session:
   * fresh program dir: the binary and twxp.dll (as installed), empty data/ and logs/, the session's
     scripts staged under their base names;
   * the GUI is started with TWXP_FAKE_NOW + TWXP_TEST_MODE=1 (pinned clock) and TZ=UTC, and is

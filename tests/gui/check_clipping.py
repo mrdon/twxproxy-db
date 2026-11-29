@@ -165,12 +165,25 @@ def room_left(comps, c):
     return edge
 
 
+# Labels the port adds in code (not in the original .dfm): (form, name) -> width, height. Wrapped
+# text must fit the height (the About box build line, gui/FormAbout.pas: 186 x 39).
+PORT_LABELS = {("FormAbout", "lbBuild"): (186, 39)}
+
+
 def analyse(forms, rows):
     """-> list of clipped items {form, name, class, text, need, room}"""
     clipped = []
     checked = 0
     for r in rows:
         if r.get("meta"):
+            continue
+        pl = PORT_LABELS.get((r["form"], r["name"]))
+        if pl and r.get("text"):
+            checked += 1
+            need = -(-r["text_w"] // pl[0]) * r["text_h"]
+            if need > pl[1]:
+                clipped.append({"form": r["form"], "name": r["name"], "class": "TLabel",
+                                "text": r["text"], "need": need, "room": pl[1], "font": r.get("font")})
             continue
         comps = {c["name"]: c for c in forms[r["form"]]}
         c = comps.get(r["name"])
