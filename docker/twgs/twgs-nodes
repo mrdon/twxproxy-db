@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Print how many simultaneous telnet connections this TWGS instance accepts (game port 23 + admin port 2003).
+
+  twgs-nodes            print the number measured at the last server start (/tmp/twgs.nodes); 1 if unknown
+  twgs-nodes --probe    measure now: open connections on port 23 until "currently full", close them, print N
+                        (needs an idle server: it briefly occupies every node; takes ~5 s)
+  twgs-nodes --registered   exit 0 if TWGS was registered from the runtime secret, 1 if not
+
+Tests that need several simultaneous connections call this (docker exec) and SKIP when it prints less than
+they need. Unregistered TWGS accepts exactly 1.
+"""
+import os
+import socket
+import sys
+import time
+
+STATE = '/tmp/twgs.nodes'
+IAC = 255
+
+
+def probe(port=23, limit=26):
+    socks = []
+    try:
+        for _ in range(limit):
+            s = socket.create_connection(('127.0.0.1', port), timeout=5)
+            s.settimeout(2.0)
+            buf = b''
+            end = time.time() + 3
+            while time.time() < end:
+                try:
+                    d = s.recv(4096)
+                except socket.timeout:
+                    break
+                if not d:
+                    break
+                out = bytearray()
+                for i in range(len(d) - 2):
+                    if d[i] == IAC and d[i + 1] in (251, 252, 253, 254):
+                        out += bytes([IAC, 252 if d[i + 1] in (253, 254) else 254, d[i + 2]])
+                if out:
+                    s.sendall(bytes(out))
+                buf += d
+                if b'name' in buf or b'full' in buf:
+                    break
+            socks.append(s)
+            if b'currently full' in buf:
+                socks.pop().close()
+                break
+    finally:
+        for s in socks:
+            s.close()
+    time.sleep(4)   # let TWGS free the nodes
+    return len(socks)
+
+
+def main(argv):
+    if argv[:1] == ['--probe']:
+        n = probe()
+        print(n)
+        return 0
+    if argv[:1] == ['--registered']:
+        return 0 if os.path.exists('/tmp/twgs.registered') else 1
+    try:
+        print(int(open(STATE).read().strip()))
+    except (OSError, ValueError):
+        print(1)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

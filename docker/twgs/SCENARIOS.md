@@ -225,7 +225,7 @@ only when its own scenario file changes, except that a change to `tedit.py` or t
 
 - **Gold items** (not a Gold game): Gold ships/planets/aliens, `Interdicting`, planetary transport level, Quasar settings,
   max bank credits. Nothing in the scenario list needs them.
-- **Enemies**: TEDIT can create Ferrengi/alien/rogue records only for Gold; there are no other traders to attack. Photon,
+- **Enemies**: CORRECTED 2026-11-29, see TEDIT.md section 15.3: the standard TEDIT Aliens editor (`A`) can create an attackable Alien Trader in this non-Gold game (verified in play), so attack/capture/photon scripts do have a target; no scenario builds one yet. The original (wrong) statement: TEDIT can create Ferrengi/alien/rogue records only for Gold; there are no other traders to attack. Photon,
   `kill`, `cap`, `citkill` against a real target are not testable here. The closest state is a second *player* (not hostile).
   The ship editor can set photon missiles, but this game has no target.
 - **Turn count in unlimited-turn mode** cannot be set (reads 0): that is why `explorer` is limited-turn.
