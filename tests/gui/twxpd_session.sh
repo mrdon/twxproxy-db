@@ -4,7 +4,7 @@
 # INSIDE a twx/toolchain (or twxg/gui-test) container, repo at /work. Env: OUT (dir under /work).
 set -u
 : "${OUT:?}"
-export TWXP_FAKE_NOW='2026-03-14 12:00:00'
+export TWXP_FAKE_NOW='2026-03-14 12:00:00' TWXP_TEST_MODE=1
 OUTD=/work/$OUT; mkdir -p "$OUTD/term"
 trap 'chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$OUTD"' EXIT
 P=/tmp/prog; rm -rf "$P"; mkdir -p "$P/scripts"

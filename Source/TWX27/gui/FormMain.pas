@@ -226,6 +226,10 @@ begin
   else
     trayIcon.Icon.Assign(Self.Icon);
 
+  // Port: the test clock marker (SetTrayHint), also before a database is opened
+  if (TestClockNotice <> '') then
+    SetTrayHint(trayIcon.Hint);
+
   // Port: the .lfm's default item (Connect) bold where the widgetset ignores Default
   ShowMenuDefault(miConnect);
 end;
@@ -478,7 +482,12 @@ end;
 
 procedure TfrmMain.SetTrayHint(const Value : string);
 begin
-  trayIcon.Hint := Value;
+  // Port: with the test clock on (TWXP_TEST_MODE=1 and TWXP_FAKE_NOW, tests only) the hint says
+  // so; a GUI program has no stderr for TWXNow's notice
+  if (TestClockNotice <> '') then
+    trayIcon.Hint := Value + ' [' + TestClockNotice + ']'
+  else
+    trayIcon.Hint := Value;
 end;
 
 // ************************************************************************

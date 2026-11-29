@@ -180,7 +180,11 @@ end;
 procedure TLclGUI.SetTrayHint(const Hint, Caption: string);
 begin
   TfrmMain(GUIForm(gfMain)).TrayHint := Hint;
-  TfrmMain(GUIForm(gfMain)).Caption := Caption;
+  // Port: the test clock marker (tests only; TfrmMain.SetTrayHint does the same for the hint)
+  if (TestClockNotice <> '') then
+    TfrmMain(GUIForm(gfMain)).Caption := Caption + ' [' + TestClockNotice + ']'
+  else
+    TfrmMain(GUIForm(gfMain)).Caption := Caption;
 end;
 
 procedure TLclGUI.LoadTrayIcon(const IconFile: string);

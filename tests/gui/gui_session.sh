@@ -12,7 +12,7 @@
 # History, Setup tabs, About, License, a script window -> exit -> settings file copied out.
 set -u
 : "${BIN:?}" "${WS:?}" "${EXIT:=tray}" "${SHOTS:=1}" "${OUT:?}"
-export DISPLAY=:99 TWXP_FAKE_NOW='2026-03-14 12:00:00' NO_AT_BRIDGE=1
+export DISPLAY=:99 TWXP_FAKE_NOW='2026-03-14 12:00:00' TWXP_TEST_MODE=1 NO_AT_BRIDGE=1
 OUTD=/work/$OUT
 mkdir -p "$OUTD/full" "$OUTD/term"
 P=/tmp/prog
