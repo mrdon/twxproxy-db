@@ -1,55 +1,69 @@
 #!/bin/bash
-# T7 orchestration (called by `make verify-headless`, env COMPOSE=...): the same scripted session through the
-# ORACLE and then through the PORT, each from a freshly reset TWGS, then the structural comparison.
-# TWGS accepts one connection at a time: the runs are strictly sequential, each ends with the game quit and the
-# proxy disconnected, and both proxies reach TWGS only through the recording tap (twgs-tap).
+# T7 orchestration (called by `make verify-headless`): the same scripted session through the ORACLE and through
+# the PORT, then the structural comparison.
+#
+# TWGS accepts one connection at a time, but that is per TWGS instance. Each side therefore gets its OWN private
+# compose stack (project twxpar-<run>-oracle / -port: own TWGS restored to the same snapshot, recording tap, runner,
+# network, volumes; no published ports) and the two sessions run CONCURRENTLY. Only the compare step needs both.
+# The shared `twx` project is never touched. JOBS=1 runs the sides one after the other (same stacks, serial).
+# Env: PAR_ID (run id; default random), JOBS, TWX_ORIG_IMAGE (oracle image), LIVE_RESULTS (default test-results/phase3/live).
 set -u
 cd "$(dirname "$0")/../.."
-: "${COMPOSE:?run through make verify-headless}"
-dc() { eval "$COMPOSE \"\$@\""; }
-LIVE=test-results/phase3/live
-mkdir -p out/live "$LIVE/oracle" "$LIVE/port"
-tests/harness/stage_scripts.sh
+. tests/harness/par.sh
+par_init verify-headless
+export HOST_UID=$(id -u) HOST_GID=$(id -g)
+LIVE="${LIVE_RESULTS:-test-results/phase3/live}"
+RUNDIR="$PWD/out/par/verify-headless/$PAR_RUN"
+mkdir -p "$RUNDIR/oracle" "$RUNDIR/port" "$LIVE/oracle" "$LIVE/port"
+tests/harness/stage_scripts.sh "$RUNDIR/oracle/stage-scripts" >/dev/null
+cp -a "$RUNDIR/oracle/stage-scripts" "$RUNDIR/port/stage-scripts"      # each side mounts only its own dir
 { echo "commit $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Source || echo '+dirty-Source')"; md5sum out/bin/linux-x86_64/twxpd; } > "$LIVE/port-build.txt"
-export TWX_UPSTREAM=twgs-tap TWX_PORT_EXTRA_SCRIPTS=/live/stage-scripts
-ORA=$(dc ps -aq twx-original 2>/dev/null | head -1)
+par_project oracle P_ORA; par_project port P_PRT
+dcs() { local proj="$1" side="$2"; shift 2; TWX_LIVE_DIR="$RUNDIR/$side" TWX_UPSTREAM=twgs-tap TWX_PORT_EXTRA_SCRIPTS=/live/stage-scripts \
+        docker compose -f docker/compose.yaml -p "$proj" "$@"; }
 
-wait_oracle() { for i in $(seq 1 150); do dc exec -T twx-original test -f /work/out/.ready 2>/dev/null && return 0; sleep 1; done; return 1; }
-wait_port()   { for i in $(seq 1 60);  do dc exec -T twx-port test -f /port/out/.ready 2>/dev/null && return 0; sleep 1; done; return 1; }
-reset_twgs()  { dc exec -T twgs /opt/twgs/reset-twgs.sh | tail -1; sleep 3; }
-
-# the proxies (re)start empty; oracle provisioning occasionally flakes, so retry once
-start_oracle() {
-  dc up -d --force-recreate twx-original >/dev/null 2>&1
-  wait_oracle || { dc restart twx-original >/dev/null 2>&1; wait_oracle; } || return 1
-  ORA=$(dc ps -q twx-original | head -1)
-  docker cp out/live/stage-scripts/. "$ORA":/wine/drive_c/TWX27/Scripts/
+side_oracle() {   # up -> ready -> reset TWGS -> session -> collect data
+  local log="$RUNDIR/oracle.log" ora
+  {
+    dcs "$P_ORA" oracle up -d --wait twgs twgs-tap runner twx-original >/dev/null 2>&1 \
+      || { dcs "$P_ORA" oracle restart twx-original >/dev/null 2>&1; dcs "$P_ORA" oracle up -d --wait twx-original >/dev/null 2>&1; } \
+      || { echo "oracle stack did not become ready"; return 1; }
+    ora=$(dcs "$P_ORA" oracle ps -q twx-original | head -1)
+    docker cp "$RUNDIR/oracle/stage-scripts/." "$ora":/wine/drive_c/TWX27/Scripts/
+    dcs "$P_ORA" oracle exec -T twgs /opt/twgs/reset-twgs.sh ${TWGS_SCENARIO:-} | tail -1
+    dcs "$P_ORA" oracle exec -T runner python3 /work/tests/harness/live_session.py --side oracle --out "/work/$LIVE/oracle"; echo "oracle session rc=$?"
+    sleep 1
+    mkdir -p "$LIVE/oracle/data"
+    docker exec "$ora" sh -c 'cd /wine/drive_c/TWX27 && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/oracle/data" 2>/dev/null
+  } >"$log" 2>&1
 }
-dc up -d --wait twgs twgs-tap runner >/dev/null || exit 1
-dc stop twx-port >/dev/null 2>&1
+side_port() {
+  local log="$RUNDIR/port.log" prt
+  {
+    dcs "$P_PRT" port up -d --wait twgs twgs-tap runner twx-port >/dev/null 2>&1 || { echo "port stack did not become ready"; return 1; }
+    prt=$(dcs "$P_PRT" port ps -q twx-port | head -1)
+    for i in $(seq 1 60); do dcs "$P_PRT" port exec -T twx-port test -f /port/out/.ready 2>/dev/null && break; sleep 0.5; done
+    dcs "$P_PRT" port exec -T twgs /opt/twgs/reset-twgs.sh ${TWGS_SCENARIO:-} | tail -1
+    dcs "$P_PRT" port exec -T runner python3 /work/tests/harness/live_session.py --side port --out "/work/$LIVE/port"; echo "port session rc=$?"
+    sleep 1
+    mkdir -p "$LIVE/port/data"
+    docker exec "$prt" sh -c 'cd /port/prog && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/port/data" 2>/dev/null
+    docker cp "$prt":/port/out/twxpd.stdout "$LIVE/port/twxpd.stdout" 2>/dev/null
+    docker cp "$prt":/port/out/twxpd.stderr "$LIVE/port/twxpd.stderr" 2>/dev/null
+  } >"$log" 2>&1
+}
 
-echo "== oracle run"; start_oracle || { echo "oracle did not become ready"; exit 1; }
-reset_twgs
-dc exec -T runner python3 /work/tests/harness/live_session.py --side oracle; echo "oracle session rc=$?"
-sleep 2
-mkdir -p "$LIVE/oracle/data"
-docker exec "$ORA" sh -c 'cd /wine/drive_c/TWX27 && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/oracle/data" 2>/dev/null
-dc stop twx-original >/dev/null 2>&1
-
-echo "== port run"; dc up -d --force-recreate twx-port >/dev/null 2>&1; wait_port || { echo "port did not become ready"; exit 1; }
-PRT=$(dc ps -q twx-port | head -1)
-reset_twgs
-dc exec -T runner python3 /work/tests/harness/live_session.py --side port; echo "port session rc=$?"
-sleep 2
-mkdir -p "$LIVE/port/data"
-docker exec "$PRT" sh -c 'cd /port/prog && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/port/data" 2>/dev/null
-docker cp "$PRT":/port/out/twxpd.stdout "$LIVE/port/twxpd.stdout" 2>/dev/null
-docker cp "$PRT":/port/out/twxpd.stderr "$LIVE/port/twxpd.stderr" 2>/dev/null
-dc stop twx-port >/dev/null 2>&1
-
+T0=$(date +%s)
+if [ "$PAR_JOBS" -ge 2 ]; then
+  echo "== oracle and port sessions, concurrently (run $PAR_RUN, separate TWGS instances)"
+  side_oracle & po=$!; side_port & pp=$!
+  wait $po; wait $pp
+else
+  echo "== oracle session"; side_oracle; echo "== port session"; side_port
+fi
+echo "== oracle side"; tail -n 4 "$RUNDIR/oracle.log"
+echo "== port side";   tail -n 4 "$RUNDIR/port.log"
+echo "sessions done in $(( $(date +%s) - T0 ))s"
 echo "== compare"
-dc exec -T runner pytest -q -p no:cacheprovider /work/tests/harness/test_live_compare.py; rc=$?
-# leave the stack as `make up` would
-unset TWX_UPSTREAM TWX_PORT_EXTRA_SCRIPTS
-dc up -d --force-recreate twx-original twx-port twgs-tap >/dev/null 2>&1
+dcs "$P_PRT" port exec -T -e "LIVE_DIR=/work/$LIVE" runner pytest -q -p no:cacheprovider /work/tests/harness/test_live_compare.py; rc=$?
 exit $rc

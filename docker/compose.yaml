@@ -4,18 +4,20 @@
 #   runner --telnet--> twx-original:2300 --telnet--> twgs:23
 #
 # TWGS (unactivated) accepts only ONE connection at a time across its game
-# and admin ports, so only one proxy may be connected to it at any moment.
+# and admin ports, so only one proxy may be connected to it at any moment. The limit is PER TWGS INSTANCE:
+# the parallel test runners start their own copy of this stack under `-p twxpar-<run>-<name>` (own TWGS,
+# volumes, network, no published ports) instead of sharing this one.
 name: twx
 
 services:
   twgs:
-    image: twx/twgs
+    image: ${TWGS_IMAGE:-twx/twgs}
     hostname: twgs
     networks: [twx]
     stop_grace_period: 5s
 
   twx-original:
-    image: twx/twx-original
+    image: ${TWX_ORIG_IMAGE:-twx/twx-original}
     hostname: twx-original
     networks: [twx]
     depends_on:
@@ -57,7 +59,7 @@ services:
       - port-out:/port
       - ../out/bin/linux-x86_64/twxpd:/opt/twxpd:ro
       - ../corpus:/corpus:ro
-      - ../out/live:/live:ro
+      - ${TWX_LIVE_DIR:-../out/live}:/live:ro
     stop_grace_period: 5s
 
   # Optional recording tap between a proxy and TWGS (tests/replay/tap.py). Only used when the
@@ -73,6 +75,7 @@ services:
     working_dir: /work
     volumes:
       - ..:/work
+      - ${TWX_LIVE_DIR:-../out/live}:/work/out/live     # per-instance tap files/arm file (parallel runs); default = the shared dir
     command: ["python3", "-u", "tests/replay/tap.py", "--listen", "0.0.0.0:23", "--target", "twgs:23",
               "--arm", "/work/out/live/tap-arm.json", "--out-dir", "/work/out/live"]
     init: true
@@ -93,6 +96,7 @@ services:
     working_dir: /work
     volumes:
       - ..:/work
+      - ${TWX_LIVE_DIR:-../out/live}:/work/out/live
       - oracle-out:/oracle-out:ro
       - port-out:/port-out:ro
     command: ["sleep", "infinity"]

@@ -1,13 +1,25 @@
 # twxproxy-db: everything runs in Docker (see CLAUDE.md, docs/port-plan.md §6).
 # Host requirements: docker (with compose v2) and make.
 
+# JOBS = instances run at once by the parallel test targets (default: a quarter of the cores, at most 8; JOBS=1 = serial).
+# Every parallel instance is a private stack/container named twxpar-<PAR_ID or random>-*, with no published port, removed
+# on exit/interrupt; the shared `twx` project (make up) is never used or touched by them. See tests/replay/README.md.
+# TWX_IMG_PREFIX (default twx) names the original's images: twx/twx-original[-pinned]; use e.g. TWX_IMG_PREFIX=twxpar to
+# build and test a candidate image without retagging the shared ones.
+JOBS ?=
+export JOBS
+TWX_IMG_PREFIX ?= twx
+export TWGS_IMAGE ?= twx/twgs
+export TWX_ORIG_IMAGE := $(TWX_IMG_PREFIX)/twx-original
+export TWX_ORIG_PINNED_IMAGE := $(TWX_IMG_PREFIX)/twx-original-pinned
+
 COMPOSE  := HOST_UID=$(shell id -u) HOST_GID=$(shell id -g) docker compose -f docker/compose.yaml
 UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
 .PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
-        build test up down reset-twgs test-oracle test-t4-original verify-headless verify-gui golden shell \
-        replay-record replay-goldens test-replay-oracle test-replay-port
+        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-gui golden shell \
+        replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -22,12 +34,12 @@ image-wine-base:
 	docker build -t twx/wine-base docker/wine-base
 
 image-twx-original: image-wine-base
-	docker build -t twx/twx-original -f docker/twx-original/Dockerfile \
+	docker build -t $(TWX_ORIG_IMAGE) -f docker/twx-original/Dockerfile \
 	  --build-context oracle=oracle --build-context msi=msi docker/twx-original
 
 image-twx-original-pinned: ## oracle with a pinnable clock (libfaketime, replay goldens)
-	@docker image inspect twx/twx-original >/dev/null 2>&1 || $(MAKE) image-twx-original
-	docker build -t twx/twx-original-pinned docker/twx-original-pinned
+	@docker image inspect $(TWX_ORIG_IMAGE) >/dev/null 2>&1 || $(MAKE) image-twx-original
+	docker build -t $(TWX_ORIG_PINNED_IMAGE) --build-arg BASE=$(TWX_ORIG_IMAGE) docker/twx-original-pinned
 
 image-twgs: image-wine-base
 	@test -d vendor/twgs/installed || { echo "vendor/twgs/installed missing: see vendor/README.md (ask the owner)"; exit 1; }
@@ -53,22 +65,33 @@ up: images ## start the compose stack (TWGS, oracle, port, runner)
 down: ## stop the compose stack (keeps the TWGS snapshot)
 	$(COMPOSE) down
 
-reset-twgs: ## restore the TWGS test game to its snapshot
-	$(COMPOSE) exec -T twgs /opt/twgs/reset-twgs.sh
+# SCENARIO: a prepared TWGS game state baked into the image (docker/twgs/SCENARIOS.md); empty = the base game.
+# The parallel live tests take TWGS_SCENARIO=<name> (env) and restore it in each of their private TWGS instances;
+# TWGS_IMAGE=<tag> (default twx/twgs) picks the TWGS image of those instances (e.g. twxtedit/twgs).
+SCENARIO ?=
+reset-twgs: ## restore the TWGS test game (SCENARIO=trader|evil-sst|planet-builder|explorer|bot-base for a prepared game)
+	$(COMPOSE) exec -T twgs /opt/twgs/reset-twgs.sh $(SCENARIO)
+
+verify-twgs-scenario: ## re-check a scenario in the running twgs (needs SCENARIO=...)
+	$(COMPOSE) exec -T twgs python3 /opt/twgs/tedit.py verify /opt/twgs/scenarios/$(SCENARIO).json
 
 
 # Fresh state every run (the runner has no docker CLI, so it is done here): reset TWGS, restart
 # the oracle (re-creates its database), run the session, copy the oracle's data out, check the .xdb.
-test-oracle: ## oracle end-to-end: Pack1 scripts, .TWX export/import, .cap record/playback, file-format checks
-	COMPOSE="$(COMPOSE)" tests/harness/oracle_flow.sh
+# (private stacks twxpar-<id>-*, parts in parallel up to JOBS; see tests/harness/oracle_flow.sh)
+test-oracle: ## oracle end-to-end: Pack1 scripts, .TWX export/import, .cap record/playback, file-format checks (parallel parts, JOBS=n)
+	tests/harness/oracle_flow.sh
 
 test-t4-original: image-toolchain image-twx-original ## T4: the ORIGINAL reads the port's TWX2401.dat (Docker + Wine; not in `make test`)
 	tests/t4/original_reads_port.sh
 
 # T7 (live, structural): the same scripted session through the oracle and then through twxpd, each
 # from a freshly reset TWGS, then a structural comparison (tests/harness/verify_headless.sh).
-verify-headless: build image-twx-port images ## T7: scripted live session through oracle and twxpd, then structural comparison (Phase 3)
-	COMPOSE="$(COMPOSE)" tests/harness/verify_headless.sh
+# Oracle and port sessions run CONCURRENTLY, each on its own private TWGS stack (JOBS=1: one after the other).
+# It no longer depends on `images`: that would rebuild every image (and retag the shared ones); it only needs them to exist.
+verify-headless: build ## T7: scripted live session through oracle and twxpd (concurrently, own TWGS each), then structural comparison (Phase 3)
+	@for i in $(TWGS_IMAGE) twx/twx-port $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	tests/harness/verify_headless.sh
 
 verify-gui: ## scripted live session through the Lazarus GUI (Phase 4)
 	@echo "verify-gui: not implemented until Phase 4"; exit 1
@@ -97,9 +120,18 @@ replay-goldens: image-twx-original-pinned ## write fixtures/golden/replay from o
 	$(REPLAY_TC)
 	$(REPLAY_PY) goldens
 
-test-replay-oracle: image-twx-original-pinned ## T3/T5/T6: replay every committed session through the pinned oracle REPLAY_N times (default 2), byte-compare with fixtures/golden/replay
+# Each replay (session x run) is its own throwaway container, JOBS at once (tests/replay/oracle_par.py); no image build here.
+test-replay-oracle: ## T3/T5/T6: replay every committed session through the pinned oracle REPLAY_N times (default 2), byte-compare with fixtures/golden/replay (JOBS=n)
+	@docker image inspect $(TWX_ORIG_PINNED_IMAGE) >/dev/null 2>&1 || $(MAKE) image-twx-original-pinned
 	$(REPLAY_TC)
 	$(REPLAY_PY) oracle --n $(REPLAY_N)
 
-test-replay-port: build ## same replays through the port's twxpd (linux, and win64 under Wine)
-	python3 tests/replay/port_lab.py run --target linux --target win64
+# One port_lab.py process (= container) per (target, session), JOBS at once (tests/replay/par_run.py).
+test-replay-port: build ## same replays through the port's twxpd (linux, and win64 under Wine), JOBS=n
+	python3 tests/replay/par_run.py port --target linux --target win64
+
+test-t1-wine: build ## T1 compiled by the ORIGINAL-compatible win64 twxc under Wine: one container per pack, JOBS at once
+	python3 tests/replay/par_run.py t1-wine
+
+test-replay-gui: ## GUI replays (needs make -f build-gui.mk first): one container per (target, session), JOBS at once
+	python3 tests/replay/par_run.py gui --target linux --target win64
