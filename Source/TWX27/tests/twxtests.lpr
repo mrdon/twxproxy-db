@@ -15,7 +15,8 @@ uses
   TestTWXCollate,
   TestTWXExtended,
   TestEventLoop,
-  TestTWXNet
+  TestTWXNet,
+  TestTWXPlat
 {$IFDEF UNIX}
   , TestTelnet // reads replies from a socketpair (AF_UNIX): Unix only
 {$ENDIF}

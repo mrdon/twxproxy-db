@@ -27,8 +27,8 @@ Headless options (they stand in for the Setup form; everything else is the origi
 Original switches: [NAME.xdb] [script [args]] /p PORT /script NAME [args] /dblist
   (/dbcreate and /sectors are accepted and ignored, as in the original)
 
-Environment: TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' pins the wall clock (TESTS ONLY; see
-plat/TWXPlat.pas TWXNow).
+Environment: TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' together with TWXP_TEST_MODE=1 pins the wall
+clock (TESTS ONLY; see plat/TWXPlat.pas TWXNow).
 }
 program twxpd;
 
@@ -685,7 +685,7 @@ begin
   WriteLn('             [--listen-port N] [--sectors N]]] [--accept-external] [--external-address LIST]');
   WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
   WriteLn('       twxpd --version | --selftest | --help');
-  WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' freezes the wall clock (tests only)');
+  WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
 end;
 
 // ------------------------------------------------------------------------------------- main

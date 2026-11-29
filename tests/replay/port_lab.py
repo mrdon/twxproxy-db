@@ -11,7 +11,7 @@ shared compose lab: each replay runs in ONE throwaway container (`docker run --r
          is that address in /etc/hosts (--add-host).
 
 Per replay: fresh program directory (empty data/ and logs/, scripts staged under their base name),
-twxpd started with TWXP_FAKE_NOW and the oracle provisioning's settings (database `test`, 1000
+twxpd started with TWXP_FAKE_NOW (+ TWXP_TEST_MODE=1, the opt-in) and the oracle provisioning's settings (database `test`, 1000
 sectors, gameserver:23, listen 2300, accept external, "172.* 10.* 192.168.*"), the recorded terminal
 session driven by drive.py, data/ and logs/ copied while the proxy still runs (write-through), then
 SIGTERM. Outputs land in RUN/ with the oracle run's names (term.recv.raw, p2s.raw,
@@ -110,7 +110,7 @@ def inner(a):
     args = ['--dir', None, '--db', 'test', '--create', '--server-host', 'gameserver', '--server-port', '23',
             '--listen-port', str(LISTEN_PORT), '--sectors', '1000', '--accept-external',
             '--external-address', EXTERNAL]
-    env = dict(os.environ, TWXP_FAKE_NOW=a.clock, TZ='UTC')
+    env = dict(os.environ, TWXP_FAKE_NOW=a.clock, TWXP_TEST_MODE='1', TZ='UTC')
     if a.target == 'win64':
         args[1] = 'Z:' + str(prog).replace('/', '\\')
         cmd = ['wine', str(Path(a.bin_root) / 'out/bin/win64/twxpd.exe')] + args

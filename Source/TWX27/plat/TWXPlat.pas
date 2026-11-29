@@ -26,9 +26,12 @@ Paths given to these are real paths (already resolved by TWXFiles.ResolvePath).
 The wall clock (one function for all of core):
   TWXNow                       the only wall-clock source. Normally SysUtils.Now. TEST ONLY: when
                                the environment variable TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' is set
-                               at start-up, it returns that local time, frozen (the replay goldens
-                               are made with the oracle's clock pinned the same way). A malformed
-                               value is reported on stderr and the real clock is used.
+                               at start-up AND TWXP_TEST_MODE=1 is set as well (the explicit
+                               opt-in only test runners pass), it returns that local time, frozen
+                               (the replay goldens are made with the oracle's clock pinned the same
+                               way). TWXP_FAKE_NOW without the opt-in, or a malformed value, is
+                               reported on stderr and the real clock is used. A GUI has no stderr:
+                               TestClockNotice gives the active state for its caption.
   Now, Date, Time              SysUtils' names, defined on TWXNow. A core unit that lists TWXPlat
                                after SysUtils (and DateUtils) in `uses` gets these instead of the
                                RTL's, so every Now/Date/Time in core goes through TWXNow.
@@ -62,6 +65,11 @@ function Now: TDateTime;
 function Date: TDateTime;
 function Time: TDateTime;
 function FakeClockActive: Boolean;
+// '' with the real clock; otherwise a short notice for a caption ('TEST CLOCK 2026-03-14 12:00:00')
+function TestClockNotice: string;
+// The decision TWXNow makes at start-up, from the two variables' values (unit tests). TRUE: Value
+// is the frozen time. Notice is the stderr line ('' when nothing was set).
+function ParseTestClock(const FakeNow, TestMode: string; out Value: TDateTime; out Notice: string): Boolean;
 function MonotonicMs: Int64;
 
 implementation
@@ -234,45 +242,59 @@ begin
 end;
 {$ENDIF}
 
-var
-  FakeNowRead: Boolean = FALSE;
-  FakeNowSet: Boolean = FALSE;
-  FakeNowValue: TDateTime = 0;
-
-procedure ReadFakeNow;
+function ParseTestClock(const FakeNow, TestMode: string; out Value: TDateTime; out Notice: string): Boolean;
 var
   S: string;
   Y, Mo, D, H, Mi, Se: Integer;
-  T: TDateTime;
+  T, TT: TDateTime;
 begin
-  FakeNowRead := TRUE;
-  S := GetEnvironmentVariable('TWXP_FAKE_NOW');
+  Result := FALSE;
+  Value := 0;
+  Notice := '';
+  S := FakeNow;
   if (S = '') then
     Exit;
+  // the opt-in: a stray TWXP_FAKE_NOW (a shell profile, an inherited environment) does nothing
+  if (TestMode <> '1') then
+  begin
+    Notice := '*** TWXP_FAKE_NOW=''' + S + ''' ignored: test clock needs TWXP_TEST_MODE=1';
+    Exit;
+  end;
   // exactly 'YYYY-MM-DD HH:MM:SS'
   if (Length(S) = 19) and (S[5] = '-') and (S[8] = '-') and (S[11] = ' ') and (S[14] = ':') and (S[17] = ':')
     and TryStrToInt(Copy(S, 1, 4), Y) and TryStrToInt(Copy(S, 6, 2), Mo) and TryStrToInt(Copy(S, 9, 2), D)
     and TryStrToInt(Copy(S, 12, 2), H) and TryStrToInt(Copy(S, 15, 2), Mi) and TryStrToInt(Copy(S, 18, 2), Se)
-    and TryEncodeDate(Y, Mo, D, T) then
+    and TryEncodeDate(Y, Mo, D, T) and TryEncodeTime(H, Mi, Se, 0, TT) then
   begin
-    FakeNowValue := T;
-    if TryEncodeTime(H, Mi, Se, 0, T) then
-    begin
-      FakeNowValue := FakeNowValue + T;
-      FakeNowSet := TRUE;
-      try
-        WriteLn(StdErr, '*** TEST CLOCK: TWXP_FAKE_NOW=' + S + ' (frozen wall clock, test use only)');
-        IOResult;
-      except
-      end;
-      Exit;
+    Value := T + TT;
+    Notice := '*** TEST CLOCK: TWXP_FAKE_NOW=' + S + ' (frozen wall clock, test use only)';
+    Result := TRUE;
+    Exit;
+  end;
+  Notice := '*** TWXP_FAKE_NOW=''' + S + ''' ignored: expected YYYY-MM-DD HH:MM:SS';
+end;
+
+var
+  FakeNowRead: Boolean = FALSE;
+  FakeNowSet: Boolean = FALSE;
+  FakeNowValue: TDateTime = 0;
+  FakeNowText: string = '';
+
+procedure ReadFakeNow;
+var
+  Notice: string;
+begin
+  FakeNowRead := TRUE;
+  FakeNowSet := ParseTestClock(GetEnvironmentVariable('TWXP_FAKE_NOW'),
+    GetEnvironmentVariable('TWXP_TEST_MODE'), FakeNowValue, Notice);
+  if FakeNowSet then
+    FakeNowText := GetEnvironmentVariable('TWXP_FAKE_NOW');
+  if (Notice <> '') then
+    try
+      WriteLn(StdErr, Notice);
+      IOResult;
+    except
     end;
-  end;
-  try
-    WriteLn(StdErr, '*** TWXP_FAKE_NOW=''' + S + ''' ignored: expected YYYY-MM-DD HH:MM:SS');
-    IOResult;
-  except
-  end;
 end;
 
 function TWXNow: TDateTime;
@@ -307,6 +329,14 @@ begin
   if not FakeNowRead then
     ReadFakeNow;
   Result := FakeNowSet;
+end;
+
+function TestClockNotice: string;
+begin
+  if FakeClockActive then
+    Result := 'TEST CLOCK ' + FakeNowText
+  else
+    Result := '';
 end;
 
 function MonotonicMs: Int64;

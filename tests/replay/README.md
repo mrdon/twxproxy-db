@@ -354,7 +354,7 @@ with a `port` service in `compose.replay.yaml` replacing the `oracle` service (a
 3. **Game server address** `gameserver:23` stored in the database header (`.xdb` Address `gameserver`, ServerPort 23): the fake server has that name in the lab network.
    DB name `test`, 1000 sectors, listen port 2300, auto-connect off (the recorded session types `$ c`), same program settings as the oracle provisioning
    (`docker/twx-original/twx-provision`). The string ends up in `test.xdb`, so it must equal the oracle's.
-4. **Clock pinned** at local `2026-03-14 12:00:00`, frozen, read from the environment (`TWXP_FAKE_NOW`, the planned hook; the oracle gets `REPLAY_FAKETIME`).
+4. **Clock pinned** at local `2026-03-14 12:00:00`, frozen, read from the environment (`TWXP_FAKE_NOW`, honoured only with the opt-in `TWXP_TEST_MODE=1`; the oracle gets `REPLAY_FAKETIME`).
    The port's `Now` must be en-US formatted (`3/14/2026 12:00:00 PM`, `logs\3-14-2026 test.log`) and stamp the same TDateTime values (46095.5) into the `.xdb`.
 5. **Scripts staged**: every path in `scripts.txt` is copied into the proxy's `Scripts` directory under its base name before the session (the oracle run uses `docker cp`).
 6. **Outputs fetched** into the run dir the same way `lab.copy_xdb` does for the oracle: `RUN/oracle-data/data/test.xdb` and `RUN/oracle-data/logs/*.log`
