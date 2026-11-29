@@ -1100,11 +1100,10 @@ begin
   P := 1;
   while (P <= Length(Data)) do
   begin
-    E := Pos(#10, Data, P);
-    if (E = 0) then
-      E := Pos(#13, Data, P);
-    if (E = 0) then
-      E := Length(Data) + 1;
+    // a CR or an LF ends a line (oracle probe ini_special: 'a'#13'$K=v' saves as two keys)
+    E := P;
+    while (E <= Length(Data)) and (Data[E] <> #10) and (Data[E] <> #13) do
+      Inc(E);
     Line := ProfTrim(Copy(Data, P, E - P));
     P := E + 1;
     if (Line = '') then

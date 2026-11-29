@@ -50,6 +50,7 @@ type
     procedure TestIniReadsAsProfileApi;
     procedure TestIniNulEndsNamesAndValues;
     procedure TestIniSectionNamesTrimmed;
+    procedure TestIniLoneCREndsLine;
   end;
 
 implementation
@@ -777,6 +778,27 @@ begin
       FileBytes(FRoot + '/s.cfg'));
   finally
     L.Free;
+    Ini.Free;
+  end;
+end;
+
+// A CR on its own ends a line, also in a file that has LFs (oracle probe ini_special, 2026-11-29: saveVar
+// of 'a'#13'$KVX_CRY=ww' and then loadVar of $KVX_CRY gave 'ww', and the first key 'a')
+procedure TTestTWXFiles.TestIniLoneCREndsLine;
+var
+  Ini: TIniFile;
+begin
+  MakeFile('c.cfg', '[Variables]'#13#10'$CR=a'#13'$CRY=ww'#13#10'$LF=b'#10'$LFX=yy'#13#10);
+  Ini := TIniFile.Create(FRoot + '/c.cfg');
+  try
+    AssertEquals('a', Ini.ReadString('Variables', '$CR', '0'));
+    AssertEquals('ww', Ini.ReadString('Variables', '$CRY', '0'));
+    AssertEquals('b', Ini.ReadString('Variables', '$LF', '0'));
+    AssertEquals('yy', Ini.ReadString('Variables', '$LFX', '0'));
+    Ini.WriteString('Variables', '$Z', 'z');
+    AssertEquals('[Variables]'#13#10'$CR=a'#13#10'$CRY=ww'#13#10'$LF=b'#13#10'$LFX=yy'#13#10'$Z=z'#13#10,
+      FileBytes(FRoot + '/c.cfg'));
+  finally
     Ini.Free;
   end;
 end;
