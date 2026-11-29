@@ -1,0 +1,270 @@
+{
+UILook: the original's look where the widgetset differs (Phase 4, port only).
+
+Every form of the original is designed in 'MS Sans Serif' 8 pt (Font.Height = -11 at 96 PPI). On
+Windows that is the system's bitmap font, and the win32 widgetset keeps it unchanged. Linux has no
+font of that name: fontconfig substitutes the default sans face (usually DejaVu Sans, about 15%
+wider), and captions get clipped by controls whose geometry is the original's. Geometry is not
+changed. Fonts: when a form is created (LclGUI: the five forms of TWXP.dpr), every font still
+naming the design face is pointed at the best face installed, in the order of UIFontChain:
+
+  1. 'MS Sans Serif' itself, when fontconfig has a family of that exact name;
+  2. Wine's metric clone of it, ms_sans_serif.ttf, when a Wine font directory has it (Debian and
+     Ubuntu package fonts-wine, or a Wine install) -- registered as an application font (Qt);
+     it has no bold and Qt does not embolden it, so bold design fonts use Wine's Tahoma Bold
+     from the same directory;
+  3. free faces, fewest clipped captions at 11 px first (measured by tests/gui/check_clipping.py,
+     which also prints the table per face);
+  4. none installed: the design name stays, and fontconfig's substitute is used (as before).
+
+Nothing is required: a missing face is skipped. The pick is made once per run.
+
+Check boxes and radio buttons: Windows draws a 13 px box and starts the caption 4 px after it;
+Qt's Fusion style uses a 14 px box and a wider gap (caption at 25 px instead of 17 px), which
+alone clips captions that fit in the original. On Qt the application style sheet sets the
+Windows metrics (box 13 px, gap 4 px); the style still draws the box.
+
+Default menu items (TMenuItem.Default: the tray menu's Connect or Load Script) are bold on Windows;
+the Qt widgetset ignores Default, so ShowMenuDefault makes the item its menu's Qt default action
+(QMenu::setDefaultAction), which the Qt styles draw bold.
+}
+unit UILook;
+
+interface
+
+uses
+  Classes,
+  Menus;
+
+const
+  // the face every form of the original is designed in
+  DesignFontName = 'MS Sans Serif';
+
+var
+  // Test builds only (gui/LayoutCheck.pas): use this face instead of the chain ('' = the chain).
+  UIFontForce: string = '';
+
+// the face that replaces DesignFontName ('' = keep it: the widgetset has it, or nothing better)
+function UIFontFace: string;
+// point every font of Root (a form) and of the components it owns that names the design face
+// at UIFontFace
+procedure ApplyUIFont(Root: TComponent);
+// for reports: where the face came from ('system', 'wine-file:<path>', 'chain', 'none', 'forced')
+function UIFontSource: string;
+// show Item.Default as Windows does (bold), where the widgetset does not (Qt)
+procedure ShowMenuDefault(Item: TMenuItem);
+
+implementation
+
+uses
+  SysUtils,
+  Controls,
+  Graphics,
+  Forms
+{$IFDEF LCLqt6}
+  , qt6
+  , qtwidgets
+{$ENDIF}
+  ;
+
+const
+  // step 3 of the chain, fewest clipped captions first (tests/gui/check_clipping.py, 11 px, with
+  // the check box metrics below): FreeSans 0, Liberation Sans/Arimo/Nimbus Sans 3 (by 2-6 px),
+  // DejaVu Sans Condensed 5; fontconfig's usual substitutes, DejaVu Sans 14 and Noto Sans 9
+  UIFontChain: array[0..4] of string = ('FreeSans', 'Liberation Sans', 'Arimo', 'Nimbus Sans',
+    'DejaVu Sans Condensed');
+{$IFDEF LCLqt6}
+  // step 2: where Wine's ms_sans_serif.ttf is found (distribution package, Wine builds)
+  WineFontDirs: array[0..4] of string = ('/usr/share/wine/fonts/', '/usr/lib/wine/fonts/',
+    '/opt/wine-stable/share/wine/fonts/', '/opt/wine-devel/share/wine/fonts/',
+    '/opt/wine-staging/share/wine/fonts/');
+{$ENDIF}
+
+type
+  TControlAccess = class(TControl);
+
+var
+  Picked: Boolean;
+  PickedFace: string;
+  PickedSource: string;
+  // face for bold design fonts ('' = the same as the others)
+  PickedBoldFace: string;
+
+function Installed(const Face: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := FALSE;
+  for I := 0 to Screen.Fonts.Count - 1 do
+    if SameText(Screen.Fonts[I], Face) then
+      Exit(TRUE);
+end;
+
+{$IFDEF LCLqt6}
+function AddWineFont(out Path: string): Boolean;
+var
+  I: Integer;
+  W: WideString;
+begin
+  Result := FALSE;
+  for I := Low(WineFontDirs) to High(WineFontDirs) do
+  begin
+    Path := WineFontDirs[I] + 'ms_sans_serif.ttf';
+    if FileExists(Path) then
+    begin
+      W := WideString(Path);
+      if (QFontDatabase_addApplicationFont(@W) >= 0) then
+      begin
+        // the clone has no bold and Qt does not embolden it: bold design fonts use Wine's
+        // Tahoma Bold from the same directory (Tahoma was drawn as MS Sans Serif's successor)
+        W := WideString(WineFontDirs[I] + 'tahomabd.ttf');
+        if FileExists(WineFontDirs[I] + 'tahomabd.ttf') and (QFontDatabase_addApplicationFont(@W) >= 0) then
+          PickedBoldFace := 'Tahoma';
+        Exit(TRUE);
+      end;
+    end;
+  end;
+  Path := '';
+end;
+{$ENDIF}
+
+{$IFDEF LCLqt6}
+procedure SetQtCheckMetrics;
+var
+  W: WideString;
+begin
+  W := 'QCheckBox, QRadioButton { spacing: 4px; } ' +
+       'QCheckBox::indicator, QRadioButton::indicator { width: 13px; height: 13px; }';
+  QApplication_setStyleSheet(QApplicationH(QCoreApplication_instance()), @W);
+end;
+{$ENDIF}
+
+procedure Pick;
+var
+  I: Integer;
+{$IFDEF LCLqt6}
+  Path: string;
+{$ENDIF}
+begin
+  Picked := TRUE;
+{$IFDEF LCLqt6}
+  SetQtCheckMetrics;
+{$ENDIF}
+  PickedFace := '';
+  PickedSource := 'none';
+  if (UIFontForce <> '') then
+  begin
+    PickedSource := 'forced';
+    if (UIFontForce = 'wine') then
+    begin
+{$IFDEF LCLqt6}
+      if AddWineFont(Path) then
+      begin
+        PickedFace := DesignFontName;
+        PickedSource := 'forced wine-file:' + Path;
+      end;
+{$ENDIF}
+    end
+    else if (UIFontForce <> 'none') then
+      PickedFace := UIFontForce;
+    Exit;
+  end;
+{$IFDEF LCLwin32}
+  // Windows has the design face (a bitmap font): leave every form as designed
+  PickedSource := 'system';
+  Exit;
+{$ENDIF}
+  if Installed(DesignFontName) then
+  begin
+    PickedSource := 'system';
+    Exit;
+  end;
+{$IFDEF LCLqt6}
+  if AddWineFont(Path) then
+  begin
+    PickedFace := DesignFontName;
+    PickedSource := 'wine-file:' + Path;
+    Exit;
+  end;
+{$ENDIF}
+  for I := Low(UIFontChain) to High(UIFontChain) do
+    if Installed(UIFontChain[I]) then
+    begin
+      PickedFace := UIFontChain[I];
+      PickedSource := 'chain';
+      Exit;
+    end;
+end;
+
+function UIFontFace: string;
+begin
+  if not Picked then
+    Pick;
+  Result := PickedFace;
+end;
+
+function UIFontSource: string;
+begin
+  if not Picked then
+    Pick;
+  Result := PickedSource;
+end;
+
+procedure FixFont(F: TFont; const Face: string);
+begin
+  if not SameText(F.Name, DesignFontName) then
+    Exit;
+  if (fsBold in F.Style) and (PickedBoldFace <> '') then
+    F.Name := PickedBoldFace
+  else
+    F.Name := Face;
+end;
+
+procedure ApplyUIFont(Root: TComponent);
+var
+  Face: string;
+  I: Integer;
+  C: TComponent;
+begin
+  Face := UIFontFace;
+  // '' or the design face itself (installed, or Wine's file registered) and no separate bold
+  // face: nothing to rename
+  if (Face = '') or SameText(Face, DesignFontName) and (PickedBoldFace = '') then
+    Exit;
+  if (Root is TControl) then
+    FixFont(TControlAccess(Root).Font, Face);
+  for I := 0 to Root.ComponentCount - 1 do
+  begin
+    C := Root.Components[I];
+    // controls that follow their parent's font change with the form's
+    if (C is TControl) and not TControlAccess(C).ParentFont then
+      FixFont(TControlAccess(C).Font, Face);
+  end;
+end;
+
+procedure ShowMenuDefault(Item: TMenuItem);
+{$IFDEF LCLqt6}
+var
+  Menu: QMenuH;
+  Action: QActionH;
+begin
+  // Qt's own notion of it: the menu's default action, which the styles draw bold
+  if (Item.Parent = nil) then
+    Exit;
+  Item.HandleNeeded;
+  if not Item.HandleAllocated or not Item.Parent.HandleAllocated then
+    Exit;
+  Menu := QMenuH(TQtMenu(Item.Parent.Handle).Widget);
+  Action := TQtMenu(Item.Handle).actionHandle;
+  if Item.Default then
+    QMenu_setDefaultAction(Menu, Action)
+  else if (QMenu_defaultAction(Menu) = Action) then
+    QMenu_setDefaultAction(Menu, nil);
+end;
+{$ELSE}
+begin
+  // win32 draws Default items bold itself
+end;
+{$ENDIF}
+
+end.

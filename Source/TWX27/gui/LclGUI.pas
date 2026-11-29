@@ -6,7 +6,8 @@ and called them directly. In the port TModGUI stays in core (it is a persisted c
 forwards every GUI action here; this unit does what the original TModGUI and the forms did:
 
   ShowForm             create the form lazily, owned by TWXGUI (so TWXGUI.Free frees them, as in
-                       the original), then Show
+                       the original; the port points the design font at an installed face,
+                       gui/UILook.pas), then Show
   FormEnabled          the form's Enabled
   SetTrayHint          frmMain.TrayHint := Hint; frmMain.Caption := DatabaseName
   LoadTrayIcon         frmMain.LoadTrayIcon
@@ -33,8 +34,8 @@ type
   TLclGUI = class(TInterfacedObject, ITWXGUI)
   private
     FForms: array[TGUIFormType] of TForm;
-    function GUIForm(FormType: TGUIFormType): TForm;
   public
+    function GUIForm(FormType: TGUIFormType): TForm;
     procedure ShowForm(FormType: TGUIFormType);
     procedure SetFormEnabled(FormType: TGUIFormType; Enabled: Boolean);
     function GetFormEnabled(FormType: TGUIFormType): Boolean;
@@ -70,7 +71,8 @@ uses
   FormAbout,
   FormLicense,
   FormHistory,
-  FormScript;
+  FormScript,
+  UILook;
 
 type
   TGUIFormClass = class of TForm;
@@ -142,6 +144,8 @@ begin
   if not Assigned(FForms[FormType]) then
   begin
     FForms[FormType] := TGUIForms[FormType].Create(TWXGUI);
+    // Port: the design font (MS Sans Serif) where the widgetset lacks it (gui/UILook.pas)
+    ApplyUIFont(FForms[FormType]);
     if (Watcher = nil) then
       Watcher := TFormWatcher.Create(nil);
     FForms[FormType].FreeNotification(Watcher);

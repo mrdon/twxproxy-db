@@ -185,6 +185,7 @@ uses
   TWXFiles,
   TWXPlat,
   PEIcons,
+  UILook,
   Types;
 
 {$R *.lfm}
@@ -224,6 +225,9 @@ begin
     trayIcon.Icon.Assign(Application.Icon)
   else
     trayIcon.Icon.Assign(Self.Icon);
+
+  // Port: the .lfm's default item (Connect) bold where the widgetset ignores Default
+  ShowMenuDefault(miConnect);
 end;
 
 destructor TfrmMain.Destroy;
@@ -1230,6 +1234,9 @@ begin
     miConnect.Default := TRUE;
     miLoad.Default := FALSE;
   end;
+  // Port: bold default item where the widgetset ignores Default (gui/UILook.pas)
+  ShowMenuDefault(miConnect);
+  ShowMenuDefault(miLoad);
 end;
 
 end.
