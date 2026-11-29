@@ -3417,6 +3417,7 @@ begin
     raise EScriptError.Create('Unable to write to file ''' + Params[0].Value + '''');
 {$I+}
 
+  UseCRLF(F); // port: CRLF on every OS, as the original writes
   WriteLn(F, Text);
   CloseFile(F);
 
@@ -3463,6 +3464,7 @@ begin
     raise EScriptError.Create('Unable to write to file ''' + Params[0].Value + '''');
 {$I+}
 
+  UseCRLF(F); // port: CRLF on every OS, as the original writes
   WriteLn(F, Text);
   CloseFile(F);
 

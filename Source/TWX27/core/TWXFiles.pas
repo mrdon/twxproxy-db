@@ -27,6 +27,14 @@ Text loading with Delphi 2007 semantics (the original is an ANSI build):
   SetStringsText        TStrings.SetTextStr: CR, LF and CRLF each end a line, a #0 ends the text.
   SaveTextFile          TStrings.SaveToFile on Windows: every line followed by CRLF, raw bytes,
                         fmCreate (an existing file of any case is overwritten).
+
+Text files written with WriteLn, as on Windows (the original always writes CRLF):
+  UseCRLF               after Append/Rewrite of a TextFile: WriteLn ends lines with CRLF. Nothing
+                        else changes (the original's Append adds no line break before an
+                        unterminated last line and does not cut at a ^Z; a pending I/O error still
+                        skips the operation): tests/traps p_text.
+  TIniFile              IniFiles.TIniFile that writes its file with CRLF line ends (Windows'
+                        profile functions do); list TWXFiles after IniFiles in `uses`.
 }
 unit TWXFiles;
 
@@ -34,7 +42,8 @@ interface
 
 uses
   SysUtils,
-  Classes;
+  Classes,
+  IniFiles;
 
 function ResolvePath(const Path: string): string;
 function ResolveCreatePath(const Path: string): string;
@@ -54,6 +63,14 @@ function MatchesMask(const Name, Mask: string): Boolean;
 procedure SetStringsText(List: TStrings; const Value: string);
 procedure LoadTextFile(List: TStrings; const FileName: string);
 procedure SaveTextFile(List: TStrings; const FileName: string);
+
+procedure UseCRLF(var F: Text);
+
+type
+  TIniFile = class(IniFiles.TIniFile)
+  public
+    procedure UpdateFile; override;
+  end;
 
 implementation
 
@@ -461,6 +478,52 @@ begin
       Stream.WriteBuffer(Pointer(S)^, Length(S));
   finally
     Stream.Free;
+  end;
+end;
+
+procedure UseCRLF(var F: Text);
+begin
+  SetTextLineEnding(F, #13#10);
+end;
+
+procedure TIniFile.UpdateFile;
+var
+  H: THandle;
+  Size, I: Int64;
+  S, T: string;
+begin
+  // FPC writes the file with the platform's line break; make every line end CRLF
+  inherited UpdateFile;
+  if (FileName = '') or not SysUtils.FileExists(FileName) then
+    Exit;
+  H := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
+  if (H = THandle(-1)) then
+    Exit;
+  try
+    Size := FileSeek(H, Int64(0), fsFromEnd);
+    FileSeek(H, 0, fsFromBeginning);
+    SetLength(S, Size);
+    if (Size > 0) and (FileRead(H, S[1], Size) <> Size) then
+      Exit;
+  finally
+    FileClose(H);
+  end;
+  T := '';
+  for I := 1 to Length(S) do
+    if (S[I] = #10) and ((I = 1) or (S[I - 1] <> #13)) then
+      T := T + #13#10
+    else
+      T := T + S[I];
+  if (T = S) then
+    Exit;
+  H := FileCreate(FileName);
+  if (H = THandle(-1)) then
+    Exit;
+  try
+    if (Length(T) > 0) then
+      FileWrite(H, T[1], Length(T));
+  finally
+    FileClose(H);
   end;
 end;
 
