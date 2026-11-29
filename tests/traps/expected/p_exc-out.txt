@@ -1,0 +1,242 @@
+X0 start multiply 1e4000 1e4000 p2
+X0 end
+X1 start multiply 1e2466 1e2466 p2
+X1 r=1E4932
+X1 end
+X2 start multiply 1e2465 1e2466 p2
+X2 r=1E4931
+X2 end
+X3 start add 1.18e4932 1e4931 p2
+X3 end
+X4 start add 1e4932 1e4932 p18
+X4 end
+X5 start subtract -1e4932 1e4932 p2
+X5 end
+X6 start divide 1e4000 1e-4000 p2
+X6 end
+X7 start divide 1e-4000 1e4000 p18
+X7 r=0.000000000000000000
+X7 end
+X8 start divide 1e-4930 1e30 p18
+X8 r=0.000000000000000000
+X8 end
+X9 start divide 5 0 p2
+X9 end
+X10 start divide 0 0 p2
+X10 end
+X11 start divide 5 0.0 p2
+X11 end
+X12 start divide 5 -0 p2
+X12 end
+X13 start show 9223372036854775807  p0
+X13 r=9223372036854775807
+X13 end
+X14 start show 9223372036854775808  p0
+X14 end
+X15 start show -9223372036854775808  p0
+X15 r=-9223372036854775808
+X15 end
+X16 start show -9223372036854775809  p0
+X16 end
+X17 start show 1e19  p0
+X17 end
+X18 start show 1e19  p2
+X18 r=1E19
+X18 end
+X19 start show -1e30  p0
+X19 end
+X20 start add 9223372036854775807 1 p0
+X20 end
+X21 start add 9223372036854775806 1 p0
+X21 r=9223372036854775807
+X21 end
+X22 start multiply 4611686018427387904 2 p0
+X22 end
+X23 start multiply 4611686018427387904 2 p1
+X23 r=9.2233720368547758E18
+X23 end
+X24 start round 1e30 0 p2
+X24 end
+X25 start round 1e30 2 p2
+X25 r=9.99999999999999999E29
+X25 end
+X26 start round 12.5 4000 p2
+X26 r=12.500000000000000000
+X26 end
+X27 start round 12.5 -3 p2
+X27 r=12.500000000000000000
+X27 end
+X28 start round 12.345 2.9 p3
+X28 r=12.35
+X28 end
+X29 start truncate 1e19  p2
+X29 end
+X30 start truncate -9.3e18  p2
+X30 end
+X31 start modulus -2147483648 -1 p0
+X31 end
+X32 start modulus 2147483648 -1 p0
+X32 end
+X33 start modulus 1e10 3 p0
+X33 r=2
+X33 end
+X34 start modulus 1e19 3 p0
+X34 end
+X35 start modulus -7 0.5 p0
+X35 end
+X36 start padLeft 1e30  p0
+X36 end
+X37 start padLeft 4294967300  p0
+X37 r=  ab
+X37 end
+X38 start repeat 1e30  p0
+X38 end
+X39 start center 1e30  p0
+X39 end
+X40 start center 4294967302  p0
+X40 r=ab 
+X40 end
+X41 start setPrecision 2147483648  p0
+X41 end
+X42 start setPrecision 5000  p0
+X42 end
+X43 start setPrecision -5000  p0
+X43 end
+X44 start setPrecision 4932  p0
+X44 r=0.666666666666666666
+X44 end
+X45 start setPrecision 4933  p0
+X45 end
+X46 start setPrecision -4931  p0
+X46 r=0.666666666666666666
+X46 end
+X47 start setPrecision 1e30  p0
+X47 end
+X48 start branch 1e30  p0
+X48 end
+X49 start branch 1.5  p0
+X49 r=1
+X49 end
+X50 start branch 1.99  p0
+X50 r=1
+X50 end
+X51 start branch 0.999  p2
+X51 r=0
+X51 end
+X52 start branch abc  p0
+X52 end
+X53 start isGreater 1e4932 -1e4932 p2
+X53 r=1
+X53 end
+X54 start isGreater abc 1 p2
+X54 end
+X55 start isEqual abc 1 p2
+X55 r=0
+X55 end
+X56 start isEqual 1e4932 -1e4932 p2
+X56 end
+X57 start cutText 1e30  p0
+X57 end
+X58 start cutText 2147483649  p0
+X58 r=ab
+X58 end
+X59 start cutText x  p0
+X59 end
+X60 start fmtdt 1e300  p0
+X60 end
+X61 start fmtdt 1e400  p0
+X61 end
+X62 start fmtdt -1e10  p0
+X62 end
+X63 start fmtdt 2958466  p0
+X63 r=1/1/10000
+X63 end
+X64 start fmtdt -693594  p0
+X64 r=0/0/0000
+X64 end
+X65 start fmtdt -693595  p0
+X65 r=0/0/0000
+X65 end
+X66 start fmtnum 1e4900  p2
+X66 r=9.99999999999999999E4899
+X66 end
+X67 start fmtnum 1e19  p2
+X67 r=1E19
+X67 end
+X68 start fmtnum -0.004  p2
+X68 r=0.00
+X68 end
+X69 start fmtnum 123.456  p-1
+X69 r=120.000000000000000000
+X69 end
+X70 start fmtnum 123.456  p30
+X70 r=123.456000000000000000
+X70 end
+X71 start s2dt 2/29/2023  p15
+X71 end
+X72 start s2dt 13/1/2020  p15
+X72 end
+X73 start s2dt abc  p15
+X73 end
+X74 start s2dt   p15
+X74 end
+X75 start s2dt 11-28-2026  p15
+X75 end
+X76 start s2dt 11/28/2026 8:17:42.123 PM  p15
+X76 r=46354.845626423608300 1795897062 20:17:42 28/11/2026
+X76 end
+X77 start s2dt 11/28/2026 8:17:42.5  p15
+X77 r=46354.345625057867400 1795853862 8:17:42 28/11/2026
+X77 end
+X78 start s2dt  11/28/2026  p15
+X78 r=46354.000000000000000 1795824000 0:0:0 28/11/2026
+X78 end
+X79 start s2dt 11/28/2026  8:17  p15
+X79 r=46354.345138888886100 1795853819 8:16:59 28/11/2026
+X79 end
+X80 start s2dt 8:17:42 pm  p15
+X80 r=0.845625000000000 -2209088539 20:17:41 30/12/1899
+X80 end
+X81 start s2dt 8:17:42PM  p15
+X81 r=0.845625000000000 -2209088539 20:17:41 30/12/1899
+X81 end
+X82 start s2dt 28  p15
+X82 end
+X83 start s2dt 11/28/2026 25:00  p15
+X83 end
+X84 start s2dt 11/28/2026 8:60  p15
+X84 end
+X85 start s2dt 11/28/2026 8:17:42 XM  p15
+X85 r=46354.345624999994400 1795853861 8:17:41 28/11/2026
+X85 end
+X86 start s2dt 2026/11/28  p15
+X86 end
+X87 start s2dt 11/28/26  p15
+X87 r=46354.000000000000000 1795824000 0:0:0 28/11/2026
+X87 end
+X88 start s2dt 11/28/2026 8  p15
+X88 r=46354.333333333328400 1795852799 7:59:59 28/11/2026
+X88 end
+X89 start s2dt 11/28/2026 8:17:42 PM x  p15
+X89 r=46354.845624999994400 1795897061 20:17:41 28/11/2026
+X89 end
+X90 start s2dt 0/0/0  p15
+X90 end
+X91 start s2dt 12/31/10000  p15
+X91 r=-328352.000000000000000 -30578774400 0:0:0 31/12/1000
+X91 end
+X92 start s2dt 1/1/0  p15
+X92 r=36526.000000000000000 946684800 0:0:0 1/1/2000
+X92 end
+X93 start s2dt 00:00:00  p15
+X93 r=0.000000000000000 -2209161600 0:0:0 30/12/1899
+X93 end
+X94 start s2dt 24:00  p15
+X94 end
+X95 start s2dt 11/28/2026 12:00 AM  p15
+X95 r=46354.000000000000000 1795824000 0:0:0 28/11/2026
+X95 end
+X96 start s2dt 1/1/1 1:1:1  p15
+X96 r=36892.042372685180400 978310860 1:1:0 1/1/2001
+X96 end
+done

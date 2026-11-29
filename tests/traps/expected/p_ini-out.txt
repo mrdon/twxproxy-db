@@ -1,0 +1,13 @@
+v0=[1]
+v1=[abc]
+v2=[with space]
+v3=[changed]
+v4=[lead]
+v5=[trail]
+v6=[]
+v7=[x;y]
+v8=[[sec]]
+v9=[q'q]
+v10=[tab	x]
+never=[0]
+done

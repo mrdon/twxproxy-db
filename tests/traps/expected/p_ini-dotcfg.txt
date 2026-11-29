@@ -1,0 +1,12 @@
+[Variables]
+$V0=1
+$V1=abc
+$V2=with space
+$V3=changed
+$V4=lead
+$V5=trail
+$V6=
+$V7=x;y
+$V8=[sec]
+$V9=q'q
+$V10=tab	x
