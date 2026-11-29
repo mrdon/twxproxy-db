@@ -1,0 +1,24 @@
+// Proof for `evil-sst`: evil alignment, rob/steal menu at an xxB port, the second ship in transport range.
+// Steal success is random, so only the prompts are required; the transcript shows what happened.
+{
+  "sessions": [
+    {
+      "player": "Raider One",
+      "steps": [
+        {"title": "info screen (evil, rich, holo)", "send": "I",
+         "must": ["Credits\\s*:\\s*150,000", "Alignment=-\\d+", "LongRange Scan\\s*:\\s*Holographic", "Current Sector\\s*:\\s*185"]},
+        {"title": "sector display", "send": "D", "must": ["X-Beber, Class 3 \\(SBB\\)", "Planets : *$|Warps to Sector"]},
+        {"title": "transporter: second ship is 1 hop away", "send": "X", "until": "Choose which ship to beam to \\(Q=Quit\\) ",
+         "must": ["Raider Two\\s+500\\s+100\\s+1\\s+Merchant Cruiser"]},
+        {"title": "leave the transporter", "send": "Q"},
+        {"title": "port menu offers Rob (evil only)", "send": "P", "until": "Enter your choice \\[T\\] \\? ", "must": ["<R> Rob this Port"]},
+        {"title": "choose Rob", "send": "R", "until": "\\(R\\)ob this port, \\(S\\)teal product or \\(Q\\)uit \\(\\?=Help\\) "},
+        {"title": "choose Steal", "send": "S", "until": "Which product\\? \\(1\\)Fuel Ore, \\(2\\)Organics or \\(3\\)Equipment \\(Q=Quit\\) \\? ",
+         "must": ["Equipment\\s+Buying"]},
+        {"title": "steal 75 ore (random outcome)", "send": "1\r", "must": ["How many holds of Fuel Ore to swipe"]},
+        {"title": "state after the steal", "send": "I", "must": ["Alignment=-\\d+"]},
+        {"title": "walk to the second ship's sector (191)", "send": "M191\r", "must": ["Jae Tellona, Class 2 \\(BSB\\)", "Raider Two \\[Owned by\\] Raider One"]}
+      ]
+    }
+  ]
+}

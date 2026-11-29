@@ -1,0 +1,28 @@
+// evil-sst: steal/sell scripts (1_SST, 2_SST, 2_WorldSSM, TurboSST, ck_SST+JET, ck_SDT, Mombot sst/wsst/sdt).
+// Two adjacent "xxB" ports (they buy equipment): sector 185 (port #154 class 3 SBB "X-Beber") and
+// sector 191 (port #114 class 2 BSB "Jae Tellona"), 3 hops from Sol (1 -> 2 -> 10 -> 185 -> 191).
+// The player flies "Raider One" in 185; his second ship "Raider Two" waits in 191 (transport range 1).
+// Planet "Raider Home" (sector 191) holds equipment for SDT. Alignment is negative (evil), experience high enough that busts are not certain.
+{
+  "name": "evil-sst",
+  "extends": "common.json",
+  "players": [
+    {
+      "name": "Raider One", "password": "raidpw", "ship_name": "Raider One", "planet_name": "Raider Home",
+      "user": {"sector": 185, "credits": 150000, "experience": 1500, "alignment": -600},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 1000, "shields": 200, "scanner": "holo", "etherprobes": 5},
+      "planet": {"class": 0, "sector": 191, "equipment": 20000, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    }
+  ],
+  "ports": [
+    // SST/SDT need a source of equipment under the xxB ports: 1,000 units on hand at each (more than the port capacity is refused) (for a product the
+    // port buys TEDIT's number is the stock on hand; the game shows capacity minus it as demand), plus 20,000
+    // equipment on the player's planet in 191.
+    {"sector": 185, "equ": 1000},
+    {"sector": 191, "equ": 1000}
+  ],
+  "extra_ships": [
+    {"number": 2, "name": "Raider Two", "owner": "Raider One", "class": [1, 17], "location": 191,
+     "holds": 75, "fighters": 500, "shields": 100, "scanner": "holo"}
+  ]
+}

@@ -1,0 +1,29 @@
+// Proof for `planet-builder`: the planet, the citadel, fuel at the port, the path to Terra.
+// Planet production (treasury, stock) accrues with wall-clock time, so amounts drift slightly between runs.
+{
+  "sessions": [
+    {
+      "player": "Planet Boss",
+      "steps": [
+        {"title": "info screen", "send": "I",
+         "must": ["Credits\\s*:\\s*500,000", "Alignment=1,500", "Planet Scanner\\s*:\\s*Yes", "Genesis Torps\\s*:\\s*3", "Type 1 Jump", "Total Holds\\s*:\\s*75 - Empty=75"]},
+        {"title": "sector display: port, planet, own fighters", "send": "D",
+         "must": ["X-Beber, Class 3 \\(SBB\\)", "Planets : \\(M\\) Boss Citadel", "Fighters: 200 \\(yours\\)"]},
+        {"title": "fuel is sold here: port screen", "send": "PT", "until": "How many holds of Fuel Ore do you want to buy \\[75\\]\\? ", "must": ["Fuel Ore\\s+Selling"]},
+        {"title": "buy nothing, leave", "send": "0\r", "must": ["Command"]},
+        {"title": "list planets to land on", "send": "L", "until": "Land on which planet", "must": ["Boss Citadel\\s+Level 2"]},
+        {"title": "land on planet 3", "send": "3\r", "until": "Planet command \\(\\?=help\\) \\[\\w\\] ",
+         "must": ["Planet #3 in sector 185: Boss Citadel", "Planet has a level 2 Citadel, treasury contains [\\d,]+ credits", "Fuel Ore\\s+100", "You have 75 free cargo holds"]},
+        {"title": "enter the citadel", "send": "C", "until": "Citadel command \\(\\?=help\\) ", "must": ["<Enter Citadel>", "Citadel treasury contains [\\d,]+ credits"]},
+        {"title": "leave the citadel", "send": "Q", "until": "Planet command \\(\\?=help\\) \\[\\w\\] "},
+        {"title": "lift off", "send": "Q", "must": ["Blasting off from Boss Citadel"]},
+        {"title": "computer: course to Terra (sector 1)", "send": "C", "until": "Computer command \\[TL=[^\\]]*\\]:\\[185\\] \\(\\?=Help\\)\\? "},
+        {"title": "plot", "send": "F", "until": "What is the starting sector \\[185\\] \\?  "},
+        {"title": "from here", "send": "185\r", "until": "What is the destination sector\\?  "},
+        {"title": "to Terra", "send": "1\r", "until": "Computer command \\[TL=[^\\]]*\\]:\\[185\\] \\(\\?=Help\\)\\? ",
+         "must": ["The shortest path \\(3 hops, 9 turns\\) from sector 185 to sector 1 is:\\s+185 > \\(10\\) > \\(2\\) > \\(1\\)"]},
+        {"title": "leave the computer", "send": "Q", "until": "\\[185\\] \\(\\?=Help\\)\\? : "}
+      ]
+    }
+  ]
+}
