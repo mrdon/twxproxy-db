@@ -206,8 +206,9 @@ jobs:
           echo "$FPC_MAC_SHA256  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
           hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -noverify -noautoopen -mountpoint /Volumes/fpcdmg
           ls -R /Volumes/fpcdmg | head -20
-          mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg | head -1)
-          grep -nE 'allowed-os-versions|os-version|compareVersions|ProductVersion|hostArchitectures' "$mpkg/Contents/distribution.dist" || true
+          # 3.2.2 ships a metapackage (.mpkg directory), 3.2.4rc2 a flat .pkg
+          mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg /Volumes/fpcdmg/*.pkg 2>/dev/null | head -1)
+          [ -d "$mpkg" ] && { grep -nE 'allowed-os-versions|os-version|compareVersions|ProductVersion|hostArchitectures' "$mpkg/Contents/distribution.dist" || true; }
           # The metapackage's installer refuses newer macOS ("incompatible with this version of macOS",
           # FPC 3.2.2 is qualified for macOS up to 11.x); the component package inside it is the
           # compiler itself, so install that one.
