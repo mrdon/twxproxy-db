@@ -43,6 +43,7 @@ jobs:
         run: ci/gui-mac/install-fpc.sh ${{ matrix.arch }}
       - name: Probe the runner's GUI session
         continue-on-error: true
+        timeout-minutes: 5
         run: ci/gui-mac/probe.sh out/probe
       - name: Lazarus source (sha256 pinned)
         run: |
@@ -68,6 +69,10 @@ jobs:
         run: |
           make -f build-gui.mk macos-layoutcheck macos-app LAZ="$RUNNER_TEMP/laz/lazarus" 2>&1 | tee out/build-macos-2.log
           ls -lR out/bin/darwin-*/ | head -30
+      - name: Explore the GUI (screenshot, accessibility tree)
+        continue-on-error: true
+        timeout-minutes: 5
+        run: ci/gui-mac/explore.sh "out/bin/darwin-$(fpc -iTP)/twxp" out/explore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -75,5 +80,6 @@ jobs:
           path: |
             out/*.log
             out/probe
+            out/explore
             out-lcl.log
           if-no-files-found: warn
