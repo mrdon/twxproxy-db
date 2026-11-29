@@ -27,6 +27,7 @@ type
     procedure TestCheckedCallRaisesAfterRunning;
     procedure TestPersistenceSavesWhilePending;
     procedure TestDatabaseWritesWhilePending;
+    procedure TestLogWritesWhilePending;
     procedure TestWriteStdErrKeepsPending;
   end;
 
@@ -219,6 +220,50 @@ begin
   finally
     FreeModules;
   end;
+end;
+
+procedure TTestDelphiIO.TestLogWritesWhilePending;
+var
+  Head: PDataHeader;
+  SR: TSearchRec;
+  Name: string;
+begin
+  // live comparison (files-log-own-server), builds before the Delphi I/O wrapper: the first server
+  // packet after a script left an error pending (`delete` of a missing file in 2_Query and
+  // ls_ShipManifest) was missing from the session log. Delphi's Seek and BlockWrite in DoLogData run;
+  // its IOResult then reads the pending error.
+  CreateModules(FDir);
+  try
+    ForceDirectories(FDir + '/data');
+    ForceDirectories(FDir + '/logs');
+    Head := GetBlankHeader;
+    try
+      Head^.Sectors := 100;
+      Head^.Game := ' ';
+      TWXDatabase.CreateDatabase(FDir + '/data/l.xdb', Head^);
+    finally
+      FreeMem(Head);
+    end;
+    TWXDatabase.OpenDataBase(FDir + '/data/l.xdb', 0);
+    AssertTrue('database open', TWXDatabase.DataBaseOpen);
+    TWXLog.DoLogData('one'#13#10, 'one'#13#10);
+    AssertTrue('log open', TWXLog.LogFileOpen);
+    MakePending;
+    TWXLog.DoLogData('two'#13#10, 'two'#13#10);
+    AssertEquals('DoLogData read the pending error', 0, InOutRes);
+    TWXLog.DoLogData('three', 'three');
+    TWXDatabase.CloseDataBase;
+  finally
+    FreeModules;
+  end;
+  Name := '';
+  if FindFirst(FDir + '/logs/*.log', faAnyFile, SR) = 0 then
+  begin
+    Name := SR.Name;
+    FindClose(SR);
+  end;
+  AssertTrue('a log file', Name <> '');
+  AssertEquals('every packet logged', 'one'#13#10'two'#13#10'three', ReadFileBytes(FDir + '/logs/' + Name));
 end;
 
 procedure TTestDelphiIO.TestWriteStdErrKeepsPending;
