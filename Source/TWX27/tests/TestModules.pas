@@ -13,6 +13,11 @@ procedure CreateModules(const Dir: string);
 // Free them in twxproxy.lpr FinaliseProgram's order and restore the cwd.
 procedure FreeModules;
 
+// Make Dir the current directory again after a test ran in a temporary directory it is about to
+// delete. On Windows (and under Wine) each drive keeps a current directory: leaving the deleted
+// temp directory as the temp drive's would make FPC's ForceDirectories (it checks
+// DirectoryExists('C:')) fail for every later temporary directory. Hop through the temp root first.
+procedure RestoreCurrentDir(const Dir: string);
 function MakeTempDir(const Prefix: string): string;
 procedure DeleteTree(const Dir: string);
 function ReadFileBytes(const FileName: string): string;
@@ -98,7 +103,13 @@ begin
   for I := 0 to TWXTimers.Count - 1 do
     TTimerItem(TWXTimers[I]).Free;
   FreeAndNil(TWXTimers);
-  SetCurrentDir(OldDir);
+  RestoreCurrentDir(OldDir);
+end;
+
+procedure RestoreCurrentDir(const Dir: string);
+begin
+  SetCurrentDir(GetTempDir(FALSE));
+  SetCurrentDir(Dir);
 end;
 
 function MakeTempDir(const Prefix: string): string;
