@@ -1,0 +1,50 @@
+name: collation
+# Windows' ANSI collation and case mapping as the original TWX Proxy sees them (tests/traps/collation
+# on main): the raw API data (CompareStringA, LCMapStringA sort keys, CharUpperBuffA, ...) from a
+# 32-bit process, and the ORIGINAL twxp.exe running the collation probe scripts.
+on:
+  push:
+    branches: [ci/collation]
+  workflow_dispatch:
+concurrency:
+  group: collation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  api:
+    name: collation API data
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record (32-bit PowerShell)
+        shell: cmd
+        run: C:\Windows\SysWOW64\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File ci\windows\collation.ps1 -In ci\collation\input -Out "%RUNNER_TEMP%\collation-api"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collation-api
+          path: ${{ runner.temp }}\collation-api
+  original:
+    name: original twxp.exe probes
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract MSI
+        id: x
+        shell: powershell
+        run: ci\windows\extract-msi.ps1 -Msi 'oracle/TWXP27-2.7.00a.msi' -Target "$env:RUNNER_TEMP\twx" -Md5 '7bd9b86e37974398658a0231f117e500'
+      - name: Locale
+        shell: powershell
+        run: |
+          "ACP: $((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage').ACP)"
+          "Culture: $((Get-Culture).Name) / system locale: $((Get-WinSystemLocale).Name)"
+          "ImageVersion: $env:ImageVersion"
+      - name: Run probes
+        shell: powershell
+        run: ci\windows\run-probes.ps1 -ProgDir '${{ steps.x.outputs.progdir }}' -Probes ci\collation\probes -Out "$env:RUNNER_TEMP\collation-probes"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collation-probes
+          path: ${{ runner.temp }}\collation-probes
