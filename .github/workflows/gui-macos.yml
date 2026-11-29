@@ -93,6 +93,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: ci/gui-mac/explore.sh "out/bin/darwin-$(fpc -iTP)/twxp" out/explore
+      - name: T4 settings goldens through the GUI (quit through the app menu)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 -u ci/gui-mac/t4_mac.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --out out/t4-mac 2>&1 | tee out/t4-mac.log
       - name: Scripted session (System Events, screencapture)
         continue-on-error: true
         timeout-minutes: 12
@@ -105,6 +109,8 @@ jobs:
             out/*.log
             out/probe
             out/explore
+            out/t4-mac.log
+            out/t4-mac/report.json
             out/session
             out/session.log
             out/replay-mac/*/provision-twxpd.*
