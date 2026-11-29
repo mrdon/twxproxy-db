@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 26 of 26); verifier run 1 FAILED on `a4862be`, 7 of its 8 findings fixed, verifier run 2 pending |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 26 of 26); verifier run 2 FAILED on `1e0aa8b`; fixes in progress |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -121,6 +121,23 @@ Not done: verifier run 1 failed (2026-11-29, commit `a4862be`, artifacts `test-r
 | 7 | A second `twxpd` on the same directory shared the database silently; `--listen-port` ignored without `--create` | fixed (`357a982`): an open database shows as in use; `/p PORT` is the original's switch for the listen port |
 | 8 | Mombot startup only covered up to its failed re-login | open: Mombot 4.7's re-login fails the same way on both proxies against this TWGS |
 
+Verifier run 2 also failed (2026-11-29, commit `1e0aa8b`, artifacts `test-results/phase3/verifier-2/`). Its gate runs passed (`make test`, replays 14 of 14, live comparison 220 of 220 twice, script suite 26 of 26) and its hand-driven offline and online sessions matched the original apart from the items below.
+
+| # | Finding | Kind | State |
+|---|---|---|---|
+| 1 | Script cases: a corrupted port database (explored flags, densities, a warp, port amounts) still passes unless the case compares databases exactly (only `1_ZTM`); the mutation self-test has no database mutation | test weakness | in progress |
+| 2 | Mombot startup not demonstrated (re-login loop on both proxies) | gate not met | in progress |
+| 3 | `$ T D D` after `$ T D E` deletes the database in the port; the original keeps the file because its edit menu leaks the file handle and Windows will not delete an open file | port differs from an original bug | open, owner decision |
+| 4 | This file said `2_Probe` and `dny_quick_foton` compare the database exactly; they do not | doc error | corrected below |
+| 5 | Live comparison blind spots: doubled game prompt dropped without raw evidence; database of sectors only one run visited; settings and config files after the session; session log past the preamble; bytes to the game outside script windows | test weakness | in progress |
+| 6 | SIGHUP kills `twxpd` without saving; SIGQUIT ignored | port | in progress |
+| 7 | `--create` / `--listen-port` silently ignored when the database exists; `--sectors 99999999` wraps; `--user-data --version` rejected | port | in progress |
+| 8 | Plan says "logging to stdout/file"; `twxpd` writes all its own messages to stderr and has no daemon log file | plan mismatch | open |
+| 9 | Truncated `.xdb`: both programs read past the end (different garbage; both crash on a truncated 60,000-sector file) | not a difference in defined behaviour | noted |
+| 10 | `docs/not-ported.md` planned OPENINSTANCE for "Phase 3/4" | doc error | in progress |
+
+Not checked by run 2: macOS and native Windows `twxpd`, `.TWX` export/import and `.cap` contents through `twxpd`, several terminals at once by hand, a soak run.
+
 Still weak after finding 4: roaming and dice-driven cases (1_Scout, 1_Trade, 2_WorldTrade, 2_WorldSSM, 2_MassUpgrade, 2_BuyDown, 2_Col, 2_MassColonise, 1_PortFast) are compared exactly only up to the first random draw (5 to 12 key chunks), then by shapes, totals within a tolerance and number sources.
 
 | Item | State | Evidence |
@@ -128,7 +145,7 @@ Still weak after finding 4: roaming and dice-driven cases (1_Scout, 1_Trade, 2_W
 | Live comparison | 220 of 220 | `make verify-headless` on `7d3070e` plus the harness commits, orchestrator run (201 s of sessions); worker had 5 green runs in a row (`test-results/phase3/live-run{7..11}`). Earlier failures were harness faults or live randomness, now named normalisations (`PROGDIR`, `START_PAD`, `LIVE_NPC_TAIL`, `MENU_REDRAW`, `TRAILING_BLANKS`) |
 | Stored logins | match | original fills its own Setup form at image build, one snapshot per prepared player; port takes the same values on the command line; database headers identical (`test-results/phase3/creds/header-compare.json`) |
 | Scenario script tests | 26 of 26 cases pass | `make verify-scripts` on `249789b` plus the case fixes, orchestrator run, 1252 s: 25 passed in the run, `bot-base/z-login` failed on Zedbot's random motto announcement (it fires exactly when the script's own `getRnd` draw is 3) and passes on recompare with that named event (`test-results/phase3/scripts-final`, `final-recompare`). The run before it (`scripts-249789b`) had 2 harness failures, both fixed: a random haggling bonus line from the server, and an input-prompt pattern that missed a redrawn prompt. Mutation self-test: 0 applicable mutations missed |
-| Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`, `dny_quick_foton`: same terminal output, bytes to the game, files and database |
+| Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`, `dny_quick_foton`: same terminal output, bytes to the game and files; only `1_ZTM` compares the database exactly (verifier run 2, finding 1) |
 | Structural cases | pass, weaker | trading, stealing, colonising, combat and bot cases roam or roll dice: exact up to the first random draw, then line shapes, totals and number sources (see above) |
 | `bot-base/z-login` | passes | was a port bug: an unread I/O error from a missing script made every later file read a no-op (`56a9649`); the same class fixed across core and GUI (`0874a80`, `619ad54`) with oracle probes `tests/traps/probes/h_ioerr*.ts` |
 | `trader/2_WorldTrade` | passes | 2 of 8 earlier runs failed on a random first move in the script (12% per side), not a port difference: server data identical up to the draw, all 352 move decisions legal on both sides (`test-results/phase3/wt-analysis`); the case now starts at the trade pair, 3 of 3 pass |
