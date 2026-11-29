@@ -1,6 +1,7 @@
 #!/bin/bash
 # Restore TWGS (game files + registry) to a snapshot taken at image build time, so every test run
-# starts from identical server state.
+# starts from identical server state. The snapshots hold the UNREGISTERED registry; twgs-start.sh re-applies the
+# optional registration from the runtime secret (/run/secrets/twgs.env) after the restore.
 #   reset-twgs.sh             restore the pristine new-game snapshot (/opt/twgs/snapshot.tar)
 #   reset-twgs.sh <scenario>  restore /opt/twgs/snapshots/<scenario>.tar (same universe, plus the
 #                             TEDIT-prepared players/settings; see SCENARIOS.md)
@@ -25,4 +26,4 @@ trap 'rm -f /tmp/twgs.resetting' EXIT
 rm -rf "$TWGS_DIR/Game"
 tar -C / -xpf "$tarball"
 /opt/twgs/twgs-start.sh
-echo "TWGS reset to $label snapshot $(cut -c1-12 "$sumfile")"
+echo "TWGS reset to $label snapshot $(cut -c1-12 "$sumfile") ($(/opt/twgs/twgs-nodes) simultaneous connection(s)$([ -e /tmp/twgs.registered ] && echo ", registered"))"
