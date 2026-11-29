@@ -24,6 +24,15 @@ type
     FFreeClientOnError: Boolean;
     FLastError: Integer;
     FWrites: Integer;
+    FClient2: TClientSocket;
+    FTicks, FPosted: Integer;
+    FTickTimer: TTWXTimer;
+    procedure C2Connect(Sender: TObject; Socket: TCustomWinSocket);
+    procedure C2Error(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+    procedure OnTick(Sender: TObject);
+    procedure OnPosted(Param: Pointer);
+    procedure UseFakeResolver(DelayMs: Integer);
+    procedure AssertHelperGone(Pid: Integer);
     procedure SrvConnect(Sender: TObject; Socket: TCustomWinSocket);
     procedure SrvDisconnect(Sender: TObject; Socket: TCustomWinSocket);
     procedure SrvRead(Sender: TObject; Socket: TCustomWinSocket);
@@ -54,6 +63,16 @@ type
     procedure TestNotConnectedSendsReturnZero;
     procedure TestNetWaitHandle;
     procedure TestNumericHostsNeedNoLookup;
+    procedure TestLookupByNameUsesHelper;
+    procedure TestSlowLookupKeepsLoopRunning;
+    procedure TestHelperAnswersError;
+    procedure TestHelperWithoutAnswer;
+    procedure TestLookupTimeoutKillsHelper;
+    procedure TestCloseDuringLookup;
+    procedure TestFreeDuringLookup;
+    procedure TestConcurrentLookups;
+    procedure TestMissingHelperFallsBack;
+    procedure TestHelperHoldsNoSocket;
   end;
 
 implementation
@@ -69,6 +88,28 @@ uses
 
 var
   NextPort: Integer = 0;
+
+// descriptors open in process Pid (Linux /proc), -1 elsewhere
+function FdCount(const Pid: string): Integer;
+{$IFDEF LINUX}
+var
+  R: TSearchRec;
+begin
+  Result := 0;
+  if (FindFirst('/proc/' + Pid + '/fd/*', faAnyFile, R) = 0) then
+  begin
+    repeat
+      if (R.Name <> '.') and (R.Name <> '..') then
+        Inc(Result);
+    until (FindNext(R) <> 0);
+    FindClose(R);
+  end;
+end;
+{$ELSE}
+begin
+  Result := -1;
+end;
+{$ENDIF}
 
 procedure TTestTWXNet.SetUp;
 begin
@@ -89,6 +130,10 @@ end;
 
 procedure TTestTWXNet.TearDown;
 begin
+  FreeAndNil(FTickTimer);
+  FreeAndNil(FClient2);
+  SetResolverHelper('', []);
+  LookupTimeoutMs := CONNECT_TIMEOUT_MS;
   FreeAndNil(FClient);
   FreeAndNil(FServer);
   // let deferred frees run
@@ -202,6 +247,57 @@ begin
   FClient.Host := Host;
   FClient.Port := Port;
   FClient.Open;
+end;
+
+procedure TTestTWXNet.C2Connect(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FLog.Add('c2-connect');
+end;
+
+procedure TTestTWXNet.C2Error(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  FLog.Add('c2-error ' + IntToStr(Ord(ErrorEvent)) + ' ' + IntToStr(ErrorCode));
+  ErrorCode := 0;
+end;
+
+procedure TTestTWXNet.OnTick(Sender: TObject);
+begin
+  Inc(FTicks);
+  PostEvent(OnPosted, nil);
+end;
+
+procedure TTestTWXNet.OnPosted(Param: Pointer);
+begin
+  Inc(FPosted);
+end;
+
+procedure TTestTWXNet.UseFakeResolver(DelayMs: Integer);
+begin
+  // twxtests.lpr: `twxtests --fake-resolve DELAYMS NAME`
+  SetResolverHelper(ParamStr(0), ['--fake-resolve', IntToStr(DelayMs)]);
+end;
+
+procedure TTestTWXNet.AssertHelperGone(Pid: Integer);
+{$IFDEF MSWINDOWS}
+var
+  H: THandle;
+{$ENDIF}
+begin
+  AssertTrue('a helper was started', Pid > 0);
+  AssertEquals('no helper left running', 0, ResolverJobCount);
+{$IFDEF UNIX}
+  // killed AND reaped: a zombie would still answer kill(pid, 0)
+  AssertEquals('helper process gone (no zombie)', -1, fpKill(Pid, 0));
+  AssertEquals(ESysESRCH, fpgeterrno);
+{$ENDIF}
+{$IFDEF MSWINDOWS}
+  H := OpenProcess(SYNCHRONIZE, FALSE, DWORD(Pid));
+  if (H <> 0) then
+  begin
+    AssertEquals('helper process ended', WAIT_OBJECT_0, WaitForSingleObject(H, 0));
+    CloseHandle(H);
+  end;
+{$ENDIF}
 end;
 
 procedure TTestTWXNet.TestListenAcceptOrder;
@@ -330,9 +426,14 @@ begin
 end;
 
 procedure TTestTWXNet.TestLookupFailure;
+var
+  N: Integer;
 begin
-  StartClient('no-such-host.invalid', 23);
-  AssertTrue(Pump('cli-disconnect', 10000));
+  N := ResolverSpawnCount;
+  StartClient('no-such-host.invalid', 23); // the real helper: twxtests --resolve NAME
+  AssertTrue(Pump('cli-disconnect', 25000));
+  AssertEquals('looked up by a helper', N + 1, ResolverSpawnCount);
+  AssertHelperGone(LastResolverPid);
   // CMLookupComplete: Error(eeLookup), then Disconnect (OnDisconnect)
   AssertTrue(FLog.Text, Pos('cli-error 6 11001', FLog.Text) > 0);
   AssertTrue(FLog.Text, Pos('cli-error', FLog.Text) < Pos('cli-disconnect', FLog.Text));
@@ -445,6 +546,7 @@ procedure TTestTWXNet.TestNumericHostsNeedNoLookup;
 var
   A: Cardinal;
   T0: Int64;
+  N: Integer;
 begin
   AssertTrue(WinInetAddr('127.0.0.1', A)); AssertEquals(Int64($7F000001), Int64(A));
   AssertTrue(WinInetAddr('0.0.0.0', A)); AssertEquals(0, Int64(A));
@@ -460,10 +562,205 @@ begin
   AssertFalse(WinInetAddr('', A));
   // a numeric host goes straight to connect: refused at once, no resolver
   T0 := MonotonicMs;
+  N := ResolverSpawnCount;
   StartClient('127.1', FPort); // nothing listens
   AssertTrue(Pump('cli-error'));
   AssertTrue(FLog.Text, Pos('cli-error 3 10061', FLog.Text) > 0);
   AssertTrue('no lookup delay', MonotonicMs - T0 < 2000);
+  AssertEquals('no helper for a numeric host', N, ResolverSpawnCount);
+end;
+
+procedure TTestTWXNet.TestLookupByNameUsesHelper;
+var
+  N, I: Integer;
+begin
+  N := ResolverSpawnCount;
+  StartServer;
+  StartClient('localhost', FPort); // the real helper: twxtests --resolve localhost
+  AssertTrue(FLog.Text, Pump('cli-connect', 15000));
+  AssertEquals(N + 1, ResolverSpawnCount);
+  AssertEquals('127.0.0.1', FClient.Socket.RemoteAddress);
+  AssertTrue('FD_WRITE follows FD_CONNECT', Pump('cli-write'));
+  AssertTrue(Pump('srv-connect'));
+  // the client's events are those of a numeric host: OnConnect, then one OnWrite
+  for I := FLog.Count - 1 downto 0 do
+    if (Copy(FLog[I], 1, 4) <> 'cli-') then
+      FLog.Delete(I);
+  AssertEquals('the same events as a numeric host', 'cli-connect active=True' + LineEnding + 'cli-write' + LineEnding,
+    FLog.Text);
+  AssertHelperGone(LastResolverPid);
+end;
+
+procedure TTestTWXNet.TestSlowLookupKeepsLoopRunning;
+var
+  T0, TConnect: Int64;
+  Fds: Integer;
+begin
+  Fds := FdCount('self');
+  StartServer;
+  UseFakeResolver(1000);
+  FTickTimer := TTWXTimer.Create(nil);
+  FTickTimer.Interval := 20;
+  FTickTimer.OnTimer := OnTick;
+  T0 := MonotonicMs;
+  StartClient('ip-127.0.0.1', FPort);
+  AssertFalse('still looking up', Pump('cli-connect', 500));
+  // the loop ran timers and posted events while the helper was answering
+  AssertTrue('timers ran during the lookup: ' + IntToStr(FTicks), FTicks >= 10);
+  AssertTrue('posted events ran during the lookup: ' + IntToStr(FPosted), FPosted >= 10);
+{$IFDEF LINUX}
+  // the helper holds stdin, stdout, stderr only: no socket, eventer or file of the parent
+  AssertEquals('helper descriptors', 3, FdCount(IntToStr(LastResolverPid)));
+{$ENDIF}
+  AssertTrue(Pump('cli-connect', 15000));
+  TConnect := MonotonicMs - T0;
+  AssertTrue('connected after the answer: ' + IntToStr(TConnect), TConnect >= 900);
+  AssertEquals('127.0.0.1', FClient.Socket.RemoteAddress);
+  AssertTrue(Pump('cli-write'));
+  AssertHelperGone(LastResolverPid);
+{$IFDEF LINUX}
+  // the pipe is closed and every socket freed: the descriptors the test started with remain
+  FreeAndNil(FTickTimer);
+  FreeAndNil(FClient);
+  FreeAndNil(FServer);
+  FLoop.RunOnce(0);
+  AssertEquals('no descriptor leaked', Fds, FdCount('self'));
+{$ENDIF}
+end;
+
+procedure TTestTWXNet.TestHelperAnswersError;
+begin
+  UseFakeResolver(0);
+  StartClient('fail', 23);
+  AssertTrue(Pump('cli-disconnect', 15000));
+  AssertEquals('eeLookup, WSAHOST_NOT_FOUND, then OnDisconnect',
+    'cli-error 6 11001' + LineEnding + 'cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+end;
+
+procedure TTestTWXNet.TestHelperWithoutAnswer;
+begin
+  // the helper exits (status 3) without a line: a failed lookup, no synchronous retry
+  UseFakeResolver(0);
+  StartClient('silent', 23);
+  AssertTrue(Pump('cli-disconnect', 15000));
+  AssertEquals('cli-error 6 11001' + LineEnding + 'cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+end;
+
+procedure TTestTWXNet.TestLookupTimeoutKillsHelper;
+var
+  T0, T: Int64;
+begin
+  LookupTimeoutMs := 400;
+  UseFakeResolver(20000);
+  T0 := MonotonicMs;
+  StartClient('ip-127.0.0.1', 23);
+  AssertTrue(Pump('cli-disconnect', 10000));
+  T := MonotonicMs - T0;
+  AssertTrue('failed at the limit: ' + IntToStr(T), (T >= 380) and (T < 5000));
+  AssertEquals('cli-error 6 11001' + LineEnding + 'cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+end;
+
+procedure TTestTWXNet.TestCloseDuringLookup;
+begin
+  UseFakeResolver(20000);
+  StartClient('ip-127.0.0.1', 23);
+  Pump('', 200);
+  AssertEquals('looking up', 1, ResolverJobCount);
+  // TClientSocket.Close does nothing while not connected (as ScktComp); the socket's Close
+  // disconnects: the lookup is cancelled, OnDisconnect fires
+  FClient.Close;
+  AssertEquals(1, ResolverJobCount);
+  FClient.Socket.Close;
+  AssertEquals('cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+  Pump('', 300);
+  AssertEquals('nothing after the cancel', 'cli-disconnect active=False' + LineEnding, FLog.Text);
+end;
+
+procedure TTestTWXNet.TestFreeDuringLookup;
+begin
+  UseFakeResolver(20000);
+  StartClient('ip-127.0.0.1', 23);
+  Pump('', 200);
+  AssertEquals('looking up', 1, ResolverJobCount);
+  FreeAndNil(FClient);
+  AssertHelperGone(LastResolverPid);
+  Pump('', 300);
+  AssertEquals('no events from a freed socket', 0, FLog.Count);
+end;
+
+procedure TTestTWXNet.TestConcurrentLookups;
+var
+  Pid1: Integer;
+begin
+  StartServer;
+  UseFakeResolver(1200);
+  StartClient('ip-127.0.0.1', FPort);
+  FLoop.RunOnce(0); // the posted lookup starts the slow helper
+  Pid1 := LastResolverPid;
+  UseFakeResolver(100);
+  FClient2 := TClientSocket.Create(nil);
+  FClient2.OnConnect := C2Connect;
+  FClient2.OnError := C2Error;
+  FClient2.Host := 'ip-127.0.0.1';
+  FClient2.Port := FPort;
+  FClient2.Open;
+  FLoop.RunOnce(0);
+  AssertEquals('two helpers at once', 2, ResolverJobCount);
+  AssertTrue(Pid1 <> LastResolverPid);
+  AssertTrue(FLog.Text, Pump('c2-connect', 15000));
+  AssertTrue('the slow one is still looking up', Pos('cli-connect', FLog.Text) = 0);
+  AssertTrue(FLog.Text, Pump('cli-connect', 15000));
+  AssertTrue('the faster answer connected first', Pos('c2-connect', FLog.Text) < Pos('cli-connect', FLog.Text));
+  Pump('', 100);
+  AssertEquals(2, FServer.Socket.ActiveConnections);
+  AssertHelperGone(Pid1);
+end;
+
+procedure TTestTWXNet.TestMissingHelperFallsBack;
+var
+  N: Integer;
+begin
+  // no helper can be started: the synchronous lookup, as before (stderr says so once)
+{$IFDEF MSWINDOWS}
+  SetResolverHelper('C:\no-such-dir\no-helper.exe', []);
+{$ELSE}
+  SetResolverHelper('/no-such-dir/no-helper', []);
+{$ENDIF}
+  N := ResolverSpawnCount;
+  StartServer;
+  StartClient('localhost', FPort);
+  AssertTrue(FLog.Text, Pump('cli-connect', 15000));
+  AssertEquals('no helper started', N, ResolverSpawnCount);
+  AssertEquals(0, ResolverJobCount);
+  AssertEquals('127.0.0.1', FClient.Socket.RemoteAddress);
+end;
+
+procedure TTestTWXNet.TestHelperHoldsNoSocket;
+begin
+  // a helper that inherited a socket would keep it open: the peer would see the close only when
+  // the helper exits
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  UseFakeResolver(20000);
+  FClient2 := TClientSocket.Create(nil);
+  FClient2.OnConnect := C2Connect;
+  FClient2.OnError := C2Error;
+  FClient2.Host := 'ip-127.0.0.1';
+  FClient2.Port := FPort;
+  FClient2.Open;
+  Pump('', 200);
+  AssertEquals('helper running', 1, ResolverJobCount);
+  FServer.Socket.Connections[0].Close;
+  AssertTrue('the close reaches the peer while the helper runs', Pump('cli-disconnect', 2000));
+  AssertEquals('helper still running', 1, ResolverJobCount);
+  FreeAndNil(FClient2);
+  AssertHelperGone(LastResolverPid);
 end;
 
 initialization
