@@ -1,0 +1,1 @@
+  DeleteFile('nested.txt');

@@ -13,8 +13,17 @@ FIX = os.path.join(HERE, "fixtures", "tree")
 BASELINE = os.path.join(HERE, "baseline.json")
 
 
+def _baseline():
+    with open(BASELINE) as f:
+        return json.load(f)["findings"]
+
+
 def by(findings, rule, fn):
     return sorted((f["line"], f["what"]) for f in findings if f["rule"] == rule and f["file"] == "core/" + fn)
+
+
+def by_dir(findings, rule, rel):
+    return sorted((f["line"], f["what"]) for f in findings if f["rule"] == rule and f["file"] == rel)
 
 
 class FixtureTests(unittest.TestCase):
@@ -23,7 +32,7 @@ class FixtureTests(unittest.TestCase):
         cls.f, cls.n = L.run(FIX)
 
     def test_file_count(self):
-        self.assertEqual(self.n, 4)
+        self.assertEqual(self.n, 11)      # 7 core + 1 plat unit, 3 followed includes
 
     def test_rule_a_parser(self):
         # comments/strings are ignored; IFDEF'd Messages, implementation-section ExtCtrls and Wrong's Windows count
@@ -45,6 +54,60 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual([w for _, w in got], ["Rewrite", "AssignFile", "LoadFromFile", "TIniFile.Create", "DirectoryExists"])
         self.assertEqual(by(self.f, "C", "TWXFiles.pas"), [])      # designated unit exempt
 
+    def test_rule_a_lcl_units(self):
+        got = [w for _, w in by(self.f, "A", "Lcl.pas")]
+        for u in ("LCLIntf", "LCLType", "Interfaces", "LCLProc", "LResources", "LMessages", "Clipbrd", "Printers",
+                  "ComCtrls", "Buttons", "StdCtrls", "ExtCtrls", "Menus", "Forms"):
+            self.assertIn(u, got)
+        self.assertNotIn("Classes", got)
+        self.assertNotIn("SysUtils", got)
+        self.assertIn("Interfaces", got)            # inside {$IFDEF WINDOWS}: LCL units are never excused
+
+    def test_rule_a_plat_exception(self):
+        got = {w: ln for ln, w in by_dir(self.f, "A", "plat/Plat.pas")}
+        # allowed: OS units in a Windows branch (IFDEF MSWINDOWS, ELSE of IFNDEF MSWINDOWS)
+        for ok in ("Windows", "WinSock2", "Messages"):
+            self.assertNotIn(ok, got)
+        # flagged: an LCL unit even behind MSWINDOWS, an OS unit in a non-Windows branch, one outside any IFDEF
+        self.assertEqual(sorted(got), ["Forms", "LCLIntf", "Registry", "ShellAPI"])
+        # plat/ is not subject to rules B and C
+        self.assertEqual([f for f in self.f if f["file"].startswith("plat/") and f["rule"] != "A"], [])
+
+    def test_includes_followed(self):
+        c = {(f["file"], f["line"], f["what"]) for f in self.f if f["rule"] == "C"}
+        self.assertIn(("core/Part.inc", 4, "FileAge"), c)             # attributed to the include file and its line
+        self.assertIn(("core/Part3.inc", 1, "DeleteFile"), c)         # nested include (Part2.inc -> Part3.inc)
+        self.assertEqual(sum(1 for f in self.f if f["file"] == "core/Part.inc"), 1)   # included twice, linted once
+        self.assertFalse([f for f in self.f if "outside" in f["file"] or "Missing" in f["file"]])
+        self.assertFalse([f for f in self.f if f["file"] == "core/Part.inc" and f["line"] == 5])   # wrapped call is fine
+        # `{$I-}`, `{$I+}`, `{$I %DATE%}`, an include inside a comment and one outside the root are not followed
+        self.assertEqual([f["what"] for f in self.f if f["file"] == "core/Inc.pas" and f["rule"] == "C"], ["Reset"])
+
+    def test_rule_c_new_apis(self):
+        raw = {w for _, w in by(self.f, "C", "Raw.pas")}
+        for api in ("FileAge", "FileGetAttr", "FileSetAttr", "FileSetDate", "FileIsReadOnly", "FileSearch", "fpOpen",
+                    "fpStat", "fpAccess", "fpUnlink", "fpRename", "fpMkdir", "fpRmdir", "GetDir", "LoadFromFile",
+                    "SaveToFile", "Erase", "Rename", "DiskFree", "AssignFile", "RenameFile", "FileExists"):
+            self.assertIn(api, raw, api)
+        lines = [ln for ln, _ in by(self.f, "C", "Raw.pas")]
+        self.assertEqual(len(lines), 25 + 0, lines)
+
+    def test_rule_c_wrapper_must_cover_the_path_argument(self):
+        lines = {ln for ln, _ in by(self.f, "C", "Raw.pas")}
+        # accepted: wrapper (optionally under a PChar cast) on every path argument; marker; file var assigned earlier
+        for ln in range(29, 39):
+            self.assertNotIn(ln, lines, ln)
+        # flagged although a wrapper is in the statement: elsewhere, concatenated, nested in another call,
+        # only on one of two path arguments, or hidden behind a variable
+        for ln in (41, 42, 43, 44, 46):
+            self.assertIn(ln, lines, ln)
+
+    def test_file_ok_markers_listed(self):
+        _, _, mk = L.run(FIX, True)
+        got = {(m["file"], m["line"]) for m in mk}
+        self.assertEqual(got, {("core/Part2.inc", 3), ("core/Raw.pas", 38), ("core/Tricky.pas", 46)})
+        self.assertTrue(all(m["reason"] for m in mk))
+
     def test_baseline_roundtrip(self):
         base = {}
         for f in self.f:
@@ -64,10 +127,11 @@ class FixtureTests(unittest.TestCase):
 class RepoLint(unittest.TestCase):
     def test_no_new_findings(self):
         findings, _ = L.run(os.path.join(REPO, "Source", "TWX27"))
-        base = json.load(open(BASELINE))["findings"]
+        base = _baseline()
         new = L.new_vs_baseline(findings, base)
-        print("\nlint_core: %d baselined findings remain (rules 5/7 port debt); %d new" % (len(findings) - len(new), len(new)))
-        self.assertEqual(new, [], "\n".join("%s:%d %s" % (f["file"], f["line"], f["message"]) for f in new))
+        self.assertEqual(_baseline(), {}, "the lint baseline must stay empty")
+        self.assertEqual(findings, [], "\n".join("%s:%d %s" % (f["file"], f["line"], f["message"]) for f in findings))
+        self.assertEqual(new, [])
 
 
 if __name__ == "__main__":

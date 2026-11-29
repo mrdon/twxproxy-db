@@ -1,23 +1,37 @@
 #!/usr/bin/env python3
-"""Static lint for Source/TWX27/core/**/*.pas (CLAUDE.md rules 5 and 7).  Stdlib only.
+"""Static lint for Source/TWX27/core/**/*.pas and plat/**/*.pas (CLAUDE.md rules 5 and 7).  Stdlib only.
 
     python3 tests/lint/lint_core.py [--src-root Source/TWX27] [--json] [--baseline FILE | --write-baseline FILE]
 
 Rules
-  A  forbidden units: a core unit's `uses` (interface or implementation) must not name any unit in
-     FORBIDDEN_UNITS (a `Vcl.`/`Winapi.`/`System.` style scope prefix is ignored).  Every IFDEF branch is
-     scanned (a guarded `Windows` in core is still a finding; move it to plat/).
+  A  forbidden units: a unit's `uses` (interface or implementation) must not name any unit in
+     FORBIDDEN_UNITS = LCL_UNITS (everything in the LCL package namespace: Forms, Controls, LCLIntf, LCLType,
+     LCLProc, Interfaces, LResources, LMessages, ExtCtrls, ComCtrls, StdCtrls, Menus, Buttons, Clipbrd,
+     Printers ...) + OS_UNITS (Windows, Messages, ShellAPI, MMSystem, Registry, WinSock, WinSock2, ScktComp,
+     ...); a `Vcl.`/`Winapi.`/`System.` style scope prefix is ignored.  Every IFDEF branch is scanned (a
+     guarded `Windows` in core is still a finding; move it to plat/).  plat/ is scanned for this rule only
+     and has ONE documented exception: an OS unit (OS_UNITS, never an LCL unit) named inside a
+     Windows-conditional ({$IFDEF MSWINDOWS}, {$IF DEFINED(WINDOWS)}, the {$ELSE} of {$IFNDEF MSWINDOWS}, ...)
+     is allowed, because plat/ is where the platform split lives.
   B  case-exact names: a unit named in `uses` that resolves (case-insensitively) to a .pas file under
      core/, gui/, apps/ or plat/ must be spelled exactly like the file's base name; so must an
      `X in 'path\\file.pas'` path; and the `unit X;` header must equal the file's base name.
-  C  raw file APIs (RAW_FILE_APIS) outside FILE_UNITS must go through the path-resolving wrapper.  A
-     call is accepted when
-       * a WRAPPERS name followed by `(` appears in the same statement (text between the previous and next
-         `;`), or
-       * the statement's first or last line carries `lint:file-ok <reason>` in a comment, or
-       * (Reset/Rewrite/Append only) its file variable was already given to an Assign/AssignFile earlier
-         in the same file: the AssignFile call carries the finding, not the open.
-     Edit WRAPPERS / FILE_UNITS / RAW_FILE_APIS below to change the idiom.
+  C  raw file APIs (RAW_FILE_APIS, PATH_ARGS) outside FILE_UNITS must go through the path-resolving wrapper.
+     A call is accepted when
+       * EVERY path argument of the call (PATH_ARGS: argument 0 unless listed otherwise, e.g. AssignFile's
+         argument 1, both arguments of RenameFile/fpRename) IS a WRAPPERS call, `ResolvePath(...)`, possibly
+         inside a PChar/String cast: a wrapper elsewhere in the statement does not count, and neither does
+         a variable that was assigned from one; or
+       * the statement's first or last line carries `lint:file-ok <reason>` in a comment (every use is
+         listed in the summary output), or
+       * (Reset/Rewrite/Append/Erase only) its file variable was already given to an Assign/AssignFile
+         earlier in the same file: the AssignFile call carries the finding, not the open.
+     APIs without a path argument that depend on the process's working directory (GetCurrentDir, GetDir,
+     SetCurrentDir, ChDir, DiskFree ...) have no argument a wrapper could cover: they need the marker.
+     Edit WRAPPERS / FILE_UNITS / RAW_FILE_APIS / PATH_ARGS below to change the idiom.
+  Includes: `{$I file}` / `{$INCLUDE file}` that resolve to a file inside the source root (next to the
+     including file, else core/ or plat/) are followed (once per file, recursively) and linted with
+     rules A and C; findings are attributed to the include file and its own line numbers.
 
 Parser: comments `{}` `(* *)` `//`, string literals and compiler directives are blanked first (offsets and
 line numbers preserved); then a token scan reads `uses` clauses incl. multi-line and `X in 'f'` forms.
@@ -25,8 +39,8 @@ Heuristics / limitations (Rule C): declarations (`procedure TFoo.LoadFromFile(`)
 `obj.Reset`, `obj.Assign(x)`, `obj.Append(x)` are skipped (only bare Reset/Rewrite/Append with
 parentheses, and bare Assign with two or more arguments, count as the old file API); a bare Append(x)
 inside a class that defines its own Append would be a false positive (add the marker).  Statement extent
-is the `;`-to-`;` span, so `if X then AssignFile(...) else ...` shares one statement.  {$INCLUDE} files
-are not followed; {$IFDEF} conditions are not evaluated.  Other-unit helpers named like the APIs
+is the `;`-to-`;` span, so `if X then AssignFile(...) else ...` shares one statement.  {$IFDEF}
+conditions are not evaluated (except for the plat/ OS-unit exception of rule A).  Other-unit helpers named like the APIs
 (`TWXFiles.FileExists`) are skipped because they are dotted calls except for SysUtils/System/Classes.
 
 Baseline: findings are keyed rule|file|what|source-line-text (line numbers are not part of the key, so
@@ -39,15 +53,38 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 
-FORBIDDEN_UNITS = ["Forms", "Controls", "Dialogs", "Graphics", "Windows", "Messages", "ScktComp", "ExtCtrls",
-                   "StdCtrls", "ComCtrls", "Menus", "ShellAPI", "MMSystem", "Registry", "WinSock", "Buttons"]
-RAW_FILE_APIS = ["AssignFile", "Assign", "Reset", "Rewrite", "Append", "FileExists", "DirectoryExists", "FileOpen",
-                 "FileCreate", "TFileStream.Create", "TIniFile.Create", "TMemIniFile.Create", "LoadFromFile",
-                 "SaveToFile", "FindFirst", "DeleteFile", "RenameFile", "CreateDir", "ForceDirectories",
-                 "RemoveDir", "GetCurrentDir", "SetCurrentDir", "ChDir", "MkDir"]
+# everything in the Lazarus LCL (and LCL-only helper) namespace that no core unit may touch
+LCL_UNITS = ["Forms", "Controls", "Dialogs", "Graphics", "GraphType", "GraphMath", "IntfGraphics", "Interfaces",
+             "InterfaceBase", "LCLIntf", "LCLType", "LCLProc", "LCLStrConsts", "LCLVersion", "LCLClasses",
+             "LCLTaskDialog", "LCLTranslator", "LMessages", "LResources", "ExtCtrls", "ExtDlgs", "StdCtrls",
+             "ComCtrls", "Menus", "Buttons", "Clipbrd", "Printers", "PrintersDlgs", "ActnList", "ImgList",
+             "Grids", "CheckLst", "Spin", "Calendar", "MaskEdit", "EditBtn", "ButtonPanel", "FileCtrl",
+             "Themes", "Arrow", "ColorBox", "DBCtrls", "DefaultTranslator", "ClipBrd", "StdActns", "Dockbar",
+             "LazFileUtils_ui", "AllLCLIntfs", "WSLCLClasses"]
+# the Windows / Delphi-VCL API surface
+OS_UNITS = ["Windows", "Messages", "ShellAPI", "ShlObj", "MMSystem", "Registry", "WinSock", "WinSock2", "ScktComp",
+            "ActiveX", "ComObj", "CommCtrl", "CommDlg", "WinInet", "JwaWindows", "JwaWinSock2"]
+FORBIDDEN_UNITS = LCL_UNITS + OS_UNITS
+WIN_SYMBOLS = ("MSWINDOWS", "WINDOWS", "WIN32", "WIN64")
+RAW_FILE_APIS = ["AssignFile", "Assign", "Reset", "Rewrite", "Append", "Erase", "Rename", "FileExists",
+                 "DirectoryExists", "FileOpen", "FileCreate", "FileAge", "FileGetAttr", "FileSetAttr",
+                 "FileSetDate", "FileIsReadOnly", "FileSearch", "TFileStream.Create", "TIniFile.Create",
+                 "TMemIniFile.Create", "LoadFromFile", "SaveToFile", "FindFirst",
+                 "DeleteFile", "RenameFile", "CreateDir", "ForceDirectories", "RemoveDir", "GetTempFileName",
+                 "GetCurrentDir", "SetCurrentDir", "GetDir", "ChDir", "MkDir", "RmDir", "DiskFree", "DiskSize",
+                 "fpOpen", "fpStat", "fpLStat", "fpAccess", "fpUnlink", "fpRename", "fpMkdir", "fpRmdir",
+                 "fpChmod", "fpChown", "fpUtime", "fpReadLink", "fpSymlink", "fpLink", "fpOpenDir", "fpChdir",
+                 "fpGetCwd"]
+# index of the argument(s) that carry a path (default [0]); [] = depends on the working directory only
+PATH_ARGS = {"AssignFile": [1], "Assign": [1], "Rename": [1], "RenameFile": [0, 1], "fpRename": [0, 1],
+             "fpSymlink": [0, 1], "fpLink": [0, 1], "GetCurrentDir": [], "GetDir": [], "DiskFree": [],
+             "DiskSize": [], "fpGetCwd": [], "GetTempFileName": [], "Erase": []}
 WRAPPERS = ["ResolvePath", "ResolveCreatePath"]
+CASTS = ["PChar", "PAnsiChar", "String", "AnsiString", "UnicodeString", "UTF8String"]
 FILE_UNITS = ["core/TWXFiles.pas"]     # relative to --src-root, the only units allowed raw file access
 PROJECT_DIRS = ["core", "gui", "apps", "plat"]
+LINT_DIRS = ["core", "plat"]                      # core: rules A B C; plat: rule A only (see docstring)
+FILE_FAMILY = {"Reset", "Rewrite", "Append", "Erase"}   # operate on a file variable assigned elsewhere
 METHOD_ONLY = {"LoadFromFile", "SaveToFile"}      # always `obj.X(`
 BARE_OK_QUALIFIERS = {"sysutils", "system", "classes"}
 MARKER = re.compile(r"lint:file-ok\s+\S")
@@ -211,8 +248,89 @@ def call_args(m, pos):
     return args, len(m)
 
 
-def lint_file(path, rel, src_root, units, findings):
-    text = open(path, "rb").read().decode("latin-1")
+INCLUDE_DIRECTIVE = re.compile(r"^(?:I|INCLUDE)\s+(?:'([^']+)'|(\S+))\s*$", re.I)
+
+
+def find_include(name, here, src_root):
+    """Resolve an include like FPC does for us: next to the including file, else core/ or plat/ (the -Fi path).
+    Returns an absolute path inside src_root, or None (outside the repo or not found: not followed)."""
+    name = name.replace("\\", "/")
+    if name.startswith("%") or os.path.isabs(name):
+        return None
+    for d in (os.path.dirname(here), os.path.join(src_root, "core"), os.path.join(src_root, "plat")):
+        cand = os.path.realpath(os.path.join(d, name))
+        if os.path.isfile(cand) and (cand + os.sep).startswith(os.path.realpath(src_root) + os.sep):
+            return cand
+    return None
+
+
+def win_guarded(s, off):
+    """True when `off` sits in a Windows-only branch: IFDEF/IF naming a Windows symbol (positive), or the
+    ELSE of an IFNDEF of one.  Informational for the plat/ exception of rule A."""
+    st = []
+    for o, d in s.directives:
+        if o >= off:
+            break
+        w = d.split(None, 1)
+        k = w[0].lower() if w else ""
+        txt = w[1] if len(w) > 1 else ""
+        win = bool(re.search(r"\b(?:%s)\b" % "|".join(WIN_SYMBOLS), txt, re.I))
+        neg = bool(re.search(r"\bnot\b", txt, re.I))
+        if k == "ifdef" or k == "if":
+            st.append(win and not neg)
+        elif k == "ifndef":
+            st.append("ifndef-win" if win else False)      # its ELSE branch is the Windows one
+        elif k == "else" and st:
+            st[-1] = (True if st[-1] == "ifndef-win" else False)
+        elif k in ("endif", "ifend") and st:
+            st.pop()
+    return any(x is True for x in st)
+
+
+def arg_spans(m, paren):
+    """[(start, end)] of the top-level arguments of the call whose '(' is at `paren`; end offset of ')'."""
+    depth, spans, a = 0, [], paren + 1
+    for i in range(paren, len(m)):
+        c = m[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                if m[a:i].strip():
+                    spans.append((a, i))
+                return spans, i
+        elif c == "," and depth == 1:
+            spans.append((a, i))
+            a = i + 1
+    return spans, len(m)
+
+
+WRAP_CALL = re.compile(r"^(?:TWXFiles\s*\.\s*)?(?:" + "|".join(WRAPPERS) + r")\s*\(", re.I)
+CAST_CALL = re.compile(r"^(?:" + "|".join(CASTS) + r")\s*\(", re.I)
+
+
+def is_wrapped(arg):
+    """the whole argument expression is a wrapper call (casts such as PChar(...) around it are fine)"""
+    a = arg.strip()
+    while True:
+        mt = WRAP_CALL.match(a)
+        if mt:
+            _, close = arg_spans(a, mt.end() - 1)
+            return a[close + 1:].strip() == ""
+        mt = CAST_CALL.match(a)
+        if not mt:
+            return False
+        _, close = arg_spans(a, mt.end() - 1)
+        if a[close + 1:].strip():
+            return False
+        a = a[mt.end():close].strip()
+
+
+def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_include=False):
+    """kind: 'core' (rules A, B, C) or 'plat' (rule A with the OS-unit exception)."""
+    with open(path, "rb") as fh:
+        text = fh.read().decode("latin-1")
     s = Src(text)
     base = os.path.splitext(os.path.basename(path))[0]
 
@@ -221,13 +339,28 @@ def lint_file(path, rel, src_root, units, findings):
         findings.append(dict(rule=rule, file=rel, line=ln, what=what, message=msg,
                              text=s.rawline(ln).strip(), cond=s.cond(off)))
 
-    h = unit_header(s)
-    if h and h[0] != base:
-        add("B", h[1], h[0], "unit header `%s` does not match file name `%s` case-exactly" % (h[0], base))
+    for ln, raw in enumerate(s.lines, 1):
+        mk = re.search(r"lint:file-ok\s+(\S.*?)\s*(?:\}|\*\)|$)", raw)
+        if mk and ("//" in raw or "{" in raw or "(*" in raw):
+            markers.append(dict(file=rel, line=ln, reason=mk.group(1)))
+    if not is_include:
+        h = unit_header(s)
+        if h and kind == "core" and h[0] != base:
+            add("B", h[1], h[0], "unit header `%s` does not match file name `%s` case-exactly" % (h[0], base))
     for name, ipath, off, sec in parse_uses(s):
         bare = strip_scope(name)
-        if bare.lower() in (u.lower() for u in FORBIDDEN_UNITS):
-            add("A", off, bare, "forbidden unit `%s` in %s uses (core must not depend on the LCL/Windows)" % (name, sec))
+        low = bare.lower()
+        is_lcl = low in (u.lower() for u in LCL_UNITS)
+        is_os = low in (u.lower() for u in OS_UNITS)
+        if is_lcl or is_os:
+            if kind == "plat" and is_os and win_guarded(s, off):
+                continue        # documented plat/ exception: OS unit behind a Windows conditional
+            add("A", off, bare, "forbidden unit `%s` in %s uses (%s)" % (name, sec,
+                "the LCL must stay out of core" if is_lcl else
+                "OS units belong in plat/ behind {$IFDEF MSWINDOWS}" if kind == "core" else
+                "OS unit outside a Windows conditional in plat/"))
+        if kind != "core":
+            continue
         actual = units.get(name.lower())
         if actual and name not in actual:
             add("B", off, name, "uses `%s` but the file is `%s.pas` (case-exact names)" % (name, sorted(actual)[0]))
@@ -236,13 +369,23 @@ def lint_file(path, rel, src_root, units, findings):
             act = units.get(fb.lower())
             if act and fb not in act:
                 add("B", off, ipath, "`in '%s'` but the file is `%s.pas`" % (ipath, sorted(act)[0]))
-    if rel in FILE_UNITS:
+    # follow include files (rules A and C apply to their content, attributed to the include file)
+    if kind == "core":
+        for off, d in s.directives:
+            mt = INCLUDE_DIRECTIVE.match(d)
+            if not mt:
+                continue
+            inc = find_include(mt.group(1) or mt.group(2), path, src_root)
+            if inc and inc not in seen:
+                seen.add(inc)
+                lint_text(inc, os.path.relpath(inc, src_root).replace(os.sep, "/"), src_root, units, findings,
+                          markers, kind, seen, is_include=True)
+    if kind != "core" or rel in FILE_UNITS:
         return
     m = s.masked
     assigned = set()
     names = sorted(RAW_FILE_APIS, key=len, reverse=True)
     pat = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(n).replace(r"\.", r"\s*\.\s*") for n in names) + r")\s*\(", re.I)
-    wrap = re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(WRAPPERS) + r")\s*\(", re.I)
     for mt in pat.finditer(m):
         api = re.sub(r"\s+", "", mt.group(1))
         canon = next(n for n in RAW_FILE_APIS if n.lower() == api.lower())
@@ -253,8 +396,6 @@ def lint_file(path, rel, src_root, units, findings):
         if pre.endswith("."):
             q = re.search(r"([A-Za-z_][A-Za-z_0-9]*)\s*\.$", pre)
             qual = q.group(1).lower() if q else "?"
-        elif canon in METHOD_ONLY:
-            pass
         # declaration: keyword (+ optional TFoo.) just before the name
         dm = re.search(r"([A-Za-z_]+)\s+(?:[A-Za-z_][A-Za-z_0-9]*\s*\.\s*)?$", m[max(0, a0 - 80):a0])
         if dm and dm.group(1).lower() in DECL_WORDS:
@@ -268,44 +409,54 @@ def lint_file(path, rel, src_root, units, findings):
             if qual is not None and qual not in BARE_OK_QUALIFIERS:
                 continue
         paren = mt.end() - 1
-        nargs, _ = call_args(m, paren)
-        if canon == "Assign" and (qual is not None or nargs < 2):
+        spans, _close = arg_spans(m, paren)
+        nargs = len(spans)
+        if canon in ("Assign", "Rename") and (qual is not None or nargs < 2):
             continue
-        if canon in ("Reset", "Rewrite", "Append") and qual is not None:
+        if canon in FILE_FAMILY and qual is not None:
             continue
         sa, sb = stmt_extent(s, a0)
-        first = m[paren + 1:paren + 80]
-        fv = re.match(r"\s*([A-Za-z_][A-Za-z_0-9.]*)", first)
+        fv = re.match(r"\s*([A-Za-z_][A-Za-z_0-9.]*)", m[paren + 1:paren + 80])
         var = fv.group(1).lower() if fv else None
         ln1, ln2 = s.line(sa + (len(m[sa:sb]) - len(m[sa:sb].lstrip()))), s.line(sb)
         marked = any(MARKER.search(s.rawline(l)) for l in {ln1, ln2, s.line(a0)})
         if canon in ("AssignFile", "Assign") and var:
             assigned.add(var)
-        if canon in ("Reset", "Rewrite", "Append"):
+        if canon in FILE_FAMILY:
             if var in assigned or marked:
                 continue
             add("C", a0, canon, "`%s(%s...)` on a file variable never assigned in this file (route the open through ResolvePath)" % (canon, var or ""))
             continue
-        if marked or wrap.search(m[sa:sb]):
+        if marked:
             continue
-        add("C", a0, canon, "raw file API `%s` without %s in the statement (or `// lint:file-ok <reason>`)" % (canon, "/".join(WRAPPERS)))
+        idxs = PATH_ARGS.get(canon, [0])
+        if not idxs:
+            add("C", a0, canon, "`%s` depends on the working directory and has no path argument a wrapper could cover (move it to TWXFiles or add `// lint:file-ok <reason>`)" % canon)
+            continue
+        bad = [i for i in idxs if i >= nargs or not is_wrapped(m[spans[i][0]:spans[i][1]])]
+        if bad:
+            add("C", a0, canon, "raw file API `%s`: path argument %s is not a %s(...) call (or `// lint:file-ok <reason>`)" % (
+                canon, "/".join(str(i + 1) for i in bad), "/".join(WRAPPERS)))
 
 
-def run(src_root):
+def run(src_root, with_markers=False):
     src_root = os.path.abspath(src_root)
     units = project_units(src_root)
-    findings = []
-    core = os.path.join(src_root, "core")
+    findings, markers, seen = [], [], set()
     files = []
-    for dp, ds, fs in os.walk(core):
-        ds.sort()
-        for f in sorted(fs):
-            if f.lower().endswith((".pas", ".pp")):
-                files.append(os.path.join(dp, f))
-    for p in files:
-        lint_file(p, os.path.relpath(p, src_root).replace(os.sep, "/"), src_root, units, findings)
+    for d in LINT_DIRS:
+        for dp, ds, fs in os.walk(os.path.join(src_root, d)):
+            ds.sort()
+            for f in sorted(fs):
+                if f.lower().endswith((".pas", ".pp")):
+                    files.append((os.path.join(dp, f), d))
+    for p, kind in files:
+        lint_text(p, os.path.relpath(p, src_root).replace(os.sep, "/"), src_root, units, findings, markers, kind, seen)
     findings.sort(key=lambda f: (f["rule"], f["file"], f["line"]))
-    return findings, len(files)
+    markers.sort(key=lambda x: (x["file"], x["line"]))
+    if with_markers:
+        return findings, len(files) + len(seen), markers
+    return findings, len(files) + len(seen)
 
 
 def key(f):
@@ -333,13 +484,13 @@ def counts(findings):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="lint Source/TWX27/core against CLAUDE.md rules 5 and 7")
+    ap = argparse.ArgumentParser(description="lint Source/TWX27/core and plat against CLAUDE.md rules 5 and 7")
     ap.add_argument("--src-root", default=os.path.join(REPO, "Source", "TWX27"))
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--baseline", help="fail only on findings not in this baseline")
     ap.add_argument("--write-baseline", metavar="FILE")
     a = ap.parse_args()
-    findings, nfiles = run(a.src_root)
+    findings, nfiles, markers = run(a.src_root, True)
     if a.write_baseline:
         bl = collections.Counter(key(f) for f in findings)
         br, bu = counts(findings)
@@ -356,9 +507,9 @@ def main():
     if a.json:
         br, bu = counts(findings)
         print(json.dumps(dict(files=nfiles, total=len(findings), new=len(shown), baselined=known, by_rule=br,
-                              by_unit=bu, findings=shown), indent=1))
+                              by_unit=bu, file_ok_markers=markers, findings=shown), indent=1))
     else:
-        titles = {"A": "forbidden units (rule 5)", "B": "case-exact names (rule 7)", "C": "raw file APIs (rule 7)"}
+        titles = {"A": "forbidden units: LCL / OS (rule 5)", "B": "case-exact names (rule 7)", "C": "raw file APIs (rule 7)"}
         for r in "ABC":
             fr = [f for f in shown if f["rule"] == r]
             if not fr:
@@ -373,6 +524,9 @@ def main():
                                                      ("   [in {$%s}]" % f["cond"]) if f["cond"] else ""))
         print("%d files, %d findings%s" % (nfiles, len(findings),
               (", %d new (not in baseline), %d baselined" % (len(shown), known)) if a.baseline else ""))
+        print("lint:file-ok markers in linted files: %d%s" % (len(markers), ":" if markers else ""))
+        for mk in markers:
+            print("  %s:%d  %s" % (mk["file"], mk["line"], mk["reason"]))
     return 1 if shown else 0
 
 
