@@ -151,6 +151,23 @@ begin
   Param.SigDigits := Precision; // EP - This will be needed for the FloatToText conversion
 end;
 
+// port: SysUtils.Now and DateUtils.Yesterday/Tomorrow as the original computes them (TWXExtended),
+// from the wall clock that core reads (TWXPlat.Now)
+function XNow : TDateTime;
+begin
+  Result := XNowFrom(Now);
+end;
+
+function XYesterday : TDateTime;
+begin
+  Result := XIncDay(XDateOf(XNow), -1);
+end;
+
+function XTomorrow : TDateTime;
+begin
+  Result := XIncDay(XDateOf(XNow), 1);
+end;
+
 procedure ConvertToNumber(const S : string; var N : Integer);
 begin
   try
@@ -500,15 +517,15 @@ begin
   // CMD: GetDateTime {CurrentDateTime}
 
   if(Length(Params) > 1) then
-    dt := StrToDateTime(Params[1].Value)
+    dt := XStrToDateTime(Params[1].Value)
   else
-    dt := Now;
+    dt := XNow;
 
   // MB - Return a UNIX style date (Seconds since January 1, 1970)
-   Params[0].Value := InttoStr(DateTimeToUnix(dt));
+   Params[0].Value := InttoStr(XDateTimeToUnix(dt));
   // Params[0].Value := Round((Now - UnixStartDate) * 86400);
 
-  Hour := HourOf(dt);
+  Hour := XHourOf(dt);
   if (Hour = 0 ) then
     Hour := 12;
   if (Hour > 12) then
@@ -518,20 +535,20 @@ begin
   with (Script as TScript) do
   begin
 
-    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(HourOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(XHourOf(dt)), '');
     SetVariable(TVarParam(Params[0]).Name + '.HOUR', IntToStr(Hour), '');
-    SetVariable(TVarParam(Params[0]).Name + '.AMPM', FormatDateTime('ampm', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(MinuteOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(SecondOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(IncDay(dt, -1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(IncDay(dt, 1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', dt), '')
+    SetVariable(TVarParam(Params[0]).Name + '.AMPM', XFormatDateTime('ampm', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(XMinuteOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(XSecondOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XIncDay(dt, -1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XIncDay(dt, 1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', dt), '')
   end;
 
 
@@ -543,21 +560,21 @@ begin
   // CMD: GetDateOnly {CurrentDate at Midnight}
 
   // MB - Return a UNIX style date (Seconds since January 1, 1970)
-   Params[0].Value := InttoStr(DateTimeToUnix(DateOf(Now)));
+   Params[0].Value := InttoStr(XDateTimeToUnix(XDateOf(XNow)));
   // Params[0].Value := Round((Now - UnixStartDate) * 86400);
 
   // MB -- add date parts
   with (Script as TScript) do
   begin
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(Yesterday)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(Tomorrow)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', Now), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', Now), '')
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XYesterday)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XTomorrow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', XNow), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', XNow), '')
   end;
 
   Result := caNone;
@@ -570,28 +587,28 @@ var
   Value : string;
 Begin
   // CMD: DateTimeAdd $var $value Part
-  dt := UnixToDateTime(StrToInt64(Params[0].Value));
+  dt := XUnixToDateTime(StrToInt64(Params[0].Value));
   Value := uppercase(Params[2].Value);
 
       if (Value = 'DAY') or (Value = 'DAYS') then
-        dt := IncDay(dt, StrToInt64(Params[1].Value));
+        dt := XIncDay(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'HOUR') or (Value = 'HOURS') then
-        dt := IncHour(dt, StrToInt64(Params[1].Value));
+        dt := XIncHour(dt, StrToInt64(Params[1].Value));
       if (Value = 'MIN') or (Value = 'MINS') then
-        dt := IncMinute(dt, StrToInt64(Params[1].Value));
+        dt := XIncMinute(dt, StrToInt64(Params[1].Value));
       if (Value = 'SEC') or (Value = 'SECS') then
-        dt := IncSecond(dt, StrToInt64(Params[1].Value));
+        dt := XIncSecond(dt, StrToInt64(Params[1].Value));
       if (Value = 'WEEK') or (Value = 'WEEKS') then
-        dt := IncWeek(dt, StrToInt64(Params[1].Value));
+        dt := XIncWeek(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'MONTH') or (Value = 'MONTHS') then
-        dt := IncMonth(dt, StrToInt64(Params[1].Value));
+        dt := XIncMonth(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'YEAR') or (Value = 'YEARS') then
-        dt := IncYear(dt, StrToInt64(Params[1].Value));
+        dt := XIncYear(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
 
-      Params[0].Value := InttoStr(DateTimeToUnix(dt));
+      Params[0].Value := InttoStr(XDateTimeToUnix(dt));
 
 
-  Hour := HourOf(dt);
+  Hour := XHourOf(dt);
   if (Hour = 0 ) then
     Hour := 12;
   if (Hour > 12) then
@@ -600,20 +617,20 @@ Begin
   // MB -- add date parts
   with (Script as TScript) do
   begin
-    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(HourOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(XHourOf(dt)), '');
     SetVariable(TVarParam(Params[0]).Name + '.HOUR', IntToStr(Hour), '');
-    SetVariable(TVarParam(Params[0]).Name + '.AMPM', FormatDateTime('ampm', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(MinuteOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(SecondOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(IncDay(dt, -1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(IncDay(dt, 1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', dt), '')
+    SetVariable(TVarParam(Params[0]).Name + '.AMPM', XFormatDateTime('ampm', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(XMinuteOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(XSecondOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XIncDay(dt, -1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XIncDay(dt, 1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', dt), '')
   end;
 
       //Params[0].Value := InttoStr(DateTimeToUnix(Now));
@@ -637,16 +654,16 @@ begin
 
   // MB - Convert string or numeric parmaters to TDateTime.
   if (p1 > 0) then
-    s := UnixToDateTime(p1)
+    s := XUnixToDateTime(p1)
   else
-    s := StrToDateTime(Params[1].Value);
+    s := XStrToDateTime(Params[1].Value);
 
   if P2 > 0 then
-    e := UnixToDateTime(p2)
+    e := XUnixToDateTime(p2)
   else
-    e := StrToDateTime(Params[2].Value);
+    e := XStrToDateTime(Params[2].Value);
 
-  diff := SecondsBetween(e, s);
+  diff := XSecondsBetween(e, s);
 
   days := diff div SecsPerDay;
   diff := diff mod SecsPerDay;
@@ -676,7 +693,7 @@ begin
       else if (Value = 'SECS') then
         Params[0].Value := IntToStr(Secs)
       else
-        Params[0].Value := FormatDateTime(Params[3].Value, e - s);
+        Params[0].Value := XFormatDateTime(Params[3].Value, XToDouble(XFromDouble(e) - XFromDouble(s)));
     end
   else
     // MB - Return the Difference between Start and End.
@@ -701,12 +718,12 @@ begin
   // CMD: dateTimeToDtr {Result} {DateTime} <Forrmat>
 
   // MB - Convert string parmaters to TDateTime.
-  t := UnixToDateTime(StrToInt64(Params[1].Value));
+  t := XUnixToDateTime(StrToInt64(Params[1].Value));
 
   if(Length(Params) > 2) then
-      Params[0].Value := FormatDateTime(Params[2].Value, t)
+      Params[0].Value := XFormatDateTime(Params[2].Value, t)
   else
-      Params[0].Value := DateTimeToStr(t);
+      Params[0].Value := XDateTimeToStr(t);
 
   Result := caNone;
 end;
@@ -794,7 +811,7 @@ begin
   if (Params[2].Value = 'DATETIMETOSTR') then
   begin
     try
-      Params[1].Value := DateTimeToStr(XToDouble(Params[0].DecValue)); // Extended -> TDateTime: FSTP m64
+      Params[1].Value := XDateTimeToStr(XToDouble(Params[0].DecValue)); // Extended -> TDateTime: FSTP m64
     except on E: Exception do
       // Broadcast the exception
       raise EScriptError.Create('Invalid DateTime value');
@@ -803,7 +820,7 @@ begin
   if (Params[2].Value = 'STRTODATETIME') then
   begin
     try
-      OutVar := StrToDateTime(Params[0].Value);
+      OutVar := XStrToDateTime(Params[0].Value);
       UpdateParam(Params[1], XFromDouble(OutVar), 15);
     except on E: Exception do
       raise EScriptError.Create('Invalid String value for DateTime conversion');
@@ -900,9 +917,9 @@ begin
   // CMD: getDate var
 
   if (Length(Params) = 2) then
-    Params[0].Value := FormatDateTime(Params[1].Value, Now)
+    Params[0].Value := XFormatDateTime(Params[1].Value, XNow)
   else
-    Params[0].Value := DateToStr(Now);
+    Params[0].Value := XDateToStr(XNow);
 
   Result := caNone;
 end;
@@ -1177,7 +1194,7 @@ begin
     for I := 1 to 6 do
       SetVariable(VarName + '.WARP', IntToStr(S.Warp[I]), IntToStr(I));
 
-    SetVariable(VarName + '.UPDATED', DateToStr(S.Update) + ' ' + TimeToStr(S.Update), '');
+    SetVariable(VarName + '.UPDATED', XDateToStr(S.Update) + ' ' + XTimeToStr(S.Update), '');
     SetVariable(VarName + '.PORT.NAME', S.SPort.Name, '');
 
     if (S.Figs.FigType = ftToll) then
@@ -1213,7 +1230,7 @@ begin
       SetVariable(VarName + '.PORT.ORE', IntToStr(S.SPort.ProductAmount[ptFuelOre]), '');
       SetVariable(VarName + '.PORT.ORG', IntToStr(S.SPort.ProductAmount[ptOrganics]), '');
       SetVariable(VarName + '.PORT.EQUIP', IntToStr(S.SPort.ProductAmount[ptEquipment]), '');
-      SetVariable(VarName + '.PORT.UPDATED', DateToStr(S.SPort.Update) + ' ' + TimeToStr(S.SPort.Update), '');
+      SetVariable(VarName + '.PORT.UPDATED', XDateToStr(S.SPort.Update) + ' ' + XTimeToStr(S.SPort.Update), '');
 
       if (S.SPort.BuyProduct[ptFuelOre]) then
         SetVariable(VarName + '.PORT.BUY_ORE', 'YES', '')
@@ -1514,9 +1531,9 @@ begin
         S.SPort.BuyProduct[ptEquipment] := False
     else if VarName = 'UPDATED' then
       if (pos('PORT.', UpperCase(Params[0].Value)) > 0) then
-        S.SPort.Update := StrToDateTime(Value)
+        S.SPort.Update := XStrToDateTime(Value)
       else
-        S.Update := StrToDateTime(Value);
+        S.Update := XStrToDateTime(Value);
 
       //TWXDatabase.SaveSector(S, FCurrentSectorIndex, FShipList, FTraderList, FPlanetList);
       TWXDatabase.SaveSector(S, index, nil, nil, nil);
@@ -1658,9 +1675,9 @@ begin
   // CMD: getTime var [<format>]
 
   if (Length(Params) = 2) then
-    Params[0].Value := FormatDateTime(Params[1].Value, Now)
+    Params[0].Value := XFormatDateTime(Params[1].Value, XNow)
   else
-    Params[0].Value := TimeToStr(Now);
+    Params[0].Value := XTimeToStr(XNow);
 
   Result := caNone;
 end;
@@ -4762,7 +4779,7 @@ end;
 
 function SCDate(Indexes : TStringArray) : string;
 begin
-  Result := DateToStr(Now);
+  Result := XDateToStr(XNow);
 end;
 
 function SCFalse(Indexes : TStringArray) : string;
@@ -5004,7 +5021,7 @@ begin
   ConvertToNumber(Indexes[0], SectIndex);
   CheckSector(SectIndex);
 
-  Result := DateTimeToStr(TWXDatabase.Sectors[SectIndex].SPort.UpDate);
+  Result := XDateTimeToStr(TWXDatabase.Sectors[SectIndex].SPort.UpDate);
 end;
 
 function SCRawPacket(Indexes : TStringArray) : string;
@@ -5382,7 +5399,7 @@ begin
   ConvertToNumber(Indexes[0], SectIndex);
   CheckSector(SectIndex);
 
-  Result := DateTimeToStr(TWXDatabase.Sectors[SectIndex].Update);
+  Result := XDateTimeToStr(TWXDatabase.Sectors[SectIndex].Update);
 end;
 
 function SCSector_WarpCount(Indexes : TStringArray) : string;
@@ -5472,7 +5489,7 @@ end;
 
 function SCTime(Indexes : TStringArray) : string;
 begin
-  Result := TimeToStr(Now);
+  Result := XTimeToStr(XNow);
 end;
 
 function SCTrue(Indexes : TStringArray) : string;
@@ -5645,7 +5662,7 @@ end;
 
 function SCCurrentUpdated(Indexes : TStringArray) : string;
 begin
-  Result := DateTimeToStr(TWXExtractor.CurrentUpdated)
+  Result := XDateTimeToStr(TWXExtractor.CurrentUpdated)
 end;
 
 function SCCurrentAnsiQuickStats(Indexes : TStringArray) : string;
@@ -6096,6 +6113,7 @@ end;
 initialization
   SetRoundMode(rmDown); // EP - We want all floats rounded down (truncated).
   XSetRoundMode(xrDown); // port: the same for the emulated x87 that runs script decimals
+  XWallClock := @Now; // port: CurrentYear in StrToDateTime from the wall clock core reads
 
 finalization
   LastReadStrings.Free;

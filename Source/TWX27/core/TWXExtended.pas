@@ -82,6 +82,8 @@ const
 
 var
   XDefault8087CW: Word = XCWDelphiDefault;
+  // the program's wall clock (core sets it to TWXPlat.Now); SysUtils.Now when unset
+  XWallClock: function: TDateTime = nil;
 
 function XGet8087CW: Word;
 procedure XSet8087CW(CW: Word);
@@ -120,6 +122,53 @@ function XFloatToText(Buffer: PChar; const Value: TX80; Format: TFloatFormat;
   Precision, Digits: Integer): Integer;
 function XFloatToStrF(const Value: TX80; Format: TFloatFormat; Precision, Digits: Integer): string;
 
+// ---------------------------------------------------------------------------------------------
+// TDateTime (a Double) the way the original computes it: Delphi 2007 SysUtils/DateUtils compiled
+// for the x87, so every Double result is rounded with the emulated control word (round-down in
+// scripts) and DateTimeToTimeStamp's FISTP truncates the milliseconds. Formatting itself (the
+// format string tokens, US names) is SysUtils.FormatDateTime on a value re-encoded from the
+// components the original decodes; parsing (StrToDateTime) uses FPC's scanner for the
+// components and the original's arithmetic for the value.
+
+type
+  TXTimeStamp = record
+    Time: Integer; // milliseconds since midnight
+    Date: Integer; // days since 1/1/0001 plus one
+  end;
+
+function XDateTimeToTimeStamp(DateTime: Double): TXTimeStamp;
+procedure XDecodeTime(DateTime: Double; out Hour, Min, Sec, MSec: Word);
+function XDecodeDateFully(DateTime: Double; out Year, Month, Day, DOW: Word): Boolean;
+procedure XDecodeDate(DateTime: Double; out Year, Month, Day: Word);
+function XEncodeDate(Year, Month, Day: Word): Double;
+function XEncodeTime(Hour, Min, Sec, MSec: Word): Double;
+function XNowFrom(FpcNow: TDateTime): Double;       // Delphi's Now from the current wall clock
+function XCurrentYear: Word;                       // SysUtils.CurrentYear of the wall clock
+function XStrToDateTime(const S: string): Double;  // raises EConvertError like StrToDateTime
+function XFormatDateTime(const Format: string; DateTime: Double): string;
+function XDateTimeToStr(DateTime: Double): string;
+function XDateToStr(DateTime: Double): string;
+function XTimeToStr(DateTime: Double): string;
+function XDateTimeToUnix(AValue: Double): Int64;
+function XUnixToDateTime(AValue: Int64): Double;
+function XSecondsBetween(ANow, AThen: Double): Int64;
+function XIncDay(AValue: Double; N: Integer): Double;
+function XIncWeek(AValue: Double; N: Integer): Double;
+function XIncHour(AValue: Double; N: Int64): Double;
+function XIncMinute(AValue: Double; N: Int64): Double;
+function XIncSecond(AValue: Double; N: Int64): Double;
+function XIncMonth(AValue: Double; N: Integer): Double;
+function XIncYear(AValue: Double; N: Integer): Double;
+function XDayOfTheYear(AValue: Double): Word;
+function XDayOfTheWeek(AValue: Double): Word;
+function XDateOf(AValue: Double): Double;
+function XHourOf(AValue: Double): Word;
+function XMinuteOf(AValue: Double): Word;
+function XSecondOf(AValue: Double): Word;
+function XDayOf(AValue: Double): Word;
+function XMonthOf(AValue: Double): Word;
+function XYearOf(AValue: Double): Word;
+
 // raw bytes, for tests and debugging
 function XToHex(const A: TX80): string;
 function XFromParts(Mant: QWord; SE: Word): TX80;
@@ -127,7 +176,8 @@ function XFromParts(Mant: QWord; SE: Word): TX80;
 implementation
 
 uses
-  SysConst;
+  SysConst,
+  DateUtils;
 
 const
   BIAS = 16383;
@@ -1671,6 +1721,833 @@ var
   Buffer: array[0..127] of Char;
 begin
   SetString(Result, Buffer, XFloatToText(Buffer, Value, Format, Precision, Digits));
+end;
+
+// ---------------------------------------------------------------------------------------------
+// dates
+
+const
+  XMSecsPerDay: TX80 = (Mant: QWord($A4CB800000000000); SE: $4019); // 86400000 (single in Delphi)
+  XSecsPerDay: TX80 = (Mant: QWord($A8C0000000000000); SE: $400F);   // 86400
+  XUnixDateDelta: TX80 = (Mant: QWord($C7C2000000000000); SE: $400D); // 25569
+  XHoursPerDay: TX80 = (Mant: QWord($C000000000000000); SE: $4003);  // 24
+  XMinsPerDay: TX80 = (Mant: QWord($B400000000000000); SE: $4009);   // 1440
+  XDateDelta = 693594;
+
+function XDateTimeToTimeStamp(DateTime: Double): TXTimeStamp;
+var
+  MS: Int64;
+  Mag: QWord;
+  Q: QWord;
+begin
+  // SysUtils.DateTimeToTimeStamp: FLD; FMUL MSecsPerDay; FISTP (current rounding: truncates in
+  // scripts); unsigned DIV by 86400000 of the magnitude (a quotient above 32 bits faults)
+  MS := XRound(XMul(XFromDouble(DateTime), XMSecsPerDay));
+  if (MS < 0) then
+    Mag := QWord(-(MS + 1)) + 1
+  else
+    Mag := QWord(MS);
+  Q := Mag div 86400000;
+  if (Q > $FFFFFFFF) then
+    raise EIntOverflow.Create('Integer overflow'); // #DE from DIV
+  Result.Time := Integer(Mag mod 86400000);
+  if (MS < 0) then
+    Result.Date := Integer(-Int64(Q)) + XDateDelta
+  else
+    Result.Date := Integer(Q) + XDateDelta;
+end;
+
+procedure XDecodeTime(DateTime: Double; out Hour, Min, Sec, MSec: Word);
+var
+  T, MinCount, MSecCount: Integer;
+begin
+  T := XDateTimeToTimeStamp(DateTime).Time;
+  MinCount := T div 60000;
+  MSecCount := T mod 60000;
+  Hour := MinCount div 60;
+  Min := MinCount mod 60;
+  Sec := MSecCount div 1000;
+  MSec := MSecCount mod 1000;
+end;
+
+function XDecodeDateFully(DateTime: Double; out Year, Month, Day, DOW: Word): Boolean;
+const
+  D1 = 365;
+  D4 = D1 * 4 + 1;
+  D100 = D4 * 25 - 1;
+  D400 = D100 * 4 + 1;
+var
+  Y, M, D, I: Word;
+  T: Integer;
+begin
+  T := XDateTimeToTimeStamp(DateTime).Date;
+  if (T <= 0) then
+  begin
+    Year := 0; Month := 0; Day := 0; DOW := 0;
+    Result := FALSE;
+    Exit;
+  end;
+  DOW := T mod 7 + 1;
+  Dec(T);
+  Y := 1;
+  while (T >= D400) do
+  begin
+    Dec(T, D400);
+    Inc(Y, 400);
+  end;
+  I := T div D100;
+  D := T mod D100;
+  if (I = 4) then
+  begin
+    Dec(I);
+    Inc(D, D100);
+  end;
+  Inc(Y, I * 100);
+  I := D div D4;
+  D := D mod D4;
+  Inc(Y, I * 4);
+  I := D div D1;
+  D := D mod D1;
+  if (I = 4) then
+  begin
+    Dec(I);
+    Inc(D, D1);
+  end;
+  Inc(Y, I);
+  Result := IsLeapYear(Y);
+  M := 1;
+  while TRUE do
+  begin
+    I := MonthDays[Result][M];
+    if (D < I) then
+      Break;
+    Dec(D, I);
+    Inc(M);
+  end;
+  Year := Y;
+  Month := M;
+  Day := D + 1;
+end;
+
+procedure XDecodeDate(DateTime: Double; out Year, Month, Day: Word);
+var
+  Dummy: Word;
+begin
+  XDecodeDateFully(DateTime, Year, Month, Day, Dummy);
+end;
+
+function XEncodeDate(Year, Month, Day: Word): Double;
+begin
+  // an integral day number: exact in any rounding mode
+  Result := SysUtils.EncodeDate(Year, Month, Day);
+end;
+
+function XEncodeTime(Hour, Min, Sec, MSec: Word): Double;
+begin
+  // SysUtils.TryEncodeTime: FILD (integer ms); FDIV MSecsPerDay; FSTP m64
+  if (Hour >= 24) or (Min >= 60) or (Sec >= 60) or (MSec >= 1000) then
+    raise EConvertError.Create('Invalid argument to time encode');
+  Result := XToDouble(XDiv(XFromInt64(Hour * 3600000 + Min * 60000 + Sec * 1000 + MSec), XMSecsPerDay));
+end;
+
+// value of separately encoded date and time, as TryStrToDateTime and ComposeDateTime build it
+function ComposeDT(Date, Time: Double): Double;
+begin
+  if (XCompare(XFromDouble(Date), XZero) >= 0) then
+    Result := XToDouble(XAdd(XFromDouble(Date), XFromDouble(Time)))
+  else
+    Result := XToDouble(XSub(XFromDouble(Date), XFromDouble(Time)));
+end;
+
+function XNowFrom(FpcNow: TDateTime): Double;
+var
+  Y, Mo, D, H, Mi, S, MS: Word;
+begin
+  // SysUtils.Now: EncodeDate(wYear, wMonth, wDay) + EncodeTime(wHour, ...): FADD; FSTP m64
+  DecodeDateTime(FpcNow, Y, Mo, D, H, Mi, S, MS);
+  Result := XToDouble(XAdd(XFromDouble(XEncodeDate(Y, Mo, D)), XFromDouble(XEncodeTime(H, Mi, S, MS))));
+end;
+
+// SysUtils.TryStrToDateTime of Delphi 2007 (ScanDate/ScanTime), for the US settings TWXLocale
+// pins (ShortDateFormat 'M/d/yyyy' so month/day/year order, '/' and ':' separators, AM/PM). Its
+// quirks are the original's: a time may be followed by anything once a date was read, numbers stop
+// at four digits (12/31/10000 is 12/31/1000 then hour 0), years of one or two digits use
+// TwoDigitYearCenturyWindow, AM/PM match case-insensitively before or after the time.
+function DelphiTryStrToDateTime(const S: string; out Value: Double): Boolean;
+var
+  Pos: Integer;
+
+  procedure ScanBlanks;
+  begin
+    while (Pos <= Length(S)) and (S[Pos] = ' ') do
+      Inc(Pos);
+  end;
+
+  function ScanNumber(out Number: Word; out CharCount: Integer): Boolean;
+  var
+    I: Integer;
+    N: Word;
+  begin
+    Result := FALSE;
+    CharCount := 0;
+    Number := 0;
+    ScanBlanks;
+    I := Pos;
+    N := 0;
+    while (I <= Length(S)) and (S[I] in ['0'..'9']) and (N < 1000) do
+    begin
+      N := N * 10 + (Ord(S[I]) - Ord('0'));
+      Inc(I);
+    end;
+    if (I > Pos) then
+    begin
+      CharCount := I - Pos;
+      Pos := I;
+      Number := N;
+      Result := TRUE;
+    end;
+  end;
+
+  function ScanString(const Symbol: string): Boolean;
+  begin
+    Result := FALSE;
+    if (Symbol <> '') then
+    begin
+      ScanBlanks;
+      if (UpperCase(Symbol) = UpperCase(Copy(S, Pos, Length(Symbol)))) then // AnsiCompareText
+      begin
+        Inc(Pos, Length(Symbol));
+        Result := TRUE;
+      end;
+    end;
+  end;
+
+  function ScanChar(Ch: Char): Boolean;
+  begin
+    Result := FALSE;
+    ScanBlanks;
+    if (Pos <= Length(S)) and (S[Pos] = Ch) then
+    begin
+      Inc(Pos);
+      Result := TRUE;
+    end;
+  end;
+
+  function ScanDate(out Date: Double): Boolean;
+  var
+    N1, N2, N3, Y, M, D: Word;
+    L1, L2, L3: Integer;
+    CenturyBase: Integer;
+    DT: TDateTime;
+  begin
+    Result := FALSE;
+    Date := 0;
+    if not (ScanNumber(N1, L1) and ScanChar(DefaultFormatSettings.DateSeparator) and ScanNumber(N2, L2)) then
+      Exit;
+    if ScanChar(DefaultFormatSettings.DateSeparator) then
+    begin
+      if not ScanNumber(N3, L3) then
+        Exit;
+      Y := N3; M := N1; D := N2; // doMDY
+      if (L3 <= 2) then
+      begin
+        CenturyBase := XCurrentYear - DefaultFormatSettings.TwoDigitYearCenturyWindow;
+        Inc(Y, CenturyBase div 100 * 100);
+        if (DefaultFormatSettings.TwoDigitYearCenturyWindow > 0) and (Y < CenturyBase) then
+          Inc(Y, 100);
+      end;
+    end
+    else
+    begin
+      Y := XCurrentYear;
+      M := N1; D := N2;
+    end;
+    ScanChar(DefaultFormatSettings.DateSeparator);
+    ScanBlanks;
+    Result := TryEncodeDate(Y, M, D, DT);
+    if Result then
+      Date := DT;
+  end;
+
+  function ScanTime(out Time: Double): Boolean;
+  var
+    BaseHour, Junk: Integer;
+    Hour, Min, Sec, MSec: Word;
+  begin
+    Result := FALSE;
+    Time := 0;
+    BaseHour := -1;
+    if ScanString(DefaultFormatSettings.TimeAMString) or ScanString('AM') then
+      BaseHour := 0
+    else if ScanString(DefaultFormatSettings.TimePMString) or ScanString('PM') then
+      BaseHour := 12;
+    if (BaseHour >= 0) then
+      ScanBlanks;
+    if not ScanNumber(Hour, Junk) then
+      Exit;
+    Min := 0; Sec := 0; MSec := 0;
+    if ScanChar(DefaultFormatSettings.TimeSeparator) then
+    begin
+      if not ScanNumber(Min, Junk) then
+        Exit;
+      if ScanChar(DefaultFormatSettings.TimeSeparator) then
+      begin
+        if not ScanNumber(Sec, Junk) then
+          Exit;
+        if ScanChar(DefaultFormatSettings.DecimalSeparator) then
+          if not ScanNumber(MSec, Junk) then
+            Exit;
+      end;
+    end;
+    if (BaseHour < 0) then
+      if ScanString(DefaultFormatSettings.TimeAMString) or ScanString('AM') then
+        BaseHour := 0
+      else if ScanString(DefaultFormatSettings.TimePMString) or ScanString('PM') then
+        BaseHour := 12;
+    if (BaseHour >= 0) then
+    begin
+      if (Hour = 0) or (Hour > 12) then
+        Exit;
+      if (Hour = 12) then
+        Hour := 0;
+      Inc(Hour, BaseHour);
+    end;
+    ScanBlanks;
+    if (Hour >= 24) or (Min >= 60) or (Sec >= 60) or (MSec >= 1000) then
+      Exit;
+    Time := XEncodeTime(Hour, Min, Sec, MSec);
+    Result := TRUE;
+  end;
+
+var
+  Date, Time: Double;
+begin
+  Pos := 1;
+  Time := 0;
+  if not ScanDate(Date) or not ((Pos > Length(S)) or ScanTime(Time)) then
+  begin
+    // TryStrToTime: the time alone, and nothing after it
+    Pos := 1;
+    Result := ScanTime(Value) and (Pos > Length(S));
+  end
+  else
+  begin
+    Result := TRUE;
+    Value := ComposeDT(Date, Time);
+  end;
+end;
+
+function XStrToDateTime(const S: string): Double;
+begin
+  if not DelphiTryStrToDateTime(S, Result) then
+    raise EConvertError.CreateFmt('''%s'' is not a valid date and time', [S]); // SInvalidDateTime
+end;
+
+function XCurrentYear: Word;
+begin
+  // SysUtils.CurrentYear, from the program's wall clock
+  if Assigned(XWallClock) then
+    Result := YearOf(XWallClock())
+  else
+    Result := YearOf(SysUtils.Now);
+end;
+
+// SysUtils.DateTimeToString of Delphi 2007 (the token engine behind FormatDateTime,
+// DateTimeToStr, DateToStr, TimeToStr), on the original's DecodeDate/DecodeTime (milliseconds
+// truncated; 0/0/0 for a day before 1/1/0001; any year). Names and formats come from
+// DefaultFormatSettings (pinned to US English by TWXLocale). The original reads outside the name
+// tables for a month or weekday it cannot decode (garbage text); the port raises EConvertError
+// there instead. The era tokens ask Windows (GetDateFormat): e is the two- or four-digit year, g
+// is what Wine answers for en-US (real Windows may say A.D.).
+function XFormatDateTime(const Format: string; DateTime: Double): string;
+var
+  Buffer: string;
+  AppendLevel: Integer;
+
+  procedure AppendString(const S: string);
+  begin
+    if (Length(Buffer) + Length(S) > 256) then
+      Buffer := Buffer + Copy(S, 1, 256 - Length(Buffer))
+    else
+      Buffer := Buffer + S;
+  end;
+
+  procedure AppendNumber(Number, Digits: Integer);
+  var
+    S: string;
+  begin
+    S := IntToStr(Number);
+    while (Length(S) < Digits) do
+      S := '0' + S;
+    AppendString(S);
+  end;
+
+  function DayName(Long: Boolean): string;
+  var
+    I: Integer;
+  begin
+    // SysUtils.DayOfWeek: DateTimeToTimeStamp(DateTime).Date mod 7 + 1
+    I := XDateTimeToTimeStamp(DateTime).Date mod 7 + 1;
+    if (I < 1) or (I > 7) then
+      raise EConvertError.Create('XFormatDateTime: weekday outside the name table');
+    if Long then
+      Result := DefaultFormatSettings.LongDayNames[I]
+    else
+      Result := DefaultFormatSettings.ShortDayNames[I];
+  end;
+
+  procedure AppendFormat(const Fmt: string);
+  var
+    Starter, Token, LastToken: Char;
+    DateDecoded, TimeDecoded, Use12HourClock, BetweenQuotes: Boolean;
+    P, Q, Count: Integer;
+    Year, Month, Day, Hour, Min, Sec, MSec, H, DOW: Word;
+    S: string;
+
+    procedure GetCount;
+    begin
+      Count := 1;
+      while (P <= Length(Fmt)) and (Fmt[P] = Starter) do
+      begin
+        Inc(P);
+        Inc(Count);
+      end;
+    end;
+
+    procedure GetDate;
+    begin
+      if not DateDecoded then
+      begin
+        XDecodeDateFully(DateTime, Year, Month, Day, DOW);
+        DateDecoded := TRUE;
+      end;
+    end;
+
+    procedure GetTime;
+    begin
+      if not TimeDecoded then
+      begin
+        XDecodeTime(DateTime, Hour, Min, Sec, MSec);
+        TimeDecoded := TRUE;
+      end;
+    end;
+
+    function Match(const S: string): Boolean; // StrLIComp(P - 1, S, Length(S)) = 0
+    begin
+      Result := UpperCase(Copy(Fmt, P - 1, Length(S))) = S;
+    end;
+
+  begin
+    if (Fmt = '') or (AppendLevel >= 2) then
+      Exit;
+    Inc(AppendLevel);
+    LastToken := ' ';
+    DateDecoded := FALSE;
+    TimeDecoded := FALSE;
+    Use12HourClock := FALSE;
+    P := 1;
+    while (P <= Length(Fmt)) and (Fmt[P] <> #0) do
+    begin
+      Starter := Fmt[P];
+      Inc(P);
+      Token := Starter;
+      if (Token in ['a'..'z']) then
+        Dec(Token, 32);
+      if (Token in ['A'..'Z']) then
+      begin
+        if (Token = 'M') and (LastToken = 'H') then
+          Token := 'N';
+        LastToken := Token;
+      end;
+      case Token of
+        'Y':
+          begin
+            GetCount;
+            GetDate;
+            if (Count <= 2) then
+              AppendNumber(Year mod 100, 2)
+            else
+              AppendNumber(Year, 4);
+          end;
+        'G':
+          begin
+            // ConvertEraString: GetDateFormat(..., 'gg'); Wine's en-US answer (the oracle)
+            GetCount;
+            GetDate;
+            if (Year <> 0) then
+              AppendString('ADAD');
+          end;
+        'E':
+          begin
+            // ConvertYearString: GetDateFormat 'yy' (count <= 2) or 'yyyy', a leading 0 dropped
+            // for a single 'e'
+            GetCount;
+            GetDate;
+            if (Year <> 0) then
+            begin
+              if (Count <= 2) then
+                S := Copy(IntToStr(Year mod 100 + 100), 2, 2)
+              else
+                S := IntToStr(Year);
+              if (Count = 1) and (S[1] = '0') then
+                S := Copy(S, 2, MaxInt);
+              AppendString(S);
+            end;
+          end;
+        'M':
+          begin
+            GetCount;
+            GetDate;
+            case Count of
+              1, 2: AppendNumber(Month, Count);
+            else
+              if (Month < 1) or (Month > 12) then
+                raise EConvertError.Create('XFormatDateTime: month outside the name table');
+              if (Count = 3) then
+                AppendString(DefaultFormatSettings.ShortMonthNames[Month])
+              else
+                AppendString(DefaultFormatSettings.LongMonthNames[Month]);
+            end;
+          end;
+        'D':
+          begin
+            GetCount;
+            case Count of
+              1, 2:
+                begin
+                  GetDate;
+                  AppendNumber(Day, Count);
+                end;
+              3: AppendString(DayName(FALSE));
+              4: AppendString(DayName(TRUE));
+              5: AppendFormat(DefaultFormatSettings.ShortDateFormat);
+            else
+              AppendFormat(DefaultFormatSettings.LongDateFormat);
+            end;
+          end;
+        'H':
+          begin
+            GetCount;
+            GetTime;
+            BetweenQuotes := FALSE;
+            Q := P;
+            while (Q <= Length(Fmt)) and (Fmt[Q] <> #0) do
+            begin
+              case Fmt[Q] of
+                'A', 'a':
+                  if not BetweenQuotes then
+                  begin
+                    if (UpperCase(Copy(Fmt, Q, 5)) = 'AM/PM') or (UpperCase(Copy(Fmt, Q, 3)) = 'A/P') or
+                       (UpperCase(Copy(Fmt, Q, 4)) = 'AMPM') then
+                      Use12HourClock := TRUE;
+                    Break;
+                  end;
+                'H', 'h':
+                  Break;
+                '''', '"':
+                  BetweenQuotes := not BetweenQuotes;
+              end;
+              Inc(Q);
+            end;
+            H := Hour;
+            if Use12HourClock then
+              if (H = 0) then
+                H := 12
+              else if (H > 12) then
+                Dec(H, 12);
+            if (Count > 2) then
+              Count := 2;
+            AppendNumber(H, Count);
+          end;
+        'N':
+          begin
+            GetCount;
+            GetTime;
+            if (Count > 2) then
+              Count := 2;
+            AppendNumber(Min, Count);
+          end;
+        'S':
+          begin
+            GetCount;
+            GetTime;
+            if (Count > 2) then
+              Count := 2;
+            AppendNumber(Sec, Count);
+          end;
+        'T':
+          begin
+            GetCount;
+            if (Count = 1) then
+              AppendFormat(DefaultFormatSettings.ShortTimeFormat)
+            else
+              AppendFormat(DefaultFormatSettings.LongTimeFormat);
+          end;
+        'Z':
+          begin
+            GetCount;
+            GetTime;
+            if (Count > 3) then
+              Count := 3;
+            AppendNumber(MSec, Count);
+          end;
+        'A':
+          begin
+            GetTime;
+            if Match('AM/PM') then
+            begin
+              if (Hour >= 12) then
+                AppendString(Copy(Fmt, P - 1 + 3, 2))
+              else
+                AppendString(Copy(Fmt, P - 1, 2));
+              Inc(P, 4);
+              Use12HourClock := TRUE;
+            end
+            else if Match('A/P') then
+            begin
+              if (Hour >= 12) then
+                AppendString(Copy(Fmt, P - 1 + 2, 1))
+              else
+                AppendString(Copy(Fmt, P - 1, 1));
+              Inc(P, 2);
+              Use12HourClock := TRUE;
+            end
+            else if Match('AMPM') then
+            begin
+              if (Hour < 12) then
+                AppendString(DefaultFormatSettings.TimeAMString)
+              else
+                AppendString(DefaultFormatSettings.TimePMString);
+              Inc(P, 3);
+              Use12HourClock := TRUE;
+            end
+            else if Match('AAAA') then
+            begin
+              GetDate;
+              AppendString(DayName(TRUE));
+              Inc(P, 3);
+            end
+            else if Match('AAA') then
+            begin
+              GetDate;
+              AppendString(DayName(FALSE));
+              Inc(P, 2);
+            end
+            else
+              AppendString(Starter);
+          end;
+        'C':
+          begin
+            GetCount;
+            AppendFormat(DefaultFormatSettings.ShortDateFormat);
+            GetTime;
+            if (Hour <> 0) or (Min <> 0) or (Sec <> 0) then
+            begin
+              AppendString(' ');
+              AppendFormat(DefaultFormatSettings.LongTimeFormat);
+            end;
+          end;
+        '/':
+          if (DefaultFormatSettings.DateSeparator <> #0) then
+            AppendString(DefaultFormatSettings.DateSeparator);
+        ':':
+          if (DefaultFormatSettings.TimeSeparator <> #0) then
+            AppendString(DefaultFormatSettings.TimeSeparator);
+        '''', '"':
+          begin
+            Q := P;
+            while (P <= Length(Fmt)) and (Fmt[P] <> #0) and (Fmt[P] <> Starter) do
+              Inc(P);
+            AppendString(Copy(Fmt, Q, P - Q));
+            if (P <= Length(Fmt)) and (Fmt[P] <> #0) then
+              Inc(P);
+          end;
+      else
+        AppendString(Starter);
+      end;
+    end;
+    Dec(AppendLevel);
+  end;
+
+begin
+  Buffer := '';
+  AppendLevel := 0;
+  if (Format <> '') then
+    AppendFormat(Format)
+  else
+    AppendFormat('C');
+  Result := Buffer;
+end;
+
+function XDateTimeToStr(DateTime: Double): string;
+begin
+  Result := XFormatDateTime('', DateTime);
+end;
+
+function XDateToStr(DateTime: Double): string;
+begin
+  Result := XFormatDateTime(DefaultFormatSettings.ShortDateFormat, DateTime);
+end;
+
+function XTimeToStr(DateTime: Double): string;
+begin
+  Result := XFormatDateTime(DefaultFormatSettings.LongTimeFormat, DateTime);
+end;
+
+function XDateTimeToUnix(AValue: Double): Int64;
+begin
+  // DateUtils.DateTimeToUnix: Round((AValue - UnixDateDelta) * SecsPerDay), x87 all through
+  Result := XRound(XMul(XSub(XFromDouble(AValue), XUnixDateDelta), XSecsPerDay));
+end;
+
+function XUnixToDateTime(AValue: Int64): Double;
+begin
+  // DateUtils.UnixToDateTime: AValue / SecsPerDay + UnixDateDelta
+  Result := XToDouble(XAdd(XDiv(XFromInt64(AValue), XSecsPerDay), XUnixDateDelta));
+end;
+
+function XSecondsBetween(ANow, AThen: Double): Int64;
+var
+  Span: Double;
+begin
+  // Trunc(SecondSpan): SecsPerDay * SpanOfNowAndThen, each a Double result
+  if (XCompare(XFromDouble(AThen), XFromDouble(ANow)) < 0) then
+    Span := XToDouble(XSub(XFromDouble(ANow), XFromDouble(AThen)))
+  else
+    Span := XToDouble(XSub(XFromDouble(AThen), XFromDouble(ANow)));
+  Result := XTrunc(XFromDouble(XToDouble(XMul(XFromDouble(Span), XSecsPerDay))));
+end;
+
+function XIncDay(AValue: Double; N: Integer): Double;
+begin
+  Result := XToDouble(XAdd(XFromInt64(N), XFromDouble(AValue)));
+end;
+
+function XIncWeek(AValue: Double; N: Integer): Double;
+begin
+  Result := XToDouble(XAdd(XFromInt64(Integer(N * 7)), XFromDouble(AValue)));
+end;
+
+function IncBy(AValue: Double; N: Int64; const PerDay: TX80): Double;
+begin
+  // ((AValue * PerDay) + N) / PerDay
+  Result := XToDouble(XDiv(XAdd(XMul(XFromDouble(AValue), PerDay), XFromInt64(N)), PerDay));
+end;
+
+function XIncHour(AValue: Double; N: Int64): Double;
+begin
+  Result := IncBy(AValue, N, XHoursPerDay);
+end;
+
+function XIncMinute(AValue: Double; N: Int64): Double;
+begin
+  Result := IncBy(AValue, N, XMinsPerDay);
+end;
+
+function XIncSecond(AValue: Double; N: Int64): Double;
+begin
+  Result := IncBy(AValue, N, XSecsPerDay);
+end;
+
+function XIncMonth(AValue: Double; N: Integer): Double;
+var
+  Y, M, D: Word;
+  Sign: Integer;
+  T: Double;
+begin
+  // SysUtils.IncMonth: DecodeDate, IncAMonth, EncodeDate, ReplaceTime
+  XDecodeDate(AValue, Y, M, D);
+  if (N >= 0) then Sign := 1 else Sign := -1;
+  Y := Word(Y + N div 12);
+  N := N mod 12;
+  M := Word(M + N);
+  if (Word(M - 1) > 11) then
+  begin
+    Y := Word(Y + Sign);
+    M := Word(M + (-12 * Sign));
+  end;
+  if (D > MonthDays[IsLeapYear(Y)][M and 15]) then
+    D := MonthDays[IsLeapYear(Y)][M and 15];
+  Result := XEncodeDate(Y, M, D);
+  // ReplaceTime(Result, AValue)
+  T := XTrunc(XFromDouble(Result));
+  if (XCompare(XFromDouble(T), XZero) >= 0) then
+    Result := XToDouble(XAdd(XAbs(XFrac(XFromDouble(AValue))), XFromDouble(T)))
+  else
+    Result := XToDouble(XSub(XFromDouble(T), XAbs(XFrac(XFromDouble(AValue)))));
+end;
+
+function XIncYear(AValue: Double; N: Integer): Double;
+begin
+  Result := XIncMonth(AValue, Integer(N * 12));
+end;
+
+function XDayOfTheYear(AValue: Double): Word;
+var
+  Y, M, D: Word;
+begin
+  // Trunc(AValue - StartOfTheYear(AValue)) + 1
+  XDecodeDate(AValue, Y, M, D);
+  Result := Word(XTrunc(XSub(XFromDouble(AValue), XFromDouble(XEncodeDate(Y, 1, 1)))) + 1);
+end;
+
+function XDayOfTheWeek(AValue: Double): Word;
+begin
+  // (DateTimeToTimeStamp(AValue).Date - 1) mod 7 + 1
+  Result := Word((XDateTimeToTimeStamp(AValue).Date - 1) mod 7 + 1);
+end;
+
+function XDateOf(AValue: Double): Double;
+begin
+  Result := XTrunc(XFromDouble(AValue));
+end;
+
+function XHourOf(AValue: Double): Word;
+var
+  H, Mi, S, MS: Word;
+begin
+  XDecodeTime(AValue, H, Mi, S, MS);
+  Result := H;
+end;
+
+function XMinuteOf(AValue: Double): Word;
+var
+  H, Mi, S, MS: Word;
+begin
+  XDecodeTime(AValue, H, Mi, S, MS);
+  Result := Mi;
+end;
+
+function XSecondOf(AValue: Double): Word;
+var
+  H, Mi, S, MS: Word;
+begin
+  XDecodeTime(AValue, H, Mi, S, MS);
+  Result := S;
+end;
+
+function XDayOf(AValue: Double): Word;
+var
+  Y, Mo, D: Word;
+begin
+  XDecodeDate(AValue, Y, Mo, D);
+  Result := D;
+end;
+
+function XMonthOf(AValue: Double): Word;
+var
+  Y, Mo, D: Word;
+begin
+  XDecodeDate(AValue, Y, Mo, D);
+  Result := Mo;
+end;
+
+function XYearOf(AValue: Double): Word;
+var
+  Y, Mo, D: Word;
+begin
+  XDecodeDate(AValue, Y, Mo, D);
+  Result := Y;
 end;
 
 end.
