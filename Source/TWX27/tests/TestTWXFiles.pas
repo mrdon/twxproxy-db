@@ -52,11 +52,13 @@ type
     procedure TestIniSectionNamesTrimmed;
     procedure TestIniLoneCREndsLine;
     procedure TestRefusedNames;
+    procedure TestDosPathNormalization;
   end;
 
 implementation
 
 uses
+  StrUtils,
   TWXFiles;
 
 
@@ -238,7 +240,8 @@ end;
 procedure TTestTWXFiles.TestDotSegmentsAndSeparators;
 begin
   SkipOnWindows;
-  AssertPath(FRoot + '/Scripts/./Include/../Pack2.ts', ResolvePath(FRoot + '\scripts\.\include\..\pack2.ts'));
+  // '.' and '..' are collapsed lexically, as Windows does (oracle probes out/probes dots, 2026-11-29)
+  AssertPath(FRoot + '/Scripts/Pack2.ts', ResolvePath(FRoot + '\scripts\.\include\..\pack2.ts'));
   AssertPath(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '\\scripts//include\playerinfo.ts'));
   AssertPath(FRoot + '/Scripts/', ResolvePath(FRoot + '\scripts\'));
   AssertPath('', ResolvePath(''));
@@ -862,6 +865,49 @@ begin
   AssertTrue(TWXFiles.RenameFile(Win(FRoot) + '\w\src.txt', Win(FRoot) + '\w\a:b.txt'));
   AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\a:b.txt'));
 {$ENDIF}
+end;
+
+// Windows' full-path rules as the oracle shows them (out/probes dots, 2026-11-29; fuzz finding
+// write_dotdot_dir): '..' is lexical even through a missing directory, a directory segment loses one
+// trailing dot, the last segment every trailing dot and space. Windows applies them itself.
+procedure TTestTWXFiles.TestDosPathNormalization;
+var
+  Old: string;
+begin
+  MakeFile('w/sub/in3.txt', 'x');
+  Old := GetCurrentDir;
+  SetCurrentDir(FRoot + '/w/sub');
+  try
+    // the finding: with the current directory in w\sub, "w\..\w" is the directory w\sub\w
+    AssertTrue(CreateDir(ResolvePath('w\..\w')));
+    AssertTrue(DirectoryExists(FRoot + '/w/sub/w'));
+    AssertTrue(TWXFiles.FileExists('x\..\in3.txt'));
+    AssertTrue(TWXFiles.FileExists('..\..\w\sub\in3.txt'));
+  finally
+    SetCurrentDir(Old);
+  end;
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\nox\..\sub\in3.txt'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\nox\nox2\..\..\sub\in3.txt'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\a.\..\sub\in3.txt'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\sub\.\in3.txt'));
+  AssertTrue(DirectoryExists(ResolvePath(Win(FRoot) + '\w\sub.')));
+  AssertTrue(DirectoryExists(ResolvePath(Win(FRoot) + '\w\sub ')));
+  AssertTrue(DirectoryExists(ResolvePath(Win(FRoot) + '\w\sub. .')));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\sub.\in3.txt'));
+  AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\sub..\in3.txt'));
+  AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\sub \in3.txt'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\sub\in3.txt...'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\sub\in3.txt . '));
+  // a new file or directory takes the name without them
+  AssertTrue(CreateDir(ResolvePath(Win(FRoot) + '\w\nox\..\mk.')));
+  AssertTrue(DirectoryExists(FRoot + '/w/mk'));
+{$IFDEF UNIX} // Windows: ResolveCreatePath is the identity, the OS drops them
+  AssertTrue(EndsStr('/w/t1', ResolveCreatePath(Win(FRoot) + '\w\t1. . ')));
+  AssertTrue(EndsStr('/w/dd/f.txt', ResolveCreatePath(Win(FRoot) + '\w\dd.\f.txt')));
+{$ENDIF}
+  // "w\..." is the directory w itself
+  AssertTrue(DirectoryExists(ResolvePath(Win(FRoot) + '\w\...')));
+  AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\...'));
 end;
 
 initialization

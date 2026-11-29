@@ -520,10 +520,95 @@ begin
     Result := Seg;
 end;
 
+// The path as Windows' full-path rules (Wine's collapse_path, the oracle) leave it, still relative when
+// it was: '.' segments go; '..' takes away the segment before it lexically, whether that exists or
+// not ('..' at the start of a relative path is kept, for the current directory); a directory segment
+// loses one trailing dot; the last segment loses every trailing dot and space ('w\...' is 'w\').
+// Separators come out as '\' (runs collapsed, a trailing one kept). Oracle probes out/probes dots.
+function DosNormalize(const Path: string): string;
+var
+  Segs: array of string;
+  N, I, Start: Integer;
+  Seg: string;
+  Rooted, TrailSep, Last: Boolean;
+begin
+  Rooted := (Path <> '') and IsSep(Path[1]);
+  TrailSep := (Path <> '') and IsSep(Path[Length(Path)]);
+  Segs := nil;
+  N := 0;
+  I := 1;
+  while (I <= Length(Path)) do
+  begin
+    while (I <= Length(Path)) and IsSep(Path[I]) do
+      Inc(I);
+    if (I > Length(Path)) then
+      Break;
+    Start := I;
+    while (I <= Length(Path)) and not IsSep(Path[I]) do
+      Inc(I);
+    Seg := Copy(Path, Start, I - Start);
+    Last := (I > Length(Path));
+    if (Seg = '.') then
+    begin
+      if Last then
+        TrailSep := FALSE;
+      Continue;
+    end;
+    if (Seg = '..') then
+    begin
+      if (N > 0) and (Segs[N - 1] <> '..') then
+        Dec(N)
+      else if not Rooted then
+      begin
+        if (N >= Length(Segs)) then
+          SetLength(Segs, N + 8);
+        Segs[N] := '..';
+        Inc(N);
+      end;
+      if Last then
+        TrailSep := FALSE;
+      Continue;
+    end;
+    if not (Last and not TrailSep) and (Seg[Length(Seg)] = '.') then
+      SetLength(Seg, Length(Seg) - 1); // a directory segment: one dot only
+    if (N >= Length(Segs)) then
+      SetLength(Segs, N + 8);
+    Segs[N] := Seg;
+    Inc(N);
+  end;
+  if not TrailSep and (N > 0) and (Segs[N - 1] <> '..') then
+  begin
+    Seg := Segs[N - 1];
+    while (Seg <> '') and ((Seg[Length(Seg)] = '.') or (Seg[Length(Seg)] = ' ')) do
+      SetLength(Seg, Length(Seg) - 1);
+    if (Seg = '') then
+    begin
+      Dec(N);
+      TrailSep := TRUE;
+    end
+    else
+      Segs[N - 1] := Seg;
+  end;
+  Result := '';
+  if Rooted then
+    Result := '\';
+  for I := 0 to N - 1 do
+  begin
+    if (I > 0) then
+      Result := Result + '\';
+    Result := Result + Segs[I];
+  end;
+  if (N > 0) and TrailSep then
+    Result := Result + '\';
+  if (Result = '') and (Path <> '') then
+    Result := '.';
+end;
+
 {$ENDIF}
 
-function ResolvePath(const Path: string): string;
 {$IFDEF UNIX}
+// ResolvePath on a path DosNormalize already made
+function ResolveRaw(const Path: string): string;
 var
   I, Start: Integer;
   Seg, Found: string;
@@ -581,6 +666,13 @@ begin
   if Invalid then
     Result := INVALID_PREFIX + Result;
 end;
+{$ENDIF}
+
+function ResolvePath(const Path: string): string;
+{$IFDEF UNIX}
+begin
+  Result := ResolveRaw(DosNormalize(Path));
+end;
 {$ELSE}
 begin
   Result := Path;
@@ -591,19 +683,23 @@ function ResolveCreatePath(const Path: string): string;
 {$IFDEF UNIX}
 var
   I: Integer;
+  P: string;
 begin
-  I := Length(Path);
-  while (I > 0) and not IsSep(Path[I]) do
+  if (Path = '') then
+    Exit('');
+  P := DosNormalize(Path);
+  I := Length(P);
+  while (I > 0) and not IsSep(P[I]) do
     Dec(I);
 
   if (I = 0) then
-    Result := CreateName(Path) // no directory part
+    Result := CreateName(P) // no directory part
   else
   begin
-    Result := ResolvePath(Copy(Path, 1, I));
-    Result := Result + CreateName(Copy(Path, I + 1, Length(Path)));
+    Result := ResolveRaw(Copy(P, 1, I));
+    Result := Result + CreateName(Copy(P, I + 1, Length(P)));
   end;
-  if InvalidSeg(Copy(Path, I + 1, Length(Path))) and (Copy(Result, 1, Length(INVALID_PREFIX)) <> INVALID_PREFIX) then
+  if InvalidSeg(Copy(P, I + 1, Length(P))) and (Copy(Result, 1, Length(INVALID_PREFIX)) <> INVALID_PREFIX) then
     Result := INVALID_PREFIX + Result;
 end;
 {$ELSE}
