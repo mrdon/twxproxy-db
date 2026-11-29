@@ -172,6 +172,7 @@ type
     procedure WriteToFile(const Filename : string);
     procedure ExtendName(var Name : string; ScriptID : Integer);
     procedure ExtendLabelName(var Name : string; ScriptID : Integer);
+    function FindLabel(const Name : string) : Integer;
 
     property Params[Index : Integer] : TCmdParam read GetParam;
     property Labels[Index : Integer] : TScriptLabel read GetLabel;
@@ -638,6 +639,33 @@ begin
   NewLabel.Name := Name;
   NewLabel.Location := Location;
   FLabelList.Add(NewLabel);
+end;
+
+function TScriptCmp.FindLabel(const Name : string) : Integer;
+var
+  I,
+  Len   : Integer;
+  Items : PPointerList;
+  Lbl   : TScriptLabel;
+begin
+  // index of the first label called Name, -1 if none: the original's goto/gosub loop
+  // (Cmp.Labels[I].Name = L over every label), without its per-label property, TList.Get
+  // and string compare calls. z-bot.cts has ~15700 labels and jumps many times per loop.
+  Result := -1;
+  Len := Length(Name);
+  if (Len = 0) then
+    Exit;
+  Items := FLabelList.List;
+  for I := 0 to FLabelList.Count - 1 do
+  begin
+    Lbl := TScriptLabel(Items^[I]);
+    if (Length(Lbl.FName) = Len) and (Lbl.FName[1] = Name[1]) and
+       (CompareByte(Pointer(Lbl.FName)^, Pointer(Name)^, Len) = 0) then
+    begin
+      Result := I;
+      Exit;
+    end;
+  end;
 end;
 
 procedure TScriptCmp.ExtendName(var Name : string; ScriptID : Integer);

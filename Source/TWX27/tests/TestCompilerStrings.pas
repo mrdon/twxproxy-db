@@ -41,6 +41,7 @@ type
     procedure TestIncludeNameWithoutDir;
     procedure TestLoadAfterMissingCts;
     procedure TestMissingIncInclude;
+    procedure TestFindLabel;
   end;
 
 implementation
@@ -155,6 +156,30 @@ begin
   for I := 0 to Cmp.ParamCount - 1 do
     if (Cmp.Params[I] is TVarParam) and (TVarParam(Cmp.Params[I]).Name = Name) then
       Exit(TRUE);
+end;
+
+procedure TTestCompilerStrings.TestFindLabel;
+var
+  Cmp: TScriptCmp;
+begin
+  // FindLabel (goto/gosub/branch): the FIRST label of that exact name, -1 if none; names are compared
+  // byte for byte (the caller upper-cases), like the original's loop over the label list
+  WriteBytes('scripts/labels.ts', ':aa'#13#10':ab'#13#10':aab'#13#10':ab'#13#10':x'#$E9#13#10'halt'#13#10);
+  AssertEquals('', Compile('labels', Cmp));
+  try
+    AssertEquals(5, Cmp.LabelCount);
+    AssertEquals(0, Cmp.FindLabel('AA'));
+    AssertEquals('first of two', 1, Cmp.FindLabel('AB'));
+    AssertEquals('duplicate kept', 'AB', Cmp.Labels[3].Name);
+    AssertEquals(2, Cmp.FindLabel('AAB'));
+    AssertEquals(4, Cmp.FindLabel('X'#$E9));
+    AssertEquals('prefix', -1, Cmp.FindLabel('A'));
+    AssertEquals('longer', -1, Cmp.FindLabel('AAA'));
+    AssertEquals('case', -1, Cmp.FindLabel('aa'));
+    AssertEquals('empty', -1, Cmp.FindLabel(''));
+  finally
+    Cmp.Free;
+  end;
 end;
 
 procedure TTestCompilerStrings.TestHighBitBytesKept;

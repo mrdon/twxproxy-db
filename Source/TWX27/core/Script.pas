@@ -1923,38 +1923,23 @@ begin
   L := UpperCase(Copy(L, 2, Length(L)));
   Cmp.ExtendName(L, ExecScriptID);
 
-  if (Cmp.LabelCount > 0) then
-    for I := 0 to Cmp.LabelCount - 1 do
-    begin
-      if (Cmp.Labels[I].Name = L) then
-      begin
-        CodePos := Pointer(PtrUInt(Cmp.Code) + PtrUInt(Cmp.Labels[I].Location));
-        Exit;
-      end;
-    end;
+  I := Cmp.FindLabel(L); // was a loop over Cmp.Labels[I].Name = L
+  if (I >= 0) then
+  begin
+    CodePos := Pointer(PtrUInt(Cmp.Code) + PtrUInt(Cmp.Labels[I].Location));
+    Exit;
+  end;
 
   raise EScriptError.Create('Goto label not found ''' + L + '''');
 end;
 
 function TScript.LabelExists(L : string) : Boolean;
-var
-  I     : Integer;
 begin
   // seek label with name L
   L := UpperCase(Copy(L, 2, Length(L)));
   Cmp.ExtendName(L, ExecScriptID);
 
-  if (Cmp.LabelCount > 0) then
-    for I := 0 to Cmp.LabelCount - 1 do
-    begin
-      if (Cmp.Labels[I].Name = L) then
-      begin
-        Result := TRUE;
-        Exit;
-      end;
-    end;
-
-  Result := FALSE;
+  Result := (Cmp.FindLabel(L) >= 0); // was a loop over Cmp.Labels[I].Name = L
 end;
 
 procedure TScript.Gosub(LabelName : String);
