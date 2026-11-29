@@ -3,7 +3,7 @@
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
-| 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on a clean clone of `87192d5`, CI run 46227585046 on the same commit (`test-results/verify-phase1b-20261128-220720/`) | high-bit file names on Linux; thin T2 database content (see below) |
+| 1 Core under FPC | done (gate + verifier), **regressed on `main`** | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: CI run 46244018023 on `436c5b1` is red on Windows and macOS (unit tests added overnight fail there; Linux passes); fix in progress |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
 | 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | 4 of 220 live checks fail (see Phase 3 evidence) |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
