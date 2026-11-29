@@ -7,7 +7,6 @@ One line per `NotPorted(...)` call: name, location, reason, plan.
 - `GUI tray hint/main form caption`, `GUI tray icon`: `TNullGUI.SetTrayHint` and `TNullGUI.LoadTrayIcon`, called by `Database.OpenDataBase`/`CloseDataBase` through `TModGUI`. Plan: Phase 4 tray (LCL `TTrayIcon`). GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
 - `GUI recording menu check`: `TNullGUI.SetRecording`. The state is kept in `TModGUI`, and only the menu check mark is lost. Plan: Phase 4. GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
 - `GUI history window`: `TNullGUI.AddToHistory`, called by Process for fighter, computer and message history. Plan: Phase 4. Phase 3 may route it to the log. GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
-- `GUI script menu`: `TNullGUI.AddScriptMenu`/`RemoveScriptMenu`, called by Script on load and stop. Plan: Phase 4. GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
 - `MessageDlg with buttons other than OK (headless cannot answer)`: `TNullGUI.MessageDlg`. Every MessageDlg in core is OK-only: Database, Persistence, TCP, TWXExport and ScriptCmd `saveHelp`. Their text goes to stderr and the result is `mrOk`. Plan: the LCL dialog in Phase 4. GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
 - `SetForegroundWindow`: `TNullGUI.BringToFront`, called by `Database.SaveSector` on a bad sector index. Plan: Phase 4. GUI build: implemented by `gui/LclGUI.pas` (`TLclGUI`); the line remains for headless.
 - `script sound (PlaySound)`: `TNullGUI.PlaySound`, for the script `sound` command. Plan: a small per-OS backend in Phase 4. Headless keeps NotPorted (port-plan Phase 3).
@@ -19,3 +18,9 @@ One line per `NotPorted(...)` call: name, location, reason, plan.
 - `update check (WinInet request to twxu.twfm.net)`: `gui/FormMain.pas` `miUpdateCheckClick` (Help > Check for Updates, and the 25-minute `updateTimer`, once a day). The request is not made; the rest of the handler runs as when the original's request failed (nothing shown or written). Plan: owner decision (the service is upstream's; an HTTP client would be new code).
 - `Setup tray icon picker (PickIconDlg)`: `gui/FormSetup.pas` `TrayImageClick` off Windows (the shell's icon chooser, `SHELL32` ordinal 62). Windows keeps the original call. Plan: a small LCL chooser over the icons of `twxp.dll` (read with `gui/PEIcons.pas`).
 - Forms not in `TWXP.dpr`, left unported (dead code in the GUI program): `FormUpgrade` (registration upgrade, not used), `FormChangeIcon` (commented out in `TWXP.dpr`), `Debug`, `ScriptWindow.pas` (an older script window, superseded by `gui/FormScript.pas`; it has no `.dfm`), `FormCap`/`FormCapFind` (forms of the separate `CapEdit.dpr` capture editor). They stay in `Source/TWX27/` untouched.
+
+## By design in headless
+
+Not `NotPorted`: these have no counterpart without a GUI, nothing is lost, so they are silent no-ops in `TNullGUI` (each carries a `BY DESIGN` comment). The GUI build implements them (`gui/LclGUI.pas`).
+
+- Script menu maintenance: `TNullGUI.AddScriptMenu`/`RemoveScriptMenu` (core/TWXGUIIntf.pas), called by Script on every script load and stop. They keep the main form's per-script menu entries in step with the running scripts; headless has no main menu, and the running scripts are listed and stopped through the `$` menu as in the original.

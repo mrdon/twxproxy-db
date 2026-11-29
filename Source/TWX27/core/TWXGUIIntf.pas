@@ -234,12 +234,13 @@ end;
 
 procedure TNullGUI.AddScriptMenu(Script: TObject);
 begin
-  NotPorted('GUI script menu: no main menu in headless');
+  // BY DESIGN (docs/not-ported.md "By design in headless"): the main form's per-script menu
+  // entry only mirrors the running scripts, which headless shows through the `$` menu
 end;
 
 procedure TNullGUI.RemoveScriptMenu(Script: TObject);
 begin
-  NotPorted('GUI script menu: no main menu in headless');
+  // BY DESIGN: see AddScriptMenu
 end;
 
 function TNullGUI.MessageDlg(const Msg: string; DlgType: TMsgDlgType; Buttons: TMsgDlgButtons; HelpCtx: Longint): Integer;
