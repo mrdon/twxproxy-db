@@ -62,7 +62,10 @@ def provision_twxpd(a, prog, out, env):
     t0 = time.time()
     while not listening(PL.LISTEN_PORT):
         if p.poll() is not None or time.time() - t0 > 60:
+            rc = p.poll()
             stop(p)
+            perr.flush()
+            print('    twxpd rc=%s stderr: %s' % (rc, (out / 'provision-twxpd.stderr').read_text(errors='replace')[-500:]), flush=True)
             return 'twxpd-did-not-listen'
         time.sleep(0.2)
     time.sleep(0.5)
