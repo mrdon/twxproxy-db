@@ -62,6 +62,7 @@ type
     procedure TestBindFailureRaises;
     procedure TestNotConnectedSendsReturnZero;
     procedure TestNetWaitHandle;
+    procedure TestFreedBeforeFirstPoll;
     procedure TestNumericHostsNeedNoLookup;
     procedure TestLookupByNameUsesHelper;
     procedure TestSlowLookupKeepsLoopRunning;
@@ -489,12 +490,6 @@ begin
   end;
 end;
 
-procedure Step(const S: string);
-begin
-  WriteLn(StdErr, '  [DIAG NetWaitHandle] ', S);
-  Flush(StdErr);
-end;
-
 procedure TTestTWXNet.TestNetWaitHandle;
 var
   H: THandle;
@@ -502,36 +497,25 @@ var
   P: TPollFd;
 {$ENDIF}
 begin
-  Step('start');
   H := NetWaitHandle;
-  Step('got handle');
   AssertEquals('stable', Int64(H), Int64(NetWaitHandle));
 {$IF DEFINED(LINUX) or DEFINED(BSD)}
-  Step('bsd branch');
   AssertTrue('a pollable descriptor', H <> THandle(-1));
   StartServer;
-  Step('server');
   StartClient('127.0.0.1', FPort);
-  Step('client');
   AssertTrue(Pump('srv-connect'));
   AssertTrue(Pump('cli-connect'));
-  Step('connected');
   Pump('', 50);
   AssertEquals(4, FClient.Socket.SendText('ping'));
-  Step('sent');
   // a GUI loop waits on the descriptor, then runs NetPoll(0)
   P.fd := H;
   P.events := POLLIN;
   P.revents := 0;
-  Step('polling');
   AssertEquals('readable when data arrives', 1, fpPoll(@P, 1, 3000));
-  Step('polled');
   AssertTrue((P.revents and POLLIN) <> 0);
   AssertTrue('NetPoll(0) dispatches it', NetPoll(0));
-  Step('netpolled');
   AssertTrue(Pump('srv-read'));
   AssertEquals('ping', FServerGot);
-  Step('end');
 {$ELSEIF DEFINED(MSWINDOWS)}
   // a WSA event object every socket signals (WSAEventSelect), reset by each NetPoll
   AssertTrue('a waitable event', H <> THandle(-1));
@@ -557,6 +541,30 @@ begin
 {$ELSE}
   AssertTrue('select eventer: nothing to wait on', H = THandle(-1));
 {$ENDIF}
+end;
+
+procedure TTestTWXNet.TestFreedBeforeFirstPoll;
+var
+  I: Integer;
+  S: TServerSocket;
+begin
+  // sockets registered and freed with no poll in between (a connection dropped from an error
+  // handler, a server that is switched off at once): the eventer must keep nothing of them. On
+  // kqueue (macOS) their queued registrations pointed at freed handles and the next poll crashed.
+  for I := 1 to 20 do
+  begin
+    S := TServerSocket.Create(nil);
+    S.Port := FPort;
+    S.Active := TRUE;
+    S.Free;
+  end;
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  AssertEquals(4, FClient.Socket.SendText('ping'));
+  AssertTrue(Pump('srv-read'));
+  AssertEquals('ping', FServerGot);
 end;
 
 procedure TTestTWXNet.TestNumericHostsNeedNoLookup;
