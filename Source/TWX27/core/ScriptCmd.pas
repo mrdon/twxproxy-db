@@ -67,7 +67,8 @@ uses
   DateUtils,
   Math,
   TWXFiles,
-  TWXExtended; // port: script decimals are the original's x87 Extended, in software
+  TWXExtended, // port: script decimals are the original's x87 Extended, in software
+  TWXCollate; // port: Windows collation and Delphi string RTL (AnsiSameStr, StringReplace)
 
 const
   SCSectorParameterError = 'Sector parameter name cannot be longer than 10 characters';
