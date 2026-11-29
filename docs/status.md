@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 25 of 25) but verifier run 1 FAILED on `a4862be`; fixes in progress |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 26 of 26); verifier run 1 FAILED on `a4862be`, 7 of its 8 findings fixed, verifier run 2 pending |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -108,27 +108,31 @@ Open, carried forward:
 
 ## Phase 3 evidence (2026-11-29)
 
-Not done: verifier run 1 failed (2026-11-29, commit `a4862be`, artifacts `test-results/phase3/verifier-1/`). Its gate runs all passed and its own hand-driven sessions matched the original, but it found:
+Not done: verifier run 1 failed (2026-11-29, commit `a4862be`, artifacts `test-results/phase3/verifier-1/`). Its gate runs all passed and its own hand-driven sessions matched the original. Its findings and their state (verifier run 2 not yet run):
 
-1. Script `window` output is not routed to the menu or log (plan bullet not implemented).
-2. No XDG / Application Support data-directory option (plan bullet not implemented).
-3. `twxpd` dies with an unhandled exception on a settings file the original wrote with a garbage `StartupScripts.Strings` property (the original also fails on it); `docs/file-formats.md` wrongly says the property is never written.
-4. Structural comparison is too weak: changing every number the port sends, or dropping its last quarter of keys, still passes; the rare-shape rule leaves 91 of 3,886 distinct shapes compared in the z-bot case.
-5. `MENU_REDRAW` hid a port-only duplicate `Main> ` prompt in the Mombot case.
-6. `twxp.cfg`: the port writes a blank line between sections, the original none.
-7. A second `twxpd` on the same directory shares the database silently; `--listen-port` is ignored without `--create` (original not yet probed).
-8. Mombot startup is only covered up to its failed re-login.
+| # | Finding | State |
+|---|---|---|
+| 1 | Script `window` output not routed to the menu or log | fixed (`bf3f57d`): headless logs shown, text and closed to stderr |
+| 2 | No XDG / Application Support data-directory option | fixed (`c5becd0`): `twxpd --user-data`, refused on Windows |
+| 3 | `twxpd` dies with an unhandled exception on a settings file with a garbage `StartupScripts.Strings` property | fixed (`23f2df1`): message and exit 1, as the original also refuses it; `docs/file-formats.md` corrected. The GUI still dies on it |
+| 4 | Structural comparison too weak (changed numbers or dropped keys still passed) | fixed (`e6e889b`..`249789b`): exact comparison up to the first point where the two servers differ, totals, number-source check, one-run-only shapes fail unless a named random event; mutation self-test `tests/harness/script_selftest.py` misses 0 over 151 recorded case runs |
+| 5 | `MENU_REDRAW` hid a duplicate `Main> ` prompt | narrowed (`e6e889b`, `cd864b1`): a prompt is dropped only when the raw bytes show it was erased for server data, counted per side; the doubled prompt also occurs on the original |
+| 6 | `twxp.cfg` had a blank line between sections | fixed (`a430fe9`) |
+| 7 | A second `twxpd` on the same directory shared the database silently; `--listen-port` ignored without `--create` | fixed (`357a982`): an open database shows as in use; `/p PORT` is the original's switch for the listen port |
+| 8 | Mombot startup only covered up to its failed re-login | open: Mombot 4.7's re-login fails the same way on both proxies against this TWGS |
+
+Still weak after finding 4: roaming and dice-driven cases (1_Scout, 1_Trade, 2_WorldTrade, 2_WorldSSM, 2_MassUpgrade, 2_BuyDown, 2_Col, 2_MassColonise, 1_PortFast) are compared exactly only up to the first random draw (5 to 12 key chunks), then by shapes, totals within a tolerance and number sources.
 
 | Item | State | Evidence |
 |---|---|---|
 | Live comparison | 220 of 220 | `make verify-headless` on `7d3070e` plus the harness commits, orchestrator run (201 s of sessions); worker had 5 green runs in a row (`test-results/phase3/live-run{7..11}`). Earlier failures were harness faults or live randomness, now named normalisations (`PROGDIR`, `START_PAD`, `LIVE_NPC_TAIL`, `MENU_REDRAW`, `TRAILING_BLANKS`) |
 | Stored logins | match | original fills its own Setup form at image build, one snapshot per prepared player; port takes the same values on the command line; database headers identical (`test-results/phase3/creds/header-compare.json`) |
-| Scenario script tests | 24 of 25 cases pass | `make verify-scripts` on `a5c4beb`, orchestrator run, 1245 s (`test-results/phase3/scripts-full-a5c4beb`); live comparison 220 of 220 in the same run |
+| Scenario script tests | 26 of 26 cases pass | `make verify-scripts` on `249789b` plus the case fixes, orchestrator run, 1252 s: 25 passed in the run, `bot-base/z-login` failed on Zedbot's random motto announcement (it fires exactly when the script's own `getRnd` draw is 3) and passes on recompare with that named event (`test-results/phase3/scripts-final`, `final-recompare`). The run before it (`scripts-249789b`) had 2 harness failures, both fixed: a random haggling bonus line from the server, and an input-prompt pattern that missed a redrawn prompt. Mutation self-test: 0 applicable mutations missed |
 | Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`, `dny_quick_foton`: same terminal output, bytes to the game, files and database |
-| Structural cases | pass, weaker | trading, stealing, colonising, combat and bot cases roam or roll dice, so they compare line shapes and key tokens; shapes seen fewer than 3 times are ignored |
+| Structural cases | pass, weaker | trading, stealing, colonising, combat and bot cases roam or roll dice: exact up to the first random draw, then line shapes, totals and number sources (see above) |
 | `bot-base/z-login` | passes | was a port bug: an unread I/O error from a missing script made every later file read a no-op (`56a9649`); the same class fixed across core and GUI (`0874a80`, `619ad54`) with oracle probes `tests/traps/probes/h_ioerr*.ts` |
 | `trader/2_WorldTrade` | passes | 2 of 8 earlier runs failed on a random first move in the script (12% per side), not a port difference: server data identical up to the draw, all 352 move decisions legal on both sides (`test-results/phase3/wt-analysis`); the case now starts at the trade pair, 3 of 3 pass |
-| `hostile` scenario | 7 cases pass | photon, fighter-clearing, attack-prompt and ping scripts; only one photon script fires and none kills the alien |
+| `hostile` scenario | 8 cases pass | includes `$` typed at a script's open input prompt (ends the script on both proxies); photon, fighter-clearing, attack-prompt and ping scripts; only one photon script fires and none kills the alien |
 | Two-player case | ran | Wingman sends `zed help` over subspace on a second connection (registered TWGS, 4 connections) |
 | Open timing difference | under investigation | the port sends a 527-key burst in about 1.5 s, the original in 0.9 s; tolerated in the z-login case as `LONE_ESC_POS` |
 
