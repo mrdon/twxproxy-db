@@ -125,8 +125,16 @@ function HeadlessLoop: THeadlessEventLoop;
 
 procedure SetIOPoller(Poller: TIOPoller);
 
+type
+  TLoopExceptionHandler = procedure(E: TObject);
+
+var
+  // When assigned (a GUI build: Application.HandleException's dialog or log), HandleLoopException
+  // calls it instead of writing to stderr. It must not raise; anything it raises is swallowed.
+  LoopExceptionHandler: TLoopExceptionHandler = nil;
+
 // Application.HandleException: an exception escaping an event handler is reported (stderr in
-// headless) and the loop carries on.
+// headless, or LoopExceptionHandler) and the loop carries on.
 procedure HandleLoopException(E: TObject);
 
 // Core.PostNotification
@@ -193,6 +201,14 @@ procedure HandleLoopException(E: TObject);
 var
   Msg: string;
 begin
+  if Assigned(LoopExceptionHandler) then
+  begin
+    try
+      LoopExceptionHandler(E);
+    except
+    end;
+    Exit;
+  end;
   if (E is Exception) then
     Msg := Exception(E).Message
   else

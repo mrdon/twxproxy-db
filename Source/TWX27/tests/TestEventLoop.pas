@@ -20,6 +20,7 @@ type
     procedure Ev(Param: Pointer);
     procedure EvPostMore(Param: Pointer);
     procedure EvTerminate(Param: Pointer);
+    procedure EvRaise(Param: Pointer);
     procedure TickA(Sender: TObject);
     procedure TickB(Sender: TObject);
     procedure TickFreeSelf(Sender: TObject);
@@ -40,12 +41,24 @@ type
     procedure TestTimerFreesItself;
     procedure TestIntervalChangeRestarts;
     procedure TestTerminate;
+    procedure TestLoopExceptionHandler;
   end;
 
 implementation
 
 uses
   TWXPlat;
+
+var
+  Caught: string;
+  RaiseInHandler: Boolean;
+
+procedure RecordLoopException(E: TObject);
+begin
+  Caught := Caught + E.ClassName + ':' + Exception(E).Message + ';';
+  if RaiseInHandler then
+    raise Exception.Create('from the handler');
+end;
 
 procedure TTestEventLoop.SetUp;
 begin
@@ -302,6 +315,43 @@ begin
   FLoop.Run;
   AssertTrue(FLoop.Terminated);
   AssertEquals('term', FLog[0]);
+end;
+
+procedure TTestEventLoop.EvRaise(Param: Pointer);
+begin
+  FLog.Add('raise' + IntToStr(PtrInt(Param)));
+  raise EConvertError.Create('boom' + IntToStr(PtrInt(Param)));
+end;
+
+procedure TTestEventLoop.TestLoopExceptionHandler;
+begin
+  Caught := '';
+  RaiseInHandler := FALSE;
+  AssertFalse('unassigned by default', Assigned(LoopExceptionHandler));
+  LoopExceptionHandler := @RecordLoopException;
+  try
+    PostEvent(EvRaise, Pointer(1));
+    PostEvent(Ev, Pointer(2));
+    AssertEquals(2, ProcessPostedEvents);
+    AssertEquals('the handler got it, the loop carried on', 'EConvertError:boom1;', Caught);
+    AssertEquals('raise1,e2', FLog.CommaText);
+    // a handler that raises: swallowed, the loop still carries on
+    RaiseInHandler := TRUE;
+    PostEvent(EvRaise, Pointer(3));
+    PostEvent(Ev, Pointer(4));
+    AssertEquals(2, ProcessPostedEvents);
+    AssertEquals('EConvertError:boom1;EConvertError:boom3;', Caught);
+    AssertEquals('raise1,e2,raise3,e4', FLog.CommaText);
+  finally
+    LoopExceptionHandler := nil;
+    RaiseInHandler := FALSE;
+  end;
+  // default again: reported on stderr, the loop carries on
+  PostEvent(EvRaise, Pointer(5));
+  PostEvent(Ev, Pointer(6));
+  AssertEquals(2, ProcessPostedEvents);
+  AssertEquals('EConvertError:boom1;EConvertError:boom3;', Caught);
+  AssertEquals('raise1,e2,raise3,e4,raise5,e6', FLog.CommaText);
 end;
 
 initialization
