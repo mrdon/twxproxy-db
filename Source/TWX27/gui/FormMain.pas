@@ -35,6 +35,7 @@ uses
   LMessages,
   DateUtils,
   Classes,
+  TWXGUIIntf,
   Graphics,
   Controls,
   Forms,
@@ -147,8 +148,6 @@ const
     LoadingScript : Boolean;
     FProgramDir   : string;
 
-    LargeIcon: HIcon;
-    SmallIcon: HIcon;
     Icon :Ticon;
     popupVisable : Boolean;
 
@@ -159,6 +158,7 @@ const
   public
     procedure LoadTrayIcon(const Value : string);
     constructor Create(AOwner : TComponent); override;
+    destructor Destroy; override;
 
     procedure AddWarp(var S : TSector; W : Word);
     procedure SetToolTip(ToolTip : string);
@@ -181,7 +181,11 @@ uses
   TWXExport,
   Ansi,
   inifiles,
-  strutils;
+  strutils,
+  TWXFiles,
+  TWXPlat,
+  PEIcons,
+  Types;
 
 {$R *.lfm}
 
@@ -205,6 +209,21 @@ begin
 
   LoadBotMenu();
   LoadQuickMenu();
+
+  // Port: a VCL TTrayIcon without an icon shows Application.Icon (the exe's MAINICON); the LCL
+  // one shows nothing. Same default here (the form's icon where the program has no icon).
+  if (Application.Icon <> nil) and not Application.Icon.Empty then
+    trayIcon.Icon.Assign(Application.Icon)
+  else
+    trayIcon.Icon.Assign(Self.Icon);
+end;
+
+destructor TfrmMain.Destroy;
+begin
+  // Port: freed here, not in miExitClick (the original freed it there and the shutdown's
+  // CloseDatabase -> LoadTrayIcon then used the freed icon, docs/decisions.md)
+  Icon.Free;
+  inherited;
 end;
 
 //function SHGetImageList(iImageList: Integer; const riid: TGUID;
@@ -226,7 +245,7 @@ var
    SectionList,
    ScriptList  : TStringList;
 begin
-  IniFile := TIniFile.Create(FProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
 
   try
@@ -268,7 +287,7 @@ var
   dirList    : TStringList;
   Item       : TMenuItem;
 begin
-  IniFile := TIniFile.Create(FProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   dirList := TStringList.Create;
   dirList.Sorted := true;
@@ -416,7 +435,7 @@ end;
 
 procedure TfrmMain.LoadTrayIcon(const Value : string);
 var
-    FileName : PChar;
+    FileName : string;
     Index : Integer;
     StringList : TStringList;
 begin
@@ -429,19 +448,19 @@ begin
 
     if StringList.Count = 3 then
     begin
-      FileName := Pchar(StringList[0] + ':' + StringList[1]);
+      FileName := StringList[0] + ':' + StringList[1];
       Index := StrToInt(StringList[2]);
     end
   finally
     StringList.Free;
   end;
 
-  If ExtractIconEx( FileName, Index, LargeIcon, SmallIcon, 1) > 0 Then
+  // Port: ExtractIconEx(FileName, Index, LargeIcon, SmallIcon, 1) -> PEIcons, which reads the
+  // same icon resource of the same file on every OS; the small (16x16) image goes to the tray
+  If LoadPEIcon(ResolvePath(FileName), Index, Icon) Then
   Begin;
-    Icon.Handle := SmallIcon;
+    Icon.Current := Icon.GetBestIndexForSize(Types.Size(16, 16));
     trayIcon.Icon := Icon;
-    trayIcon.IconIndex := Index;
-    trayIcon.Refresh;
   End;
 end;
 
@@ -463,9 +482,7 @@ end;
 procedure TfrmMain.miExitClick(Sender: TObject);
 begin
   // Exit program
-  DestroyIcon(LargeIcon);
-  DestroyIcon(SmallIcon);
-  Icon.Free;
+  // Port: no DestroyIcon (no icon handles); Icon is freed in Destroy (see there)
 
   Application.Terminate;
 end;
@@ -499,11 +516,11 @@ var
 begin
   if (LoadingScript) then
   begin
-    SetForegroundWindow(Application.Handle);
+    Application.BringToFront; // SetForegroundWindow(Application.Handle)
     Exit;
   end;
 
-  OpenDialog.InitialDir := FProgramDir + '\Scripts\';
+  OpenDialog.InitialDir := ResolvePath(FProgramDir + '\Scripts\');
   OpenDialog.Filter := 'TW script (*.ts, *.cts)|*.ts;*.cts';
   OpenDialog.Filename := 'script.ts';
   OpenDialog.Title := 'Load Script';
@@ -612,7 +629,7 @@ end;
 procedure TfrmMain.miPlayLogClick(Sender: TObject);
 begin
   // play back a log file
-  OpenDialog.InitialDir := FProgramDir + '\Logs\';
+  OpenDialog.InitialDir := ResolvePath(FProgramDir + '\Logs\');
   OpenDialog.Filter := 'Binary capture files (*.cap)|*.cap|All files (*.*)|*.*';
   OpenDialog.Filename := '';
   OpenDialog.Title := 'Play Capture File';
@@ -956,61 +973,32 @@ end;
 
 procedure TfrmMain.miHelpScriptClick(Sender: TObject);
 begin
-  ShellExecute(0, nil, PChar('script.html'), nil, nil, SW_NORMAL);
+  OpenDocument(ResolvePath('script.html')); // ShellExecute(0, nil, 'script.html', ...)
 end;
 
 procedure TfrmMain.miHelpPack2Click(Sender: TObject);
 begin
-  ShellExecute(0, nil, PChar('pack2.html'), nil, nil, SW_NORMAL);
+  OpenDocument(ResolvePath('pack2.html')); // ShellExecute(0, nil, 'pack2.html', ...)
 end;
 
 procedure TfrmMain.miUpdateCheckClick(Sender: TObject);
 var
   IniFile   : TIniFile;
-  NetHandle : HINTERNET;
-  UrlHandle : HINTERNET;
-  Buffer    : array[0..1024] of Char;
-  BytesRead : dWord;
   Result,
   Update,
   BotName   : string;
 begin
-  IniFile := TIniFile.Create(FProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   Result := '';
-  NetHandle := InternetOpen('Delphi 5.x', INTERNET_OPEN_TYPE_PRECONFIG, nil, nil, 0);
 
   try
     Update := IniFile.ReadString('TWX Proxy', 'Upgrade', '---');
 
-
-  if Assigned(NetHandle) then
-  begin
-    if TWXInterpreter.ActiveBot <> '' then
-      UrlHandle := InternetOpenUrl(NetHandle, PChar('http://twxu.twfm.net/?TWX27=' + Update + '&u=' + TWXDatabase.DBHeader.LoginName + '&' + TWXInterpreter.ActiveBotAlias + '=' + TWXInterpreter.ActiveBotName), nil, 0, INTERNET_FLAG_RELOAD, 0)
-    else
-      UrlHandle := InternetOpenUrl(NetHandle, PChar('http://twxu.twfm.net/?TWX27=' + Update + '&u=' + TWXDatabase.DBHeader.LoginName), nil, 0, INTERNET_FLAG_RELOAD, 0);
-
-
-    if Assigned(UrlHandle) then
-    begin
-      FillChar(Buffer, SizeOf(Buffer), 0);
-      repeat
-        Result := Result + Buffer;
-        FillChar(Buffer, SizeOf(Buffer), 0);
-        InternetReadFile(UrlHandle, @Buffer, SizeOf(Buffer), BytesRead);
-      until BytesRead = 0;
-      InternetCloseHandle(UrlHandle);
-    end
-    else
-      { UrlHandle is not valid. Raise an exception. }
-      //raise Exception.CreateFmt('Cannot open URL %s', [Url]);
-
-    InternetCloseHandle(NetHandle);
-  end;
-  //else
-    { NetHandle is not valid. Raise an exception }
-    //raise Exception.Create('Unable to initialize Wininet');
+  // Port: the WinInet request (InternetOpenUrl 'http://twxu.twfm.net/?TWX27=' + Update + '&u=' +
+  // login name [+ '&' + bot alias + '=' + bot name]) is not ported. An empty answer is what the
+  // original got whenever the request failed: nothing is shown or written.
+  NotPorted('update check (WinInet request to twxu.twfm.net)');
 
   if Result <> '' then
   begin
@@ -1026,7 +1014,7 @@ begin
           if Application.MessageBox('An updated verion of TWX Proxy is available.'  + endl +
           'Would you like to download it now?',
 			    'Checking for Updates', MB_YESNO) = IDYES then
-          ShellExecute(Handle,'open','https://github.com/TW2002/TWXP/wiki',nil,nil, SW_SHOWNORMAL) ;
+          OpenURL('https://github.com/TW2002/TWXP/wiki'); // ShellExecute(Handle, 'open', ...)
         end;
       end
       else
@@ -1051,7 +1039,7 @@ end;
 procedure TfrmMain.miUpdateNowClick(Sender: TObject);
 begin
   miUpdateNow.Visible := False;
-  ShellExecute(Handle,'open','https://github.com/TW2002/TWXP/wiki',nil,nil, SW_SHOWNORMAL) ;
+  OpenURL('https://github.com/TW2002/TWXP/wiki'); // ShellExecute(Handle, 'open', ...)
 end;
 
 // ************************************************************************
@@ -1060,7 +1048,7 @@ end;
 
 procedure TfrmMain.trayIconDblClick(Sender: TObject);
 begin
-  SetForegroundWindow(Application.Handle);
+  Application.BringToFront; // SetForegroundWindow(Application.Handle)
 
   if TWXGUI.Connected then
     miLoadClick(Sender)
@@ -1074,7 +1062,7 @@ var
    IniFile     : TIniFile;
    LastUpdateCheck : String;
 begin
-  IniFile := TIniFile.Create(FProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   try
     LastUpdateCheck := IniFile.ReadString('TWX Proxy', 'LastUpdateCheck', '');
@@ -1096,7 +1084,7 @@ end;
 
 procedure TfrmMain.trayIconClick(Sender: TObject);
 begin
-  SetForegroundWindow(Application.Handle);
+  Application.BringToFront; // SetForegroundWindow(Application.Handle)
 end;
 
 procedure TfrmMain.AddBotMenu(BotName: string; ScriptName: string);
@@ -1212,7 +1200,7 @@ procedure TfrmMain.popupShown(Sender: TObject);
 var
   IniFile   : TIniFile;
 begin
-  IniFile := TIniFile.Create(FProgramDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   try
     if IniFile.ReadString('TWX Proxy', 'UpdateAvailable', '') = 'True' then

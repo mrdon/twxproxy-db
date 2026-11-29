@@ -67,7 +67,7 @@ type
 implementation
 
 uses
-  SysUtils, Utility, Types, inifiles;
+  SysUtils, Utility, Types, inifiles, TWXFiles;
 
 function StrToFontStyle (S: string) : tFontStyles;
 const
@@ -106,7 +106,7 @@ begin
 
   // This is not firing. I do not think the canvas can receivee focus.
     FBackground := clBlack;
-    Paint;
+    Invalidate; // Port: was Paint (an LCL canvas can only be drawn from a paint message)
   //end;
 end;
 
@@ -137,7 +137,7 @@ begin
   BorderStyle := bsSizeable;
   Color := clRed;
 
-  IniFile := TIniFile.Create(GetCurrentDir + '\twxp.cfg');
+  IniFile := TIniFile.Create(ResolvePath(GetCurrentDir + '\twxp.cfg'));
   try
     FForeGround := StringToColor(IniFile.ReadString('Window Style', 'Foreground', 'clBlack'));
     FBackground := StringToColor(IniFile.ReadString('Window Style', 'Background', 'clWhite'));
@@ -244,7 +244,7 @@ begin
   if Background <> '' then
     FBackground := StringToColor(Background);
 
-  Paint;
+  Invalidate; // Port: was Paint (see FormKeyDown)
 end;
 
 procedure TScriptWindow.Font(FontName, FontStyle : string; FontSize: Integer);
@@ -256,7 +256,7 @@ begin
   if FontStyle <> '' then
     FFontStyle  := StrToFontStyle(FontStyle);
 
-  Paint;
+  Invalidate; // Port: was Paint (see FormKeyDown)
 end;
 
 procedure TScriptWindow.Image(ImageName: string; TileImage, StretchImaage: Boolean);
@@ -277,20 +277,20 @@ procedure TScriptWindow.Append (Text: string);
 begin
   Text := StringReplace(Text, #10, '', [rfReplaceAll]);
   FTextContent := FTextContent + Text;
-  Paint;
+  Invalidate; // Port: was Paint (see FormKeyDown)
 end;
 
 procedure TScriptWindow.Clear ();
 begin
   FTextContent := '';
-  Paint;
+  Invalidate; // Port: was Paint (see FormKeyDown)
 end;
 
 procedure TScriptWindow.SetTextContent(Value : string);
 begin
   FTextContent := StringReplace(Value, #10, '', [rfReplaceAll]);
   FTextContent := Value;
-  Paint;
+  Invalidate; // Port: was Paint (see FormKeyDown)
 end;
 
 procedure TScriptWindow.Paint;
@@ -298,7 +298,7 @@ procedure TScriptWindow.Paint;
   //Colors: array[boolean] of TColor = (clMoneyGreen, clSkyBlue);
   //Colors: array[Integer] of TColor = ($000000, $000080), $008000, $800000);
 var
-  I, Line, Run, X , Y: Integer;
+  I, LineIdx, Run, X , Y: Integer;
   Lines, Runs: TStringList;
   S, Code: string;
   Color: TColor;
@@ -326,13 +326,13 @@ begin
 
       S := StringReplace(FTextContent, #13, ' ' + #13, [rfReplaceAll]);
       ExtractStrings([#13], [], PChar(S), Lines);
-      for Line := 0 to Lines.Count - 1 do
+      for LineIdx := 0 to Lines.Count - 1 do
       Begin
         x := 6;
-        y := 6 + Line * TextHeight('A');
+        y := 6 + LineIdx * TextHeight('A');
 
         //S := StringReplace(Lines[Line], #10 + '~', '~', [rfReplaceAll]);
-        S := '!' + Lines[Line];
+        S := '!' + Lines[LineIdx];
         Runs.Clear;
         ExtractStrings(['~'], [], PChar(S), Runs);
         for Run := 0 to Runs.Count - 1 do

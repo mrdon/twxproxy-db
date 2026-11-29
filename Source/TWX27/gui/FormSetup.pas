@@ -157,7 +157,9 @@ type
 
   end;
 
+{$IFDEF WINDOWS}
   Function PickIconDlgW(OwnerWnd: HWND; lpstrFile: PWideChar; var nMaxFile: LongInt; var lpdwIconIndex: LongInt): LongBool; stdcall; external 'SHELL32.DLL' index 62;
+{$ENDIF}
 
 implementation
 
@@ -167,7 +169,11 @@ uses
   Global,
   Utility,
   GUI,
-  Ansi;
+  Ansi,
+  TWXFiles,
+  TWXPlat,
+  PEIcons,
+  Types;
 
 var
   Edit : Boolean;
@@ -195,8 +201,10 @@ begin
   TrayImage.Enabled := FALSE;
   FAuthenticate := FALSE;
   // EP - Temp Win7 Dialog workaround
+{$IFDEF WINDOWS}
   if Win32MajorVersion > 5 then
     OpenDialog.Options := [ofOldStyleDialog];
+{$ENDIF}
 
   // populate form from system setup
   tbBubbleSize.Text := IntToStr(TWXBubble.MaxBubbleSize);
@@ -290,7 +298,7 @@ begin
       FileOpen := FALSE;
 
       try
-        AssignFile(F, Link^.Filename);
+        AssignFile(F, ResolvePath(Link^.Filename));
         Reset(F, 1);
         FileOpen := TRUE;
         BlockRead(F, Link^.DataHeader, SizeOf(TDataHeader));
@@ -356,7 +364,7 @@ begin
         FileOpen := FALSE;
 
         try
-          AssignFile(F, TDatabaseLink(DataLinkList[I]^).Filename);
+          AssignFile(F, ResolvePath(TDatabaseLink(DataLinkList[I]^).Filename));
           Reset(F, 1);
           FileOpen := TRUE;
           BlockWrite(F, TDatabaseLink(DataLinkList[I]^).DataHeader, SizeOf(TDataHeader));
@@ -535,7 +543,6 @@ var
   I        : Integer;
   Head     : PDataHeader;
   DoCreate : Boolean;
-  HFileRes : HFILE;
 
 begin
   // verify values
@@ -670,18 +677,17 @@ begin
       TWXDatabase.CloseDataBase;
 
     // MB - check to see if the database is open in another instance
-    HFileRes := CreateFile(PChar(S),GENERIC_READ or GENERIC_WRITE,0,nil,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-    if HFileRes = INVALID_HANDLE_VALUE then
+    // Port: CreateFile(S, GENERIC_READ or GENERIC_WRITE, 0 (no sharing), ...) -> FileOpenExclusive
+    if not FileOpenExclusive(ResolvePath(S)) then
     Begin
       MessageDlg('Error - Database is locked by another instance.', mtWarning, [mbOK], 0);
       Exit;
     End;
-    CloseHandle(HFileRes);
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Reszing database: ' + ANSI_7 + S);
     SetCurrentDir(FProgramDir);
-    DeleteFile(S);
+    DeleteFile(ResolvePath(S));
 
       // create new database
       Head := GetBlankHeader;
@@ -741,10 +747,9 @@ end;
 
 procedure TfrmSetup.LoadIconImage(IconFile: String);
 var
-    FileName : PChar;
+    FileName : string;
     Index : Integer;
-    LargeIcon: HIcon;
-    SmallIcon: HIcon;
+    LargeIcon: TIcon;
     StringList : TStringList;
 begin
   //FileName := '%SystemRoot%\system32\Shell32.dll';
@@ -756,26 +761,33 @@ begin
 
     if StringList.Count = 3 then
     begin
-      FileName := Pchar(StringList[0] + ':' + StringList[1]);
+      FileName := StringList[0] + ':' + StringList[1];
       Index := StrToInt(StringList[2]);
     end
   finally
     StringList.Free;
   end;
 
-  If ExtractIconEx( FileName, Index, LargeIcon, SmallIcon, 1) > 0 Then
+  // Port: ExtractIconEx + DrawIconEx(32x32) -> PEIcons (same icon resource, every OS), the large
+  // (32x32) image drawn the same way
+  LargeIcon := TIcon.Create;
+  try
+  If LoadPEIcon(ResolvePath(FileName), Index, LargeIcon) Then
   Begin;
+    LargeIcon.Current := LargeIcon.GetBestIndexForSize(Types.Size(32, 32));
     TrayImage.Canvas.Pen.Color := clBtnFace;
     TrayImage.Canvas.Brush.Color := clBtnFace;
     TrayImage.Canvas.FillRect(Rect(0,0,32,32));
 
-    DrawIconEx(TrayImage.Canvas.Handle, 0, 0, LargeIcon, 32, 32, 0, 0, DI_NORMAL);
+    TrayImage.Canvas.StretchDraw(Rect(0, 0, 32, 32), LargeIcon);
   End;
-  DestroyIcon(LargeIcon);
-  DestroyIcon(SmallIcon);
+  finally
+    LargeIcon.Free;
+  end;
 end;
 
 procedure TfrmSetup.TrayImageClick(Sender: TObject);
+{$IFDEF WINDOWS}
 var
   FileName :  array[0..MAX_PATH - 1] of WideChar;
   Size, Index: LongInt;
@@ -788,6 +800,12 @@ begin
     LoadIconImage(FIconFile);
   end;
 end;
+{$ELSE}
+begin
+  // the shell's icon picker (SHELL32 PickIconDlg) exists only on Windows
+  NotPorted('Setup tray icon picker (PickIconDlg)');
+end;
+{$ENDIF}
 
 procedure TfrmSetup.btnAddClick(Sender: TObject);
 begin
@@ -871,7 +889,6 @@ var
   I, Result : Integer;
   S, DB     : string;
   Head      : PDataHeader;
-  HFileRes  : HFILE;
 begin
   if (cbGames.ItemIndex > -1) then
   begin
@@ -899,21 +916,20 @@ begin
       TWXDatabase.CloseDataBase;
 
     // MB - check to see if the database is open in another instance
-    HFileRes := CreateFile(PChar(S),GENERIC_READ or GENERIC_WRITE,0,nil,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-    if HFileRes = INVALID_HANDLE_VALUE then
+    // Port: CreateFile(S, GENERIC_READ or GENERIC_WRITE, 0 (no sharing), ...) -> FileOpenExclusive
+    if not FileOpenExclusive(ResolvePath(S)) then
     Begin
       MessageDlg('Error - Database is locked by another instance.', mtWarning, [mbOK], 0);
       Exit;
     End;
-    CloseHandle(HFileRes);
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Reseting database: ' + ANSI_7 + S);
     SetCurrentDir(FProgramDir);
-    DeleteFile(S);
+    DeleteFile(ResolvePath(S));
 
     try
-      DeleteFile('data\' + cbGames.Text + '.cfg');
+      DeleteFile(ResolvePath('data\' + cbGames.Text + '.cfg'));
     except
       // don't throw an error if couldn't delete .cfg file
     end;
@@ -939,7 +955,6 @@ procedure TfrmSetup.btnDeleteClick(Sender: TObject);
 var
   Result       : Integer;
   S, DB, Name  : string;
-  HFileRes     : HFILE;
 begin
   if (cbGames.ItemIndex > -1) then
   begin
@@ -957,21 +972,20 @@ begin
       TWXDatabase.CloseDataBase;
 
     // MB - check to see if the database is open in another instance
-    HFileRes := CreateFile(PChar(S),GENERIC_READ or GENERIC_WRITE,0,nil,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);
-    if HFileRes = INVALID_HANDLE_VALUE then
+    // Port: CreateFile(S, GENERIC_READ or GENERIC_WRITE, 0 (no sharing), ...) -> FileOpenExclusive
+    if not FileOpenExclusive(ResolvePath(S)) then
     Begin
       MessageDlg('Error - Database is locked by anither instance.', mtWarning, [mbOK], 0);
       Exit;
     End;
-    CloseHandle(HFileRes);
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Deleting database: ' + ANSI_7 + S);
     SetCurrentDir(FProgramDir);
-    DeleteFile(S);
+    DeleteFile(ResolvePath(S));
 
     try
-      DeleteFile('data\' + cbGames.Text + '.cfg');
+      DeleteFile(ResolvePath('data\' + cbGames.Text + '.cfg'));
     except
       // don't throw an error if couldn't delete .cfg file
     end;
@@ -991,7 +1005,7 @@ begin
 
     // mb - delete script data
     ClearScriptData(Name);
-    RemoveDir(FProgramDir + '\data\' + Name);
+    RemoveDir(ResolvePath(FProgramDir + '\data\' + Name));
   end;
 end;
 
@@ -1008,23 +1022,23 @@ begin
     try
       if findfirst(FProgramDir + '\*_' + Name + '*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(searchFile.Name);
+        DeleteFile(ResolvePath(searchFile.Name));
       until FindNext(searchFile) <> 0;
       FindClose(searchFile);
 
       if findfirst(FProgramDir + '\data\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(FProgramDir + '\data\' + Name + '\' + searchFile.Name);
+        DeleteFile(ResolvePath(FProgramDir + '\data\' + Name + '\' + searchFile.Name));
       until FindNext(searchFile) <> 0;
       FindClose(searchFile);
       //RemoveDir(FProgramDir + '\data\' + Name);
 
       if findfirst(FProgramDir + '\scripts\Mombot\Games\' + Name + '\*.*', faAnyFile, searchFile) = 0 then
       repeat
-        DeleteFile(FProgramDir + '\scripts\Mombot\Games\' + Name + '\' + searchFile.Name);
+        DeleteFile(ResolvePath(FProgramDir + '\scripts\Mombot\Games\' + Name + '\' + searchFile.Name));
       until FindNext(searchFile) <> 0;
       FindClose(searchFile);
-      RemoveDir(FProgramDir + '\scripts\Mombot\Games\' + Name);
+      RemoveDir(ResolvePath(FProgramDir + '\scripts\Mombot\Games\' + Name));
     finally
       FindClose(searchFile);
     end;
@@ -1075,7 +1089,7 @@ end;
 
 procedure TfrmSetup.btnAddAutoRunClick(Sender: TObject);
 begin
-  OpenDialog.InitialDir := FProgramDir + '\Scripts\';
+  OpenDialog.InitialDir := ResolvePath(FProgramDir + '\Scripts\');
 
   if (OpenDialog.Execute) then
   begin

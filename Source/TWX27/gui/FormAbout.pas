@@ -26,7 +26,7 @@ unit FormAbout;
 interface
 
 uses
-  LCLIntf, LCLType, LMessages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
+  LCLIntf, LCLType, LMessages, SysUtils, Classes, TWXGUIIntf, Graphics, Controls, Forms, Dialogs,
   ExtCtrls, StdCtrls;
 
 type
@@ -46,6 +46,13 @@ implementation
 
 uses
   GUI;
+
+const
+  // Port: the original's `Version` resolved to Windows.pas's constant version = 'version.dll'
+  // (the DLL name of the version API), so its About box reads "TWX Proxy vversion.dll" (seen in
+  // the 2.7.00a oracle, test-results/phase4/reference/about.png). Kept as observed; the owner
+  // may decide to show ProgramVersion + release letter ('2.7.00a') instead.
+  Version = 'version.dll';
 
 {$R *.lfm}
 
