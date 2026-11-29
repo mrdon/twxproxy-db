@@ -1,0 +1,17 @@
+{
+ "comment": "Differences between the original .dfm files (e38486e) and the port's .lfm files that are legitimate. Read by tests/gui/check_forms.py; every entry needs a reason. Anything not listed here fails the check.",
+ "allow": [
+  {"form": "*", "component": "frm*", "kind": "prop", "prop": "OldCreateOrder",
+   "reason": "VCL-only form streaming flag; the LCL has no such property (tests/gui/dfm2lfm.py)"},
+  {"form": "*", "component": "frm*", "kind": "prop", "prop": "TextHeight",
+   "reason": "VCL design-time text metric; the LCL has no such property (tests/gui/dfm2lfm.py)"},
+  {"form": "FormSetup", "component": "tab*", "kind": "prop", "prop": "Explicit*",
+   "reason": "Delphi 2006+ design-time explicit bounds of hidden tab sheets (all 0); not an LCL property"},
+  {"form": "FormHistory", "component": "memComHistory", "kind": "class-mapped",
+   "reason": "the LCL has no TRichEdit; the computer history is only used as a plain read-only line list (Lines.Add/Clear, Font, Color), which TMemo provides"},
+  {"form": "FormHistory", "component": "clrHistory", "kind": "prop", "prop": "Ctl3D",
+   "reason": "TColorDialog.Ctl3D does not exist in the LCL (the native dialog has no 3D option)"},
+  {"form": "FormMain", "component": "mnuPopup", "kind": "event", "prop": "OnChange",
+   "reason": "TMenu.OnChange is protected in the LCL's TPopupMenu (published only in TMainMenu), so the .lfm cannot stream it; TfrmMain.Create binds the same handler popupChanged in code"}
+ ]
+}
