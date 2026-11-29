@@ -239,9 +239,15 @@ begin
   Reset(FPlayLogFile, 1);
 
   if (IOResult <> 0) then
+  begin
+    if TraceOn then
+      Trace.Rec('capture.play_failed', ['file', Filename, 'resolved', ResolvePath(Filename)]);
     TWXServer.ClientMessage('Unable to open capture file ''' + LogFileName + ''' for play.')
+  end
   else
   begin
+    if TraceOn then
+      Trace.Rec('capture.play_start', ['file', Filename, 'resolved', ResolvePath(Filename)]);
     TWXServer.ClientMessage('Beginning playback of capture file: ' + ANSI_7 + Filename + endl + ANSI_15 + 'Press any key to terminate.');
     FPlayingLog := True;
 
@@ -256,6 +262,8 @@ end;
 procedure TModLog.EndPlayLog;
 begin
   if (FPlayingLog) then begin
+    if TraceOn then
+      Trace.Rec('capture.play_end', []);
     FPlayingLog := False;
     FLastPlayTime := 0;
     LogTimer.Enabled := False;
@@ -313,12 +321,16 @@ begin
     TWXServer.ClientMessage('Unable to open log file - logging has been disabled. ' + endl +
                              'File: ' + LogFileName + '        IOResult: = ' + IntToStr(IOResult));
     LogData := FALSE;
+    if TraceOn then
+      Trace.Rec('log.open_failed', ['file', LogFileName, 'resolved', ResolvePath(LogFileName)]);
   end
   else
   begin
     LogData := TRUE;
     FLogFileOpen := TRUE;
     FLastLog := Now;
+    if TraceOn then
+      Trace.Rec('log.open', ['file', LogFileName, 'resolved', ResolvePath(LogFileName)]);
   end;
   {$I+}
 end;
@@ -328,6 +340,8 @@ begin
   if not (LogFileOpen) then
     Exit;
 
+  if TraceOn then
+    Trace.Rec('log.close', ['file', LogFileName]);
   {$I-}
   CloseFile(FLogFile);
   FLogFileOpen := FALSE;

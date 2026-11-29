@@ -189,6 +189,8 @@ var
   Sects  : array of TExportSector;
   Sector : TSector;
 begin
+  if TraceOn then
+    Trace.Rec('export.start', ['file', Filename, 'resolved', ResolveCreatePath(Filename)]);
   CopyMemory(@(Head.id), PChar('TWEX'), 4);
   Head.time_created := htonl(ConvertToCTime(XNow));
   Head.ver := htonl(1);
@@ -330,6 +332,8 @@ var
   end;
 
 begin
+  if TraceOn then
+    Trace.Rec('import.start', ['file', Filename, 'resolved', ResolvePath(Filename), 'keep_recent', KeepRecent]);
   AssignFile(F, ResolvePath(Filename));
   Reset(F, 1);
 

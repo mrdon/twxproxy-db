@@ -147,6 +147,7 @@ uses
 {$IFDEF UNIX}
   BaseUnix,
 {$ENDIF}
+  TWXTrace,
   TWXCollate;
 
 {$I TWXFileNameTables.inc}
@@ -848,7 +849,7 @@ begin
 end;
 {$ENDIF}
 
-function RenameFile(const OldName, NewName: string): Boolean;
+function RenameFileCore(const OldName, NewName: string): Boolean;
 {$IFDEF UNIX}
 var
   Src, Dst: string;
@@ -871,7 +872,15 @@ begin
 end;
 {$ENDIF}
 
-function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
+function RenameFile(const OldName, NewName: string): Boolean;
+begin
+  Result := RenameFileCore(OldName, NewName);
+  if TraceOn then
+    Trace.Rec('file.rename', ['from', OldName, 'to', NewName, 'from_resolved', ResolvePath(OldName),
+      'to_resolved', ResolvePath(NewName), 'ok', Result]);
+end;
+
+function CopyFileCore(const Source, Dest: string; FailIfExists: Boolean): Boolean;
 var
   Src, Dst: TFileStream;
   RealDest: string;
@@ -897,6 +906,14 @@ begin
   except
     Result := FALSE; // CopyFile reports failure, it does not raise
   end;
+end;
+
+function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
+begin
+  Result := CopyFileCore(Source, Dest, FailIfExists);
+  if TraceOn then
+    Trace.Rec('file.copy', ['from', Source, 'to', Dest, 'from_resolved', ResolvePath(Source),
+      'to_resolved', ResolvePath(Dest), 'fail_if_exists', FailIfExists, 'ok', Result]);
 end;
 
 procedure SetStringsText(List: TStrings; const Value: string);
@@ -946,6 +963,9 @@ begin
     Err := GetLastOSError;
     if DirectoryExists(Real) then
       Err := {$IFDEF UNIX}ESysEISDIR{$ELSE}5{$ENDIF}; // Windows: ERROR_ACCESS_DENIED
+    if TraceOn then
+      Trace.Rec('file.read', ['file', FileName, 'resolved', Real, 'ok', FALSE, 'oserror', Err,
+        'text', OSErrorMessage(Err, Real)]);
     raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(Real), OSErrorMessage(Err, Real)]);
   end;
 
@@ -959,6 +979,8 @@ begin
     FileClose(H);
   end;
 
+  if TraceOn then
+    Trace.Rec('file.read', ['file', FileName, 'resolved', Real, 'ok', TRUE, 'bytes', Length(S)]);
   SetStringsText(List, S);
 end;
 
@@ -981,8 +1003,13 @@ begin
   if (H = THandle(-1)) then
   begin
     Err := GetLastOSError;
+    if TraceOn then
+      Trace.Rec('file.write', ['file', FileName, 'resolved', Real, 'ok', FALSE, 'oserror', Err,
+        'text', OSErrorMessage(Err, Real)]);
     raise EFCreateError.CreateFmt('Cannot create file "%s". %s', [Real, OSErrorMessage(Err, Real)]);
   end;
+  if TraceOn then
+    Trace.Rec('file.write', ['file', FileName, 'resolved', Real, 'ok', TRUE, 'bytes', Length(S)]);
   Stream := THandleStream.Create(H);
   try
     if (Length(S) > 0) then

@@ -147,6 +147,7 @@ implementation
 
 uses
   SysUtils,
+  TWXTrace,
   TWXPlat;
 
 var
@@ -201,6 +202,8 @@ procedure HandleLoopException(E: TObject);
 var
   Msg: string;
 begin
+  if TraceOn then
+    Trace.Rec('loop.exception', ['class', E.ClassName, 'message', TraceExc(E)]);
   if Assigned(LoopExceptionHandler) then
   begin
     try

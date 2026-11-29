@@ -525,6 +525,8 @@ begin
   if (DataBaseOpen) then
     Exit;
 
+  if TraceOn then
+    Trace.Rec('db.open', ['file', Filename, 'resolved', ResolvePath(Filename), 'listen_port_arg', ListenPort]);
   TWXServer.Broadcast(endl + ANSI_15 + 'Loading database: ' + ANSI_7 + Filename + endl);
   FDataFilename := Filename;
   SetCurrentDir(ResolvePath(FProgramDir));
@@ -537,6 +539,8 @@ begin
 
   if (IOResult <> 0) then
   begin
+    if TraceOn then
+      Trace.Rec('db.open_failed', ['file', Filename, 'why', 'does not exist (or cannot be opened)']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Warning: This database does not exist.  No data will be saved/retrieved' + ANSI_7 + endl);
     CloseDatabase;
     Exit;
@@ -549,6 +553,8 @@ begin
     BlockRead(DataFile, FDBHeader, SizeOf(TDataHeader));
   except
     // MB - added trap to catch an attempt to open a database without a header
+    if TraceOn then
+      Trace.Rec('db.open_failed', ['file', Filename, 'why', 'unable to load the database header']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Error: Unable yo load database header.' + ANSI_7 + endl);
     CloseDatabase;
     Exit
@@ -556,6 +562,8 @@ begin
 
   if (DBHeader.ProgramName <> 'TWX DATABASE') then
   begin
+    if TraceOn then
+      Trace.Rec('db.open_failed', ['file', Filename, 'why', 'corrupted: wrong program name in the header']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Warning: This database has been corrupted, no data will be saved/retrieved' + ANSI_7 + endl);
     CloseDatabase;
     Exit;
@@ -565,6 +573,8 @@ begin
   begin
     // MB - Broadcast is not visible. Need pop-up.
     //TWXServer.Broadcast(endl + ANSI_12 + 'Warning: Database version ' + IntToStr(DBHeader.Version) + ', expected version ' + IntToStr(DATABASE_VERSION) + ', no data will be saved/retrieved' + ANSI_7 + endl);
+    if TraceOn then
+      Trace.Rec('db.open_failed', ['file', Filename, 'why', 'version', 'version', DBHeader.Version, 'expected', DATABASE_VERSION]);
     ShowMessage('Warning: Database version ' + IntToStr(DBHeader.Version) + ', expected version ' + IntToStr(DATABASE_VERSION) + ', no data will be saved/retrieved');
     CloseDatabase;
     Exit;
@@ -626,6 +636,12 @@ begin
   end;
 
   TWXLog.DatabaseChanged;
+  if TraceOn then
+  begin
+    TraceSetSecret(DBHeader.Password);
+    Trace.Rec('db.opened', ['file', Filename, 'sectors', DBHeader.Sectors, 'warps', WarpCount, 'db_size', DBSize]);
+    TraceSettings('database opened');
+  end;
   TWXServer.Broadcast(endl + ANSI_15 + 'Database successfully loaded - ' + IntToStr(DBHeader.Sectors) + ' sectors, ' + IntToStr(WarpCount) + ' warps' + endl);
   TWXGUI.DatabaseName := StripFileExtension(ShortFilename(Filename));
   TWXGUI.TrayHint := StripFileExtension(ShortFilename(Filename)) + ' (' + IntToStr(TWXDatabase.ListenPort) + ')';
@@ -644,6 +660,8 @@ begin
   if not (FDatabaseOpen) then
     Exit;
 
+  if TraceOn then
+    Trace.Rec('db.close', ['file', FDataFilename]);
 {$I-}
   CloseFile(DataFile);
 {$I+}
@@ -703,6 +721,9 @@ var
   FS: TFileStream;
 begin
   // Make a database - it doesn't exist
+  if TraceOn then
+    Trace.Rec('db.create', ['file', Filename, 'resolved', ResolveCreatePath(Filename), 'sectors', Head.Sectors,
+      'server_host', string(Head.Address), 'server_port', Head.ServerPort, 'listen_port', Head.ListenPort]);
   TWXServer.Broadcast(endl + ANSI_15 + 'Creating database: ' + ANSI_7 + Filename + ANSI_15 + ' (' + IntToStr(Head.Sectors) + ')' + ANSI_7 + endl);
   SetCurrentDir(ResolvePath(FProgramDir));
 

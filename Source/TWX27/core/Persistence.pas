@@ -104,6 +104,8 @@ var
   //ModuleNames  : array of String;
 begin
   // Stream the state of each module to file
+  if TraceOn then
+    Trace.Rec('settings.save', ['file', OutputFile, 'resolved', ResolveCreatePath(OutputFile)]);
 
   OutputValues := TMemoryStream.Create;
   ModuleValues := TMemoryStream.Create;
@@ -286,6 +288,8 @@ begin
     CloseFile(InputFile);
   end;
   
+  if TraceOn then
+    Trace.Rec('settings.load', ['file', OutputFile, 'resolved', ResolvePath(OutputFile), 'found', Result]);
   ReportStateLoaded;
 
 {$I+}

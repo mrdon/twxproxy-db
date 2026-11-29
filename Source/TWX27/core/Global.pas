@@ -85,7 +85,41 @@ var
 
   TWXGlobalVars     : TList;
   TWXTimers         : TList;
+
+// The settings in effect, as one `settings` record of the trace file (TWXTrace). The login name and
+// password are always written as <redacted>. Call it only under `if TraceOn`.
+procedure TraceSettings(const Reason: string);
+
 implementation
+
+uses
+  TWXTrace,
+  SysUtils;
+
+procedure TraceSettings(const Reason: string);
+begin
+  try
+    Trace.Rec('settings', ['reason', Reason, 'program_dir', TWXGUI.ProgramDir,
+      'db', TWXDatabase.DatabaseName, 'db_open', TWXDatabase.DataBaseOpen,
+      'sectors', TWXDatabase.DBHeader.Sectors,
+      'server_host', string(TWXDatabase.DBHeader.Address), 'server_port', TWXDatabase.DBHeader.ServerPort,
+      'listen_port', TWXServer.ListenPort, 'accept_external', TWXServer.AcceptExternal,
+      'external_address', TWXServer.ExternalAddress, 'allow_lerkers', TWXServer.AllowLerkers,
+      'lerker_address', TWXServer.LerkerAddress, 'broadcast_msgs', TWXServer.BroadCastMsgs,
+      'local_echo', TWXServer.LocalEcho, 'stream', TWXServer.StreamEnabled,
+      'reconnect', TWXClient.Reconnect, 'reconnect_delay', TWXClient.ReconnectDelay,
+      'connected', TWXClient.Connected, 'clients', TWXServer.ClientCount,
+      'use_login', TWXDatabase.DBHeader.UseLogin, 'use_rlogin', TWXDatabase.DBHeader.UseRLogin,
+      'login_script', string(TWXDatabase.DBHeader.LoginScript), 'game', string(TWXDatabase.DBHeader.Game),
+      'login_name', TRACE_REDACTED, 'password', TRACE_REDACTED,
+      'log_enabled', TWXLog.LogEnabled, 'log_ansi', TWXLog.LogANSI, 'log_data', TWXLog.LogData,
+      'log_binary', TWXLog.BinaryLogs, 'log_file', TWXLog.LogFilename,
+      'cache', TWXDatabase.UseCache, 'recording', TWXDatabase.Recording]);
+  except
+    on E: Exception do
+      Trace.Rec('settings', ['reason', Reason, 'error', TraceExc(E)]);
+  end;
+end;
 
 constructor TTimerItem.Create(Name : String);
 begin

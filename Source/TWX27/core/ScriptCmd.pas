@@ -4285,6 +4285,9 @@ begin
   // delete selected database and refresh headers held in memory
   TWXServer.ClientMessage('Deleting database: ' + ANSI_7 + Database);
   SetCurrentDir(ResolvePath(TWXGUI.ProgramDir));
+  if TraceOn then
+    Trace.Rec('db.delete', ['file', 'data\' + Database + '.xdb', 'resolved', ResolvePath('data\' + Database + '.xdb'),
+      'script', TScript(Script).Cmp.ScriptFile]);
   DeleteFile(ResolvePath('data\' + Database + '.xdb'));
 
   try

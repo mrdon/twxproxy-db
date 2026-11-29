@@ -907,6 +907,8 @@ begin
   CurrentMenu.Line := '';
   Menu := FCurrentMenu;
   FCurrentMenu := nil;
+  if TraceOn then
+    Trace.Rec('menu.close', ['menu', Menu.Name, 'terminate_script', TerminateScript]);
 
   if (TerminateScript) then
   begin
@@ -952,6 +954,15 @@ var
   ShowPrompt : Boolean;
 begin
   FCurrentMenu := Item;
+  if TraceOn then
+  begin
+    if (Item.ScriptOwner <> nil) then
+      Trace.Rec('menu.open', ['menu', Item.Name, 'from', LastMenuName, 'reference', Item.Reference,
+        'script', Item.ScriptOwner.Cmp.ScriptFile, 'client', ClientIndex])
+    else
+      Trace.Rec('menu.open', ['menu', Item.Name, 'from', LastMenuName, 'reference', Item.Reference,
+        'client', ClientIndex]);
+  end;
 
   if (Item.MenuItemCount > 0) and (Item.ScriptOwner <> nil) then
   begin
@@ -973,11 +984,22 @@ begin
         on E : EScriptError do
         begin
           TWXServer.Broadcast(ANSI_15 + 'Script run-time error (menu activation): ' + ANSI_7 + E.Message + endl);
+          if TraceOn then
+          begin
+            TraceScriptRec(Item.ScriptOwner, 'script.error', ['kind', 'runtime', 'where', 'menu activation', 'text', E.Message]);
+            Item.ScriptOwner.StopWhy := 'run-time error';
+          end;
           Item.ScriptOwner.Controller.StopByHandle(Item.ScriptOwner);
           GotoFailed := TRUE;
         end;
       else
         TWXServer.Broadcast(ANSI_15 + 'Unknown script run-time error (menu activation)' + ANSI_7 + endl);
+        if TraceOn then
+        begin
+          TraceScriptRec(Item.ScriptOwner, 'script.error', ['kind', 'runtime', 'where', 'menu activation',
+            'text', 'Unknown script run-time error']);
+          Item.ScriptOwner.StopWhy := 'run-time error';
+        end;
         Item.ScriptOwner.Controller.StopByHandle(Item.ScriptOwner);
         GotoFailed := TRUE;
       end;
@@ -2546,6 +2568,15 @@ begin
   Result := MenuParams.Items[Index];
 end;
 
+procedure TraceMenuLine(const MenuName, Line: string; ClientIndex: Byte);
+var
+  Shown: string;
+  Hit: Boolean;
+begin
+  Shown := TraceMaskSecret(Line, Hit);
+  Trace.Rec('menu.line', ['menu', MenuName, 'text', Shown, 'redacted', Hit, 'client', ClientIndex]);
+end;
+
 procedure TTWXMenuItem.MenuKey(Key : Char; ClientIndex : Byte);
 var
   I           : Integer;
@@ -2555,7 +2586,8 @@ begin
   if not (Assigned(FOnLineComplete)) then
   begin
     // non text menu option
-
+    if TraceOn then
+      Trace.Rec('menu.key', ['menu', FName, 'key', Key, 'client', ClientIndex]);
 
     if (Key = '?') then
       DumpOptions
@@ -2642,6 +2674,8 @@ begin
     else if (Key = #13) then
     begin
       // input line completed
+      if TraceOn then
+        TraceMenuLine(FName, FLine, ClientIndex);
       if (Assigned(FOnLineComplete)) then
       begin
         LastLineSub := FOnLineComplete;

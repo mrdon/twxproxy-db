@@ -114,6 +114,7 @@ uses
 {$IFDEF LINUX}
   Linux,
 {$ENDIF}
+  TWXTrace,
   SysUtils;
 
 {$IFDEF MSWINDOWS}
@@ -165,6 +166,8 @@ end;
 
 procedure NotPorted(const Name: string);
 begin
+  if TraceOn then
+    Trace.Rec('notported', ['name', Name]);
   WriteStdErr('*** NOT PORTED: ' + Name + ' (see docs/not-ported.md)');
 end;
 
