@@ -1,0 +1,18 @@
+{
+ "case": "explorer/pro_ZTM4",
+ "scenario": "explorer",
+ "title": "pro_ZTM4 with its defaults (the 10 second timeout) to completion on the 1000-sector universe",
+ "login": {
+  "name": "Scout One",
+  "password": "scoutpw",
+  "game": "A",
+  "use_login": false,
+  "login_script": ""
+ },
+ "stage": "scenario-stage",
+ "stage_sha256": "02ef83b6f6c9cfc16b2185ebc4e5e33f7becd1962216c77cdd389f6df7a4862b",
+ "reply_delay_ms": 20.0,
+ "scripts": [],
+ "stall_timeout": 120,
+ "key_timeout": 400
+}

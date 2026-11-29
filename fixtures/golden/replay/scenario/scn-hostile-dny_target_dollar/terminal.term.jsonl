@@ -1,0 +1,36 @@
+{"format":"twx-replay-recording","version":1,"kind":"terminal","meta":{"busy_keys":0,"case":"hostile/dny_target_dollar","clock":"2026-03-14 12:00:00","duration_s":59.8,"epilogue":"game connection already closed by the case","keys":35,"scenario":"hostile","title":"twxs27 dny_target left at its open Target getInput prompt, then a lone $ typed: both proxies end the script (the key is input, not the terminal menu)"}}
+{"seq":0,"hex":"24","label":"$","anchor":"6d20746f206163746976617465207465726d696e616c206d656e750d0a0d0afffb03fffb00fffb01","count":1,"pos":626,"t":0.543}
+{"seq":1,"hex":"63","label":"c","anchor":"0d0afffb03fffb00fffb011b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":655,"t":1.044}
+{"seq":2,"hex":"0d","label":"ENTER","anchor":"6c6561736520656e74657220796f7572206e616d652028454e54455220666f72206e6f6e65293a20","count":1,"pos":919,"t":1.557}
+{"seq":3,"hex":"41","label":"A","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":1239,"t":2.099}
+{"seq":4,"hex":"48756e746572204f6e650d","label":"Hunter One","anchor":"2e0d1b5b306d0a0d0a1b5b324a1b5b481b5b33356d5768617420697320796f7572206e616d653f20","count":1,"pos":1380,"t":2.964}
+{"seq":5,"hex":"59","label":"Y","anchor":"48756e746572204f6e650d1b5b306d0a1b5b33356d55736520414e53492067726170686963733f20","count":1,"pos":1420,"t":3.619}
+{"seq":6,"hex":"20","label":"ENTER","anchor":"5b33346db1b1b1b1b0b0b0b0b0b0b0b0b0b0b0b0b0b01b5b306d0d0a1b5b33356d5b50617573655d","count":1,"pos":7690,"t":4.687}
+{"seq":7,"hex":"54","label":"T","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":8018,"t":5.342}
+{"seq":8,"hex":"0d","label":"ENTER","anchor":"20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a2054","count":1,"pos":8019,"t":9.844}
+{"seq":9,"hex":"4e","label":"N","anchor":"3f20281b5b313b33336d592f4e1b5b303b33326d29205b1b5b313b33366d4e1b5b303b33326d5d20","count":1,"pos":8093,"t":10.498}
+{"seq":10,"hex":"20","label":"ENTER","anchor":"3a2f2f7777772e6569736f6e6c696e652e636f6d0d1b5b306d0a0d0a1b5b33356d5b50617573655d","count":1,"pos":8645,"t":11.315}
+{"seq":11,"hex":"68756e7470770d","label":"huntpw","anchor":"20656e74657220746869732067616d652e0d1b5b306d0a0d0a1b5b33356d50617373776f72643f20","count":1,"pos":8725,"t":11.968}
+{"seq":12,"hex":"20","label":"ENTER","anchor":"6d4e6f206d657373616765732072656365697665642e0d1b5b306d0a1b5b33356d5b50617573655d","count":1,"pos":8893,"t":12.623}
+{"seq":13,"hex":"4d","label":"M","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":9334,"t":13.579}
+{"seq":14,"hex":"3737370d","label":"777","anchor":"356d546f20776869636820536563746f72201b5b313b33336d5b3233395d201b5b303b33356d3f20","count":1,"pos":9533,"t":14.234}
+{"seq":15,"hex":"24","label":"$","anchor":"366d3737371b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":10054,"t":15.141}
+{"seq":16,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10085,"t":15.642}
+{"seq":17,"hex":"73","label":"s","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10120,"t":16.143}
+{"seq":18,"hex":"646e795f7461726765740d","label":"dny_target","anchor":"0d1b5b4b1b5b33373b316d4c6f6164205363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10160,"t":16.644}
+{"seq":19,"hex":"24","label":"$","anchor":"1b5b33376d0d1b5b4b1b5b31410d0a1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10970,"t":20.306}
+{"seq":20,"hex":"24","label":"$","anchor":"366d3737371b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":11148,"t":31.818}
+{"seq":21,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11179,"t":32.318}
+{"seq":22,"hex":"69","label":"i","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11214,"t":33.069}
+{"seq":23,"hex":"74","label":"t","anchor":"6976650d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11276,"t":33.82}
+{"seq":24,"hex":"76","label":"v","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11313,"t":34.321}
+{"seq":25,"hex":"0d","label":"ENTER","anchor":"7468656d20616c6c290d0a0d1b5b4b1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11432,"t":34.822}
+{"seq":26,"hex":"71","label":"q","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11619,"t":35.323}
+{"seq":27,"hex":"71","label":"q","anchor":"306d1b5b33376d0d1b5b4b1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11652,"t":35.824}
+{"seq":28,"hex":"24","label":"$","anchor":"366d3737371b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":11768,"t":36.625}
+{"seq":29,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11799,"t":37.126}
+{"seq":30,"hex":"78","label":"x","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11834,"t":37.626}
+{"seq":31,"hex":"51","label":"Q","anchor":"366d3737371b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":2,"pos":12119,"t":40.129}
+{"seq":32,"hex":"59","label":"Y","anchor":"353b33316d3c517569743e0d1b5b306d0a1b5b33356d436f6e6669726d65643f2028592f4e293f20","count":1,"pos":12170,"t":40.786}
+{"seq":33,"hex":"580d","label":"X","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":12512,"t":42.136}
+{"seq":34,"hex":"51","label":"Q","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":12921,"t":43.14}

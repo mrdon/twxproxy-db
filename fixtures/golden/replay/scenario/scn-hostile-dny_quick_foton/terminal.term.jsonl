@@ -1,0 +1,33 @@
+{"format":"twx-replay-recording","version":1,"kind":"terminal","meta":{"busy_keys":0,"case":"hostile/dny_quick_foton","clock":"2026-03-14 12:00:00","duration_s":54.7,"epilogue":"game connection already closed by the case","keys":32,"scenario":"hostile","title":"twxs27 dny_quick_foton (photon script) from the command prompt: every corpus photon script wants a Citadel/planet prompt and Hunter One has none, so it must refuse and halt the same way"}}
+{"seq":0,"hex":"24","label":"$","anchor":"6d20746f206163746976617465207465726d696e616c206d656e750d0a0d0afffb03fffb00fffb01","count":1,"pos":626,"t":0.543}
+{"seq":1,"hex":"63","label":"c","anchor":"0d0afffb03fffb00fffb011b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":655,"t":1.044}
+{"seq":2,"hex":"0d","label":"ENTER","anchor":"6c6561736520656e74657220796f7572206e616d652028454e54455220666f72206e6f6e65293a20","count":1,"pos":919,"t":1.557}
+{"seq":3,"hex":"41","label":"A","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":1239,"t":2.099}
+{"seq":4,"hex":"48756e746572204f6e650d","label":"Hunter One","anchor":"2e0d1b5b306d0a0d0a1b5b324a1b5b481b5b33356d5768617420697320796f7572206e616d653f20","count":1,"pos":1380,"t":2.973}
+{"seq":5,"hex":"59","label":"Y","anchor":"48756e746572204f6e650d1b5b306d0a1b5b33356d55736520414e53492067726170686963733f20","count":1,"pos":1420,"t":3.627}
+{"seq":6,"hex":"20","label":"ENTER","anchor":"31421b5b31421b5b31421b5b31421b5b31421b5b31421b5b306d0d0a1b5b33356d5b50617573655d","count":1,"pos":8643,"t":4.768}
+{"seq":7,"hex":"54","label":"T","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":8971,"t":5.422}
+{"seq":8,"hex":"0d","label":"ENTER","anchor":"20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a2054","count":1,"pos":8972,"t":9.924}
+{"seq":9,"hex":"4e","label":"N","anchor":"3f20281b5b313b33336d592f4e1b5b303b33326d29205b1b5b313b33366d4e1b5b303b33326d5d20","count":1,"pos":9046,"t":10.579}
+{"seq":10,"hex":"20","label":"ENTER","anchor":"6d70676174652e636c617373696374772e636f6d0d1b5b306d0a0d0a1b5b33356d5b50617573655d","count":1,"pos":9629,"t":11.401}
+{"seq":11,"hex":"68756e7470770d","label":"huntpw","anchor":"20656e74657220746869732067616d652e0d1b5b306d0a0d0a1b5b33356d50617373776f72643f20","count":1,"pos":9709,"t":12.056}
+{"seq":12,"hex":"20","label":"ENTER","anchor":"6d4e6f206d657373616765732072656365697665642e0d1b5b306d0a1b5b33356d5b50617573655d","count":1,"pos":9877,"t":12.71}
+{"seq":13,"hex":"24","label":"$","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":10318,"t":13.364}
+{"seq":14,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10349,"t":13.865}
+{"seq":15,"hex":"73","label":"s","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10384,"t":14.366}
+{"seq":16,"hex":"646e795f717569636b5f666f746f6e0d","label":"dny_quick_foton","anchor":"0d1b5b4b1b5b33373b316d4c6f6164205363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10424,"t":14.867}
+{"seq":17,"hex":"24","label":"$","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":4,"pos":11330,"t":26.689}
+{"seq":18,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11361,"t":27.189}
+{"seq":19,"hex":"69","label":"i","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11396,"t":27.94}
+{"seq":20,"hex":"74","label":"t","anchor":"6976650d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11458,"t":28.691}
+{"seq":21,"hex":"76","label":"v","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11495,"t":29.192}
+{"seq":22,"hex":"0d","label":"ENTER","anchor":"7468656d20616c6c290d0a0d1b5b4b1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11614,"t":29.693}
+{"seq":23,"hex":"71","label":"q","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11801,"t":30.194}
+{"seq":24,"hex":"71","label":"q","anchor":"306d1b5b33376d0d1b5b4b1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11834,"t":30.696}
+{"seq":25,"hex":"24","label":"$","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":11950,"t":31.496}
+{"seq":26,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":11981,"t":31.997}
+{"seq":27,"hex":"78","label":"x","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":12016,"t":32.498}
+{"seq":28,"hex":"51","label":"Q","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":2,"pos":12301,"t":35.001}
+{"seq":29,"hex":"59","label":"Y","anchor":"353b33316d3c517569743e0d1b5b306d0a1b5b33356d436f6e6669726d65643f2028592f4e293f20","count":1,"pos":12352,"t":35.654}
+{"seq":30,"hex":"580d","label":"X","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":12694,"t":37.006}
+{"seq":31,"hex":"51","label":"Q","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":13103,"t":38.008}

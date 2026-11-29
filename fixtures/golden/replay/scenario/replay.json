@@ -1,0 +1,9 @@
+{
+ "created": "2026-11-29",
+ "clock": "2026-03-14 12:00:00",
+ "policy": "coalesce",
+ "oracle": "TWXP 2.7.00a (Wine 10.0)",
+ "image": "twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)",
+ "recorded_with": "tests/replay/scn_replay.py record (clock pinned during the live recording too)",
+ "stage": "scenario-stage"
+}

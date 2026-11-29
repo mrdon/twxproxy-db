@@ -1,0 +1,35 @@
+{"format":"twx-replay-recording","version":1,"kind":"terminal","meta":{"busy_keys":0,"case":"hostile/Al_Quick_Kill_2","clock":"2026-03-14 12:00:00","duration_s":48.6,"epilogue":"disconnected with $ c","keys":34,"scenario":"hostile","title":"twxs27 Al_Quick_Kill_2 (DU Quick Kill, compiled) started in 303 next to the alien trader: Kill on Sight ON, target ALL; it reads ship/ranking data, announces on subspace and waits (it does not attack the alien: both proxies must agree on that)"}}
+{"seq":0,"hex":"24","label":"$","anchor":"6d20746f206163746976617465207465726d696e616c206d656e750d0a0d0afffb03fffb00fffb01","count":1,"pos":626,"t":0.543}
+{"seq":1,"hex":"63","label":"c","anchor":"0d0afffb03fffb00fffb011b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":655,"t":1.044}
+{"seq":2,"hex":"0d","label":"ENTER","anchor":"6c6561736520656e74657220796f7572206e616d652028454e54455220666f72206e6f6e65293a20","count":1,"pos":919,"t":1.557}
+{"seq":3,"hex":"41","label":"A","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":1239,"t":2.1}
+{"seq":4,"hex":"48756e746572204f6e650d","label":"Hunter One","anchor":"2e0d1b5b306d0a0d0a1b5b324a1b5b481b5b33356d5768617420697320796f7572206e616d653f20","count":1,"pos":1380,"t":2.955}
+{"seq":5,"hex":"59","label":"Y","anchor":"48756e746572204f6e650d1b5b306d0a1b5b33356d55736520414e53492067726170686963733f20","count":1,"pos":1420,"t":3.61}
+{"seq":6,"hex":"20","label":"ENTER","anchor":"31421b5b31421b5b31421b5b31421b5b31411b5b306d202020200d0a1b5b33356d5b50617573655d","count":1,"pos":6947,"t":4.595}
+{"seq":7,"hex":"54","label":"T","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":7275,"t":5.248}
+{"seq":8,"hex":"0d","label":"ENTER","anchor":"20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a2054","count":1,"pos":7276,"t":9.75}
+{"seq":9,"hex":"4e","label":"N","anchor":"3f20281b5b313b33336d592f4e1b5b303b33326d29205b1b5b313b33366d4e1b5b303b33326d5d20","count":1,"pos":7350,"t":10.405}
+{"seq":10,"hex":"20","label":"ENTER","anchor":"6d70676174652e636c617373696374772e636f6d0d1b5b306d0a0d0a1b5b33356d5b50617573655d","count":1,"pos":7933,"t":11.228}
+{"seq":11,"hex":"68756e7470770d","label":"huntpw","anchor":"20656e74657220746869732067616d652e0d1b5b306d0a0d0a1b5b33356d50617373776f72643f20","count":1,"pos":8013,"t":11.882}
+{"seq":12,"hex":"20","label":"ENTER","anchor":"6d4e6f206d657373616765732072656365697665642e0d1b5b306d0a1b5b33356d5b50617573655d","count":1,"pos":8181,"t":12.537}
+{"seq":13,"hex":"4d","label":"M","anchor":"366d3233391b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":8622,"t":13.51}
+{"seq":14,"hex":"3330330d","label":"303","anchor":"356d546f20776869636820536563746f72201b5b313b33336d5b3233395d201b5b303b33356d3f20","count":1,"pos":8821,"t":14.165}
+{"seq":15,"hex":"24","label":"$","anchor":"366d3330331b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":9373,"t":15.074}
+{"seq":16,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":9404,"t":15.575}
+{"seq":17,"hex":"73","label":"s","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":9439,"t":16.076}
+{"seq":18,"hex":"416c5f517569636b5f4b696c6c5f320d","label":"Al_Quick_Kill_2","anchor":"0d1b5b4b1b5b33373b316d4c6f6164205363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":9479,"t":16.577}
+{"seq":19,"hex":"33","label":"3","anchor":"20201b5b33343b316d4e6f0d0a0d0a1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":10238,"t":17.083}
+{"seq":20,"hex":"53","label":"S","anchor":"20201b5b33343b316d4e6f0d0a0d0a1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":2,"pos":10792,"t":17.585}
+{"seq":21,"hex":"24","label":"$","anchor":"366d3330331b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":6,"pos":15888,"t":21.851}
+{"seq":22,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":15919,"t":22.352}
+{"seq":23,"hex":"69","label":"i","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":15954,"t":23.103}
+{"seq":24,"hex":"74","label":"t","anchor":"730d0a0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":16060,"t":23.854}
+{"seq":25,"hex":"76","label":"v","anchor":"6d0d0a0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":16537,"t":24.355}
+{"seq":26,"hex":"0d","label":"ENTER","anchor":"7468656d20616c6c290d0a0d1b5b4b1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":16656,"t":24.856}
+{"seq":27,"hex":"71","label":"q","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":24667,"t":26.598}
+{"seq":28,"hex":"71","label":"q","anchor":"306d1b5b33376d0d1b5b4b1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":24700,"t":27.098}
+{"seq":29,"hex":"24","label":"$","anchor":"366d3330331b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":24816,"t":27.899}
+{"seq":30,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":24847,"t":28.4}
+{"seq":31,"hex":"78","label":"x","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":24882,"t":28.9}
+{"seq":32,"hex":"24","label":"epilogue $","anchor":"1b5b306d1b5b33376d736372697074735c416c5f517569636b5f4b696c6c5f322e6374730d0a0d0a","count":1,"pos":25235,"t":31.403}
+{"seq":33,"hex":"63","label":"epilogue disconnect","anchor":"322e6374730d0a0d0a0d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":25266,"t":31.904}

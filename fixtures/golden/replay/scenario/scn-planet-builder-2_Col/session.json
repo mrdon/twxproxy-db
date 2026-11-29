@@ -1,0 +1,16 @@
+{
+ "case": "planet-builder/2_Col",
+ "scenario": "planet-builder",
+ "title": "Pack2 2_Col from the planet surface, turn limit 0, fuel from the port: until the first arrival at Terra (after that the script waits in a NavPoint menu on both proxies)",
+ "login": {
+  "name": "Planet Boss",
+  "password": "planpw",
+  "game": "A",
+  "use_login": false,
+  "login_script": ""
+ },
+ "stage": "scenario-stage",
+ "stage_sha256": "02ef83b6f6c9cfc16b2185ebc4e5e33f7becd1962216c77cdd389f6df7a4862b",
+ "reply_delay_ms": 20.0,
+ "scripts": []
+}

@@ -1,0 +1,31 @@
+{"format":"twx-replay-recording","version":1,"kind":"terminal","meta":{"busy_keys":0,"case":"explorer/pro_ZTM4","clock":"2026-03-14 12:00:00","duration_s":343.9,"epilogue":"disconnected with $ c","keys":30,"scenario":"explorer","title":"pro_ZTM4 with its defaults (the 10 second timeout) to completion on the 1000-sector universe"}}
+{"seq":0,"hex":"24","label":"$","anchor":"6d20746f206163746976617465207465726d696e616c206d656e750d0a0d0afffb03fffb00fffb01","count":1,"pos":626,"t":0.543}
+{"seq":1,"hex":"63","label":"c","anchor":"0d0afffb03fffb00fffb011b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":655,"t":1.044}
+{"seq":2,"hex":"0d","label":"ENTER","anchor":"6c6561736520656e74657220796f7572206e616d652028454e54455220666f72206e6f6e65293a20","count":1,"pos":919,"t":1.557}
+{"seq":3,"hex":"41","label":"A","anchor":"0a0d0a0d3c513e20517569740a0d0d0a53656c656374696f6e20283f20666f72206d656e75293a20","count":1,"pos":1239,"t":2.099}
+{"seq":4,"hex":"53636f7574204f6e650d","label":"Scout One","anchor":"2e0d1b5b306d0a0d0a1b5b324a1b5b481b5b33356d5768617420697320796f7572206e616d653f20","count":1,"pos":1380,"t":2.959}
+{"seq":5,"hex":"59","label":"Y","anchor":"2053636f7574204f6e650d1b5b306d0a1b5b33356d55736520414e53492067726170686963733f20","count":1,"pos":1419,"t":3.613}
+{"seq":6,"hex":"20","label":"ENTER","anchor":"31421b5b31421b5b31421b5b31421b5b31411b5b306d202020200d0a1b5b33356d5b50617573655d","count":1,"pos":6946,"t":4.625}
+{"seq":7,"hex":"54","label":"T","anchor":"2d20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a20","count":1,"pos":7274,"t":5.279}
+{"seq":8,"hex":"0d","label":"ENTER","anchor":"20457869740d1b5b306d0a0d0a1b5b313b33366d456e74657220796f75722063686f6963653a2054","count":1,"pos":7275,"t":9.78}
+{"seq":9,"hex":"4e","label":"N","anchor":"3f20281b5b313b33336d592f4e1b5b303b33326d29205b1b5b313b33366d4e1b5b303b33326d5d20","count":1,"pos":7349,"t":10.434}
+{"seq":10,"hex":"20","label":"ENTER","anchor":"6d70676174652e636c617373696374772e636f6d0d1b5b306d0a0d0a1b5b33356d5b50617573655d","count":1,"pos":7931,"t":11.258}
+{"seq":11,"hex":"73636f757470770d","label":"scoutpw","anchor":"20656e74657220746869732067616d652e0d1b5b306d0a0d0a1b5b33356d50617373776f72643f20","count":1,"pos":8011,"t":11.912}
+{"seq":12,"hex":"20","label":"ENTER","anchor":"6d4e6f206d657373616765732072656365697665642e0d1b5b306d0a1b5b33356d5b50617573655d","count":1,"pos":8180,"t":12.565}
+{"seq":13,"hex":"24","label":"$","anchor":"3b33366d351b5b303b33356d5d20281b5b313b33336d3f3d48656c701b5b303b33356d293f203a20","count":1,"pos":8767,"t":13.221}
+{"seq":14,"hex":"73","label":"s","anchor":"3b33356d293f203a200d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":8798,"t":13.722}
+{"seq":15,"hex":"73","label":"s","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":8833,"t":14.223}
+{"seq":16,"hex":"70726f5f5a544d340d","label":"pro_ZTM4","anchor":"0d1b5b4b1b5b33373b316d4c6f6164205363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":8873,"t":14.723}
+{"seq":17,"hex":"24","label":"$","anchor":"65697665722073637269707420746f20666972652e0d1b5b306d0a1b5b33356d533a201b5b33336d","count":2,"pos":266106,"t":316.919}
+{"seq":18,"hex":"73","label":"s","anchor":"6d533a201b5b33336d0d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":266137,"t":317.42}
+{"seq":19,"hex":"69","label":"i","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":266172,"t":318.171}
+{"seq":20,"hex":"74","label":"t","anchor":"730d0a0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":266270,"t":318.922}
+{"seq":21,"hex":"76","label":"v","anchor":"6d0d0a0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":266914,"t":319.424}
+{"seq":22,"hex":"0d","label":"ENTER","anchor":"7468656d20616c6c290d0a0d1b5b4b1b5b33373b316d1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":267033,"t":319.925}
+{"seq":23,"hex":"71","label":"q","anchor":"33376d0d0a0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":277030,"t":321.917}
+{"seq":24,"hex":"71","label":"q","anchor":"306d1b5b33376d0d1b5b4b1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":277063,"t":322.418}
+{"seq":25,"hex":"24","label":"$","anchor":"6e1b5b33323b316d3e201b5b306d1b5b33376d0d1b5b4b1b5b306d1b5b33356d533a201b5b33336d","count":1,"pos":277084,"t":323.219}
+{"seq":26,"hex":"73","label":"s","anchor":"6d533a201b5b33336d0d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":277115,"t":323.719}
+{"seq":27,"hex":"78","label":"x","anchor":"1b5b33376d0d1b5b4b1b5b33373b316d5363726970741b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":277150,"t":324.22}
+{"seq":28,"hex":"24","label":"epilogue $","anchor":"696e617465643a201b5b306d1b5b33376d736372697074735c70726f5f5a544d342e74730d0a0d0a","count":1,"pos":277305,"t":326.722}
+{"seq":29,"hex":"63","label":"epilogue disconnect","anchor":"4d342e74730d0a0d0a0d0a1b5b33373b316d4d61696e1b5b33323b316d3e201b5b306d1b5b33376d","count":1,"pos":277336,"t":327.223}

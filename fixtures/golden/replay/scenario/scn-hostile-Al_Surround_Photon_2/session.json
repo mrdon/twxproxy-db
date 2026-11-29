@@ -1,0 +1,18 @@
+{
+ "case": "hostile/Al_Surround_Photon_2",
+ "scenario": "hostile",
+ "title": "twxs27 Al_Surround_Photon_2 (DU Surround Photon, compiled): surround sector ON, start; it holo scans, visits 303/435/777 (fights the 150 fighters in 435), drops a fighter in each, returns and waits as the photon script",
+ "login": {
+  "name": "Hunter One",
+  "password": "huntpw",
+  "game": "A",
+  "use_login": false,
+  "login_script": ""
+ },
+ "stage": "scenario-stage",
+ "stage_sha256": "02ef83b6f6c9cfc16b2185ebc4e5e33f7becd1962216c77cdd389f6df7a4862b",
+ "reply_delay_ms": 20.0,
+ "scripts": [
+  "corpus/scripts/twxs27/Al_Surround_Photon_2.cts"
+ ]
+}
