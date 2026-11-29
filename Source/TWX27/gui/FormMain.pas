@@ -150,6 +150,9 @@ const
 
     Icon :Ticon;
     popupVisable : Boolean;
+    FTraceNoteItem : TMenuItem; // "Add trace note..." (only while tracing, docs/trace.md)
+
+    procedure miTraceNoteClick(Sender: TObject);
 
     procedure OnBotMenuItemClick(Sender: TObject);
     procedure OnQuickMenuItemClick(Sender: TObject);
@@ -1227,10 +1230,34 @@ begin
     popupVisable := false;
 end;
 
+procedure TfrmMain.miTraceNoteClick(Sender: TObject);
+var
+  Note: string;
+begin
+  Note := '';
+  if InputQuery('Add trace note', 'Note for the trace file (what looked wrong, or what you are testing):', Note) and
+     (Note <> '') and TraceOn then
+    TraceNote('gui', 0, Note);
+end;
+
 procedure TfrmMain.popupShown(Sender: TObject);
 var
   IniFile   : TIniFile;
+  At        : Integer;
 begin
+  // the trace note item exists only while tracing is on: without a trace the menu is the original's
+  if TraceOn and (FTraceNoteItem = nil) then
+  begin
+    FTraceNoteItem := TMenuItem.Create(Self);
+    FTraceNoteItem.Caption := 'Add trace &note...';
+    FTraceNoteItem.OnClick := miTraceNoteClick;
+    At := mnuPopup.Items.IndexOf(miExit);
+    if (At < 0) then
+      mnuPopup.Items.Add(FTraceNoteItem)
+    else
+      mnuPopup.Items.Insert(At, FTraceNoteItem);
+  end;
+
   IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   try

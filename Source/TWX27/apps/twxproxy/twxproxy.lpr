@@ -191,9 +191,10 @@ begin
     //WriteLn(Switch + endl);
 
     // port: --trace FILE and --trace-redact belong to the trace file (StartTrace, docs/trace.md): skipped here
-    if (Switch = '--TRACE') or (Switch = '--TRACE-REDACT') then
+    if (Switch = '--TRACE') or (Switch = '--TRACE-REDACT') or (Switch = '--TRACE-NOTE') or
+       (Switch = '--TRACE-NOTE-KEY') then
     begin
-      if (Switch = '--TRACE') then
+      if (Switch <> '--TRACE-REDACT') then
         Inc(I);
     end
 
@@ -509,20 +510,37 @@ begin
   end;
 end;
 
+var
+  TraceNoteText: string = '';
+
 procedure StartTrace;
 var
   Name, Err: string;
+  NoteKey, NoteKeyGiven: Integer;
   I: Integer;
   Redact: Boolean;
   All: TStringList;
 begin
   Name := '';
   Redact := FALSE;
+  NoteKeyGiven := -1;
   for I := 1 to ParamCount do
     if (ParamStr(I) = '--trace') and (I < ParamCount) then
       Name := ParamStr(I + 1)
     else if (ParamStr(I) = '--trace-redact') then
-      Redact := TRUE;
+      Redact := TRUE
+    else if (ParamStr(I) = '--trace-note') and (I < ParamCount) then
+      TraceNoteText := ParamStr(I + 1)
+    else if (ParamStr(I) = '--trace-note-key') and (I < ParamCount) then
+    begin
+      if TraceParseNoteKey(ParamStr(I + 1), NoteKey) then
+      begin
+        TraceNoteKey := NoteKey;
+        NoteKeyGiven := NoteKey;
+      end
+      else
+        WriteLn(StdErr, 'twxp: --trace-note-key needs a byte value 1..31 (0 = no note key)');
+    end;
   if (Name = '') then
     Name := TraceEnvFile;
   if (Name = '') then
@@ -532,6 +550,8 @@ begin
     WriteLn(StdErr, 'twxp: ' + Err + ' (continuing without a trace)');
     Exit;
   end;
+  if (NoteKeyGiven < 0) and (TraceEnvNoteKey >= 0) then
+    TraceNoteKey := TraceEnvNoteKey;
   All := TStringList.Create;
   try
     for I := 1 to ParamCount do
@@ -651,7 +671,11 @@ begin
   TWXGUI.StartupScripts := nil;
   CreateConfig();
   if TraceOn then
+  begin
     TraceSettings('startup complete');
+    if (TraceNoteText <> '') then
+      TraceNote('cmdline', 0, TraceNoteText);
+  end;
 
   try
     // we don't use the TApplication message loop, as it requires a main form

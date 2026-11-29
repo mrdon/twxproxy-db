@@ -116,6 +116,8 @@ var
   OptAcceptExternal: Boolean = FALSE;
   OptTrace: string = '';
   OptTraceRedact: Boolean = FALSE;
+  OptTraceNoteKey: Integer = -1;
+  OptTraceNote: string = '';
   OptExternalAddress: string = '';
   OptExternalGiven: Boolean = FALSE;
   HeadlessSetup: THeadlessSetup;
@@ -643,6 +645,15 @@ begin
     else if (A = '--accept-external') then OptAcceptExternal := TRUE
     else if (A = '--trace') then OptTrace := Next
     else if (A = '--trace-redact') then OptTraceRedact := TRUE
+    else if (A = '--trace-note') then OptTraceNote := Next
+    else if (A = '--trace-note-key') then
+    begin
+      if not TraceParseNoteKey(Next, OptTraceNoteKey) then
+      begin
+        WriteLn(StdErr, 'twxpd: --trace-note-key needs a byte value 1..31 (0 = no note key)');
+        Halt(2);
+      end;
+    end
     else if (A = '--external-address') then
     begin
       OptExternalAddress := Next;
@@ -709,6 +720,10 @@ begin
     WriteLn(StdErr, 'twxpd: ' + Err + ' (continuing without a trace)');
     Exit;
   end;
+  if (OptTraceNoteKey >= 0) then
+    TraceNoteKey := OptTraceNoteKey
+  else if (TraceEnvNoteKey >= 0) then
+    TraceNoteKey := TraceEnvNoteKey;
   All := TStringList.Create;
   try
     for I := 1 to ParamCount do
@@ -860,6 +875,9 @@ begin
   WriteLn('  for any database without storing it (the original''s switch)');
   WriteLn('  --trace FILE        write a debug trace (every byte from the game server, scripts, menus) to FILE;');
   WriteLn('                      same as TWXP_TRACE=FILE; --trace-redact hides the stored password (docs/trace.md)');
+  WriteLn('  --trace-note-key N  with a trace on, byte N (1..31, default 20 = Ctrl-T; 0 = none) typed in a terminal');
+  WriteLn('                      adds a note to the trace (not sent to the server); TWXP_TRACE_NOTE_KEY=N');
+  WriteLn('  --trace-note TEXT   write TEXT as a note record at start (a session label)');
   WriteLn('       twxpd --version | --selftest | --help');
   WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
   WriteLn('env: TWXP_TRACE=FILE, TWXP_TRACE_REDACT=1 (see --trace; the trace file is private, docs/trace.md)');
@@ -997,7 +1015,11 @@ begin
   TWXGUI.StartupScripts := nil;
   CreateConfig();
   if TraceOn then
+  begin
     TraceSettings('startup complete');
+    if (OptTraceNote <> '') then
+      TraceNote('cmdline', 0, OptTraceNote);
+  end;
   except
     on E: Exception do
       StartupFailed(E);
