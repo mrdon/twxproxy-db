@@ -85,7 +85,7 @@ type
     FonCmd        : TScriptCmdHandler;
     FDefParamKind : TParamKind;
 
-    procedure SetParamKinds(NewParamKinds : Array of TParamKind);
+    procedure SetParamKinds(const NewParamKinds : Array of TParamKind);
     function GetParamKind(Index : Integer) : TParamKind;
 
   public
@@ -128,7 +128,7 @@ type
     destructor Destroy; override;
     
     procedure AddCommand(Name : string; MinParams, MaxParams : Integer; onCmd : TScriptCmdHandler;
-      ParamKinds : array of TParamKind; DefParamKind : TParamKind);
+      const ParamKinds : array of TParamKind; DefParamKind : TParamKind);
     procedure AddSysConstant(Name : string; onRead : TScriptConstHandler);
 
     function FindCmd(Name : string) : Integer;
@@ -253,7 +253,7 @@ end;
 // TScriptCmd implementation
 
 
-procedure TScriptCmd.SetParamKinds(NewParamKinds : Array of TParamKind);
+procedure TScriptCmd.SetParamKinds(const NewParamKinds : Array of TParamKind);
 var
   I : Integer;
 begin
@@ -320,7 +320,7 @@ begin
 end;
 
 procedure TScriptRef.AddCommand(Name : string; MinParams, MaxParams : Integer;
-  onCmd : TScriptCmdHandler; ParamKinds : array of TParamKind; DefParamKind : TParamKind);
+  onCmd : TScriptCmdHandler; const ParamKinds : array of TParamKind; DefParamKind : TParamKind);
 var
   NewCmd : TScriptCmd;
 begin

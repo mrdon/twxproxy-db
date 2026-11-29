@@ -133,7 +133,7 @@ type
     procedure Style(ForeGround, Background: string);
     procedure Font(FontName, FontStyle: string; FontSize: Integer);
     procedure Image(ImageName: string; TileImage, StretchImaage: Boolean);
-    procedure Draw(Shape: string; Params: array of Integer);
+    procedure Draw(Shape: string; const Params: array of Integer);
     procedure Append(Text: string);
     procedure Clear();
 
@@ -373,7 +373,7 @@ begin
     NotPorted('script window image: no script windows in headless');
 end;
 
-procedure TScriptWindow.Draw(Shape: string; Params: array of Integer);
+procedure TScriptWindow.Draw(Shape: string; const Params: array of Integer);
 begin
   if (FWindow <> nil) then
     FWindow.Draw(Shape, Params)

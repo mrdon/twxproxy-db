@@ -60,8 +60,9 @@ var
   Cnt: Integer;
   I, Sum: Integer;
   Before: PtrUInt;
-  ValueCost, ConstCost, SetArrayCost: Int64;
+  ValueCost, ConstCost, SetArrayCost, RefCost: Int64;
   V: TVarParam;
+  R: TScriptRef;
 begin
   SetLength(Buf, 20);
   Cnt := 7;
@@ -91,11 +92,18 @@ begin
   finally
     V.Free;
   end;
+  // building the command table (AddCommand takes an open array of parameter kinds per command)
+  TScriptRef.Create.Free; // warm-up
+  Before := HeapUsed;
+  R := TScriptRef.Create;
+  R.Free;
+  RefCost := Int64(HeapUsed) - Int64(Before);
   WriteLn('  (open array calls, heap bytes left after ', N, ' calls: value parameter ', ValueCost,
-    ' (informational); handler type ', ConstCost, '; SetArray ', SetArrayCost, ')');
+    ' (informational); handler type ', ConstCost, '; SetArray ', SetArrayCost, '; TScriptRef create+free ', RefCost, ')');
   Flush(Output);
   AssertEquals('handler calls leave nothing on the heap', 0, ConstCost);
   AssertEquals('SetArray calls leave nothing on the heap', 0, SetArrayCost);
+  AssertEquals('a script command table leaves nothing on the heap', 0, RefCost);
 end;
 
 initialization
