@@ -181,7 +181,7 @@ jobs:
           # the official 3.2.4 RC2 universal installer (the one Lazarus 5.0RC1 ships for macOS aarch64):
           # https://downloads.freepascal.org/fpc/beta/3.2.4-rc2/aarch64-macosx/fpc-3.2.4rc2.intelarm64-macosx.dmg
           # sha256 c92aa5d615e57198b767b6154ef0d85573b6e8b1b5a116266c3262177c39ff2a (md5 f21bc530323483b6344ef664ad3a58c5)
-          - { runner: macos-latest,   label: 'macOS arm64 (FPC 3.2.4rc2)', id: arm64,
+          - { runner: macos-latest,   label: 'macOS arm64', id: arm64,
               fpc_url: 'https://downloads.freepascal.org/fpc/beta/3.2.4-rc2/aarch64-macosx/fpc-3.2.4rc2.intelarm64-macosx.dmg',
               fpc_sha256: c92aa5d615e57198b767b6154ef0d85573b6e8b1b5a116266c3262177c39ff2a, fpc_version: '3.2.4',
               fpc_version_re: '3\.2\.4(-?rc2)?' }
