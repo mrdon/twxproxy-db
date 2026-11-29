@@ -533,6 +533,11 @@ function TNetDispatcher.Poll(TimeoutMs: Integer): Boolean;
 begin
   if (Eventer = nil) or (Eventer.Count = 0) then
   begin
+{$IFDEF MSWINDOWS}
+    // no socket left: an event the last one signalled (FD_CLOSE) must not keep waking the waiter
+    if (Eventer <> nil) and (TTWXSelectEventer(Eventer).WaitEvent <> 0) then
+      SockWaitEventReset(TTWXSelectEventer(Eventer).WaitEvent);
+{$ENDIF}
     if (TimeoutMs > 0) then
       Sleep(TimeoutMs);
     Result := FALSE;
