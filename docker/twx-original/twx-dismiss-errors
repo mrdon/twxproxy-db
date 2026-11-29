@@ -1,0 +1,5 @@
+#!/bin/bash
+# twx-dismiss-errors : dismiss modal "TWX Proxy" exception boxes (screenshots in /work/out/twx-errorbox-N.png); prints the count.
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+echo "twx-dismiss-errors: dismissed $(twx_dismiss_errors)"

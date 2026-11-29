@@ -59,7 +59,8 @@ RUN set -eux; \
     rm -f /opt/msi/*.msi
 
 COPY twx-lib.sh twx-oracle-entrypoint twx-provision twx-healthcheck twx-screenshot \
-     twx-copy-data twx-xdb-header twxc twx-tray /usr/local/bin/
+     twx-copy-data twx-xdb-header twxc twx-tray \
+     twx-export-twx twx-import-twx twx-setup-logging twx-play-cap twx-reset-cwd twx-dismiss-errors /usr/local/bin/
 RUN chmod +x /usr/local/bin/twx-* /usr/local/bin/twxc
 
 # Scratch area for twxc output; mount a volume here to collect results.

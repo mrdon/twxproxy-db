@@ -1,0 +1,21 @@
+#!/bin/bash
+# twx-export-twx OUTFILE : drive the original's tray menu  Data > Export TWX File  (FormMain.miExportTWXClick),
+# type OUTFILE (absolute unix path) into the Wine save dialog, confirm, and wait for the original's own
+# "Database export successful" box. OUTFILE is removed first (an existing file would raise two
+# overwrite prompts). Fails loudly with a screenshot (/work/out/twx-export-twx-failure.png).
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+out="${1:?usage: twx-export-twx OUTFILE (absolute path)}"
+wout="$(twx_winpath "$out")" || exit 2
+mkdir -p "$(dirname "$out")"; rm -f "$out"
+
+twx_tray_keys d t
+twx_file_dialog "Select export file" "$out" || twx_fail "save dialog 'Select export file' did not appear/accept the path"
+d="$(twx_dialog_name 30)" || twx_fail "no result box after the save dialog"
+set -- $d
+[ "$2" = Information ] || twx_fail "expected the 'Information' success box, got '$2'"
+twx_msgbox_click "$1" ok
+sleep 0.5
+[ -s "$out" ] || twx_fail "success box shown but $out ($wout) does not exist"
+twx_reset_cwd
+echo "twx-export-twx: wrote $out ($(stat -c %s "$out") bytes)"

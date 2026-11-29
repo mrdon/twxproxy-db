@@ -1,0 +1,7 @@
+#!/bin/bash
+# twx-reset-cwd : tray Load Script dialog, cancelled: makes TWXP run SetCurrentDir(ProgramDir) again after a
+# file dialog of another menu item moved its working directory (see twx_reset_cwd in twx-lib.sh).
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+TWX_NO_CWD_RESET=0 twx_reset_cwd
+echo "twx-reset-cwd: done"

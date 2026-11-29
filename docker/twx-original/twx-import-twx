@@ -1,0 +1,23 @@
+#!/bin/bash
+# twx-import-twx INFILE [keep|overwrite] : tray menu  Data > Import TWX File  (FormMain.miImportTWXClick).
+# Types INFILE into the open dialog, then answers the original's question "Do you want to keep existing data
+# ... more up to date?" with Yes (keep, the default) or No (overwrite = KeepRecent False). The original shows
+# no success box; any Error/Warning box fails the helper, otherwise it waits for TWXP to go idle (the database
+# is closed and reopened after the import).
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+in="${1:?usage: twx-import-twx INFILE [keep|overwrite]}"; mode="${2:-keep}"
+[ -s "$in" ] || { echo "twx-import-twx: no such file: $in" >&2; exit 2; }
+case "$mode" in keep) btn=yes ;; overwrite) btn=no ;; *) echo "bad mode $mode" >&2; exit 2 ;; esac
+
+twx_tray_keys d w
+twx_file_dialog "Select import file" "$in" || twx_fail "open dialog 'Select import file' did not appear/accept the path"
+d="$(twx_dialog_name 15)" || twx_fail "no confirmation box after the open dialog"
+set -- $d
+[ "$2" = Confirm ] || twx_fail "expected the 'Confirm' keep-recent question, got '$2'"
+twx_msgbox_click "$1" "$btn"
+sleep 1
+if d="$(twx_dialog_name 2)"; then set -- $d; twx_fail "the original answered the import with a '$2' box"; fi
+twx_wait_idle 60 || twx_fail "TWXP still busy 60 s after the import"
+twx_reset_cwd
+echo "twx-import-twx: imported $in (mode=$mode)"

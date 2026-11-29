@@ -1,0 +1,19 @@
+#!/bin/bash
+# twx-play-cap CAPFILE : tray menu  View > Play Log/Capture File  (FormMain.miPlayLogClick ->
+# TModLog.BeginPlayLog). CAPFILE is an absolute unix path. Returns once the file dialog has accepted the
+# path; playback itself is asynchronous (a timer broadcasts frames to the connected terminals).
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+cap="${1:?usage: twx-play-cap CAPFILE (absolute path)}"
+[ -s "$cap" ] || { echo "twx-play-cap: no such file: $cap" >&2; exit 2; }
+twx_tray_keys v p
+twx_file_dialog "Play Capture File" "$cap" || twx_fail "'Play Capture File' dialog did not appear/accept the path"
+sleep 1
+if xdotool search --onlyvisible --name '^Play Capture File$' >/dev/null 2>&1; then
+  twx_fail "'Play Capture File' dialog is still open after Enter"
+fi
+if d="$(twx_dialog_name 1)"; then set -- $d; twx_fail "unexpected '$2' box after starting playback"; fi
+sleep 0.8
+errs="$(twx_dismiss_errors)"
+twx_reset_cwd
+echo "twx-play-cap: playback of $cap requested; error boxes dismissed: $errs"

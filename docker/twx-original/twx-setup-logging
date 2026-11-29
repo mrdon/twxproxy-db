@@ -1,0 +1,50 @@
+#!/bin/bash
+# twx-setup-logging [--log on|off] [--ansi on|off] [--binary on|off] : Setup form, Logging tab.
+# Defaults: --log on --ansi on --binary on  (a raw-byte .cap capture of everything the server sends).
+#
+# Why two passes: Setup OK only sets TModLog.BinaryLogs/LogANSI; the log file that is already open
+# (logs\<date> <db>.log, opened when the database was) is only replaced when Log is switched off and on
+# (SetLogEnabled -> CloseLog / OpenLog(GetLogName)). So: pass 1 clears "Log data", OK; pass 2 sets the wanted
+# boxes, OK, which opens logs\<date> <db>.cap. An existing .cap of the same name is appended to.
+export DISPLAY="${DISPLAY:-:99}"
+. /usr/local/bin/twx-lib.sh
+log=on; ansi=on; binary=on
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --log) log="$2"; shift 2 ;; --ansi) ansi="$2"; shift 2 ;; --binary) binary="$2"; shift 2 ;;
+    *) echo "usage: twx-setup-logging [--log on|off] [--ansi on|off] [--binary on|off]" >&2; exit 2 ;;
+  esac
+done
+LOG="482 77"; ANSI="513 102"; BIN="513 126"; OK="709 394"
+dir="$(twx_build_dir)" || exit 2
+
+open_logging() {
+  twx_tray_keys e                         # Setup (mnemonic: the popup layout changes with state)
+  twx_wait_window Setup 20 >/dev/null || twx_fail "Setup form did not appear"
+  sleep 1.5
+  twx_click 577 41                       # Logging tab
+  sleep 0.5
+}
+want() {            # want NAME "X Y" on|off : click the box only if its state differs
+  local cur target=0; [ "$3" = on ] && target=1
+  cur="$(twx_cb $2)"
+  if [ "$cur" != "$target" ]; then twx_click $2; sleep 0.4; fi
+  [ "$(twx_cb $2)" = "$target" ] || twx_fail "checkbox '$1' did not reach '$3'"
+}
+
+before="$(ls "$dir/logs" 2>/dev/null | sort)"
+open_logging
+want "Log data" "$LOG" off
+twx_click $OK; sleep 1.5
+if [ "$log" = on ]; then
+  open_logging
+  want "Log data" "$LOG" on
+  want "Log ANSI codes" "$ANSI" "$ansi"
+  want "Log as binary" "$BIN" "$binary"
+  twx_click $OK; sleep 1.5
+  ext=log; [ "$binary" = on ] && ext=cap
+  i=0; until ls "$dir/logs/"*."$ext" >/dev/null 2>&1; do
+    i=$((i+1)); [ "$i" -ge 25 ] && twx_fail "no logs/*.$ext appeared after Setup OK"; sleep 0.2
+  done
+fi
+echo "twx-setup-logging: log=$log ansi=$ansi binary=$binary; logs: $(ls "$dir/logs" | tr '\n' ' ')"
