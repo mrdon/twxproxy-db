@@ -65,6 +65,8 @@ type
     procedure miColourClick(Sender: TObject);
     procedure rbClick(Sender: TObject);
     procedure btnClearClick(Sender: TObject);
+  protected
+    procedure Loaded; override;
   private
     { Private declarations }
   public
@@ -77,8 +79,36 @@ implementation
 {$R *.lfm}
 
 const
-  // FormHistory.dfm: Width 540 (outer) - 532 (client width its children were laid out in)
-  VclFrameWidth = 8;
+  // FormHistory.dfm: the outer size the original sets (the VCL's Width/Height)
+  VclOuterWidth = 540;
+  VclOuterHeight = 365;
+{$IFDEF WINDOWS}
+  SM_CXPADDEDBORDER = 92;
+{$ENDIF}
+
+// Port: the width of the frame the VCL's outer Width includes: on Windows the system's (the
+// original's window is 540 x 365 on every Windows theme), elsewhere the designer's 8 px (the
+// .lfm holds the designer's client size, 532 x 319, as the frame on Linux is the window
+// manager's)
+function VclFrameWidth: Integer;
+begin
+{$IFDEF WINDOWS}
+  Result := 2 * (GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER));
+{$ELSE}
+  Result := VclOuterWidth - 532;
+{$ENDIF}
+end;
+
+procedure TfrmHistory.Loaded;
+begin
+  inherited;
+{$IFDEF WINDOWS}
+  // the client area the VCL leaves inside 540 x 365 with this system's frame, caption and menu
+  ClientWidth := VclOuterWidth - VclFrameWidth;
+  ClientHeight := VclOuterHeight - 2 * (GetSystemMetrics(SM_CYSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER))
+    - GetSystemMetrics(SM_CYCAPTION) - GetSystemMetrics(SM_CYMENU);
+{$ENDIF}
+end;
 
 procedure TfrmHistory.FormShow(Sender: TObject);
 begin
@@ -97,9 +127,8 @@ end;
 
 procedure TfrmHistory.FormResize(Sender: TObject);
 begin
-  // Port: the VCL's Width is the outer width, the LCL's the client width; the designer's frame
-  // was 8 px wide (FormHistory.dfm: Width 540, children laid out in 532), so the button keeps
-  // the original's place: 3 px from the right edge of the client area
+  // Port: the VCL's Width is the outer width, the LCL's the client width; add the frame back
+  // (VclFrameWidth) so the button keeps the original's place
   btnClose.Left := ClientWidth + VclFrameWidth - btnClose.Width - 11;
   btnClear.Left := btnClose.Left - btnClear.Width - 2;
 end;
