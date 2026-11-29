@@ -62,7 +62,7 @@ def main():
     err = re.search(r"Number of errors:\s+(\d+)", log)
     fail = re.search(r"Number of failures:\s+(\d+)", log)
     if run and err and fail:
-        ign = sum(int(x) for x in re.findall(r"^ Time:[\d.]+ N:\d+ E:\d+ F:\d+ I:(\d+)", log, re.M))
+        ign = sum(int(x) for x in re.findall(r"^  T\w+ Time:[\d.]+ N:\d+ E:\d+ F:\d+ I:(\d+)", log, re.M))
         items["FPCUnit"] = (int(err.group(1)) == 0 and int(fail.group(1)) == 0 and int(run.group(1)) > 0,
                             "%s run, %s err, %s fail, %d ignored" % (run.group(1), err.group(1), fail.group(1), ign))
     else:
@@ -75,8 +75,10 @@ def main():
     n2 = len(re.findall(r"^T2 dump .* identical", log, re.M))
     items["T2"] = (bool(t2) and t2.group(1) == "PASS", ("%s, %d dump(s) identical" % (t2.group(1), n2)) if t2 else "MISSING")
 
-    skips = sorted({ln.strip() for ln in log.split("\n")
-                    if re.search(r"SKIPPED|skipped|absent|\(optional\)|no oracle", ln) and not ln.startswith(("fpc ", "Compiling"))})
+    skips = sorted({ln.strip() for ln in log.split("\n") if ln.startswith("T2: no oracle")})
+    if "run_oracle.sh; skipped)" in log:  # the line can be glued to FPCUnit's own output, so match the tail
+        skips.append("traps: arith.ts oracle comparison SKIPPED (out/traps/oracle/arith-out.txt absent; "
+                     "tests/traps/run_oracle.sh needs the oracle image)")
     ok = all(v[0] for v in items.values())
     rec = {"name": a.name, "target": a.target, "ok": ok, "note": a.note,
            "items": {k: {"ok": v[0], "text": v[1]} for k, v in items.items()}, "skipped": skips}
