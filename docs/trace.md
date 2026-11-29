@@ -23,6 +23,13 @@ A relative `FILE` is relative to the program directory (the one that holds `data
 cannot be opened, the program says so on stderr and runs on without a trace. If the disk fills up later, the trace
 stops (one line on stderr) and the program is unaffected.
 
+The trace is not `twxpd`'s own log. `twxpd --log-file FILE` (or `TWXP_LOG_FILE=FILE`) appends the lines
+`twxpd` writes to stderr (start-up, warnings, script window text, errors) to `FILE`, each with the local time
+(`YYYY-MM-DD HH:MM:SS`) in front; stderr gets them as before. A relative `FILE` is relative to the program
+directory. If it cannot be opened `twxpd` says so and exits with code 2 before it creates or opens anything
+else. Lines written before the program directory is entered (messages about the options, the `--user-data` directory line)
+are on stderr only.
+
 ## Format
 
 JSON Lines, UTF-8, one record per line, flushed as it is written (a crash loses nothing). Every record starts:

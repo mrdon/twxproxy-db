@@ -29,6 +29,8 @@ type
     procedure TestSectorsOutOfRangeRefused;
     procedure TestIgnoredCreateOptionsWarn;
     procedure TestVersionAndHelpWithOtherOptions;
+    procedure TestLogFileGetsEveryStderrLine;
+    procedure TestLogFileThatCannotBeOpenedStopsTheStart;
   end;
 
 implementation
@@ -477,6 +479,152 @@ begin
       AssertTrue(Combos[I] + ': usage; ' + Out_, Pos('usage: twxpd', Out_) > 0)
     else
       AssertEquals(Combos[I] + ': version only; ' + Out_, 0, Pos('usage:', Out_));
+  end;
+end;
+
+// Runs twxpd in Dir with the test clock pinned, Args and (when LogEnv <> '') TWXP_LOG_FILE; stops it
+// once it said "no database to open" (SIGTERM on Unix: a clean exit; elsewhere the process is ended).
+// Wait = FALSE: just waits for it to exit.
+function RunWithLog(const Dir: string; Args: array of string; const LogEnv: string; Wait: Boolean;
+  out Err: string): Integer;
+var
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N, I: Integer;
+  Sent: Boolean;
+begin
+  P := TProcess.Create(nil);
+  try
+    P.Executable := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    for I := Low(Args) to High(Args) do
+      P.Parameters.Add(Args[I]);
+    for I := 1 to GetEnvironmentVariableCount do
+      if (Pos('TWXP_', GetEnvironmentString(I)) <> 1) then
+        P.Environment.Add(GetEnvironmentString(I));
+    P.Environment.Add('TWXP_TEST_MODE=1');
+    P.Environment.Add('TWXP_FAKE_NOW=2026-03-14 12:00:00');
+    if (LogEnv <> '') then
+      P.Environment.Add('TWXP_LOG_FILE=' + LogEnv);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    Sent := not Wait;
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+      if not Sent and (Pos('no database to open', Err) > 0) then
+      begin
+{$IFDEF UNIX}
+        fpKill(P.ProcessID, SIGTERM);
+{$ELSE}
+        P.Terminate(0);
+{$ENDIF}
+        Sent := TRUE;
+      end;
+    until (N <= 0);
+    P.WaitOnExit;
+    Result := P.ExitStatus;
+    if not Sent then
+      Result := -1000;
+  finally
+    P.Free;
+  end;
+end;
+
+// what the log file must hold for the stderr text Err: each line with the pinned time in front
+function Stamped(const Err: string): string;
+var
+  L: TStringList;
+  I: Integer;
+begin
+  Result := '';
+  L := TStringList.Create;
+  try
+    L.Text := Err;
+    for I := 0 to L.Count - 1 do
+      Result := Result + '2026-03-14 12:00:00 ' + L[I] + LineEnding;
+  finally
+    L.Free;
+  end;
+end;
+
+// docs/decisions.md 2026-11-29 (owner): --log-file FILE / TWXP_LOG_FILE=FILE. Every line twxpd writes
+// to stderr is also appended to FILE with the local time in front; stderr is unchanged.
+procedure TTestHeadless.TestLogFileGetsEveryStderrLine;
+var
+  Exe, Dir, LogName, Err1, Err2, Log: string;
+  Rc: Integer;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestLogFileGetsEveryStderrLine: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxlog-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  LogName := Dir + PathDelim + 'own.log';
+  try
+    // a relative name is relative to the program directory
+    Rc := RunWithLog(Dir, ['--log-file', 'own.log'], '', TRUE, Err1);
+    AssertTrue('first run started; output: ' + Err1, Rc <> -1000);
+    AssertTrue('log file made in the program directory', FileExists(LogName));
+    Log := ReadAll(LogName);
+    AssertTrue(Err1, Pos('twxpd: no database to open', Err1) > 0);
+    AssertTrue(Err1, Pos(': log file own.log', Err1) > 0);
+{$IFDEF UNIX}
+    AssertEquals('exit code; output: ' + Err1, 0, Rc);
+    AssertEquals('stderr, line by line, with the time in front', Stamped(Err1), Log);
+    // the same through the environment: appended to
+    Rc := RunWithLog(Dir, [], LogName, TRUE, Err2);
+    AssertEquals('second run exit code; output: ' + Err2, 0, Rc);
+    AssertEquals('the second run is appended', Stamped(Err1) + Stamped(Err2), ReadAll(LogName));
+{$ELSE}
+    // the process was ended, not stopped: what it had written by then is there
+    AssertTrue(Log, Pos('2026-03-14 12:00:00 twxpd: no database to open', Log) > 0);
+    Err2 := '';
+{$ENDIF}
+  finally
+    DeleteFile(LogName);
+    DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+    DeleteFile(Dir + PathDelim + 'twxp.cfg');
+    RemoveDir(Dir + PathDelim + 'data');
+    RemoveDir(Dir + PathDelim + 'scripts');
+    RemoveDir(Dir + PathDelim + 'logs');
+    RemoveDir(Dir);
+  end;
+end;
+
+// a log file that cannot be opened: one line on stderr, exit 2, nothing created
+procedure TTestHeadless.TestLogFileThatCannotBeOpenedStopsTheStart;
+var
+  Exe, Dir, Err: string;
+  Rc: Integer;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestLogFileThatCannotBeOpenedStopsTheStart: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxnolog-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  try
+    Rc := RunWithLog(Dir, ['--log-file', 'missing' + PathDelim + 'own.log'], '', FALSE, Err);
+    AssertEquals('exit code; output: ' + Err, 2, Rc);
+    AssertTrue(Err, Pos('twxpd: cannot open log file missing' + PathDelim + 'own.log', Err) = 1);
+    AssertFalse('nothing created', DirectoryExists(Dir + PathDelim + 'data'));
+    AssertFalse('no settings file', FileExists(Dir + PathDelim + 'TWX2401.dat'));
+    // the environment variable alone does the same
+    Rc := RunWithLog(Dir, [], Dir + PathDelim + 'missing' + PathDelim + 'own.log', FALSE, Err);
+    AssertEquals('exit code (environment); output: ' + Err, 2, Rc);
+    AssertTrue(Err, Pos('twxpd: cannot open log file ', Err) = 1);
+    AssertFalse('nothing created (environment)', DirectoryExists(Dir + PathDelim + 'data'));
+  finally
+    RemoveDir(Dir);
   end;
 end;
 

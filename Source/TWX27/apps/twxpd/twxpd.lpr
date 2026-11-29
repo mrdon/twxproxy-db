@@ -33,6 +33,12 @@ Headless options (they stand in for the Setup form; everything else is the origi
   --external-address LIST Setup "Program" tab: external address list ("10.* 192.168.*")
                           The "Program" tab options are applied like the Setup form's OK
                           button, which also saves the settings file.
+  --log-file FILE         append twxpd's own messages (everything it writes to stderr: start-up,
+                          warnings, script window text, errors) to FILE as well, each line with a
+                          local time stamp in front; also TWXP_LOG_FILE=FILE. A relative FILE is
+                          relative to the program directory. If FILE cannot be opened twxpd says so
+                          and exits with 2 before it creates or opens anything. This is not the
+                          game session log (logs\) and not the trace (--trace).
   --version | --selftest | --help
 Original switches: [NAME.xdb] [script [args]] /p PORT /script NAME [args] /dblist
   (/dbcreate and /sectors are accepted and ignored, as in the original)
@@ -118,6 +124,7 @@ var
   OptTraceRedact: Boolean = FALSE;
   OptTraceNoteKey: Integer = -1;
   OptTraceNote: string = '';
+  OptLogFile: string = '';
   OptExternalAddress: string = '';
   OptExternalGiven: Boolean = FALSE;
   HeadlessSetup: THeadlessSetup;
@@ -644,6 +651,7 @@ begin
     else if (A = '--login-script') then OptLoginScript := Next
     else if (A = '--accept-external') then OptAcceptExternal := TRUE
     else if (A = '--trace') then OptTrace := Next
+    else if (A = '--log-file') then OptLogFile := Next
     else if (A = '--trace-redact') then OptTraceRedact := TRUE
     else if (A = '--trace-note') then OptTraceNote := Next
     else if (A = '--trace-note-key') then
@@ -700,6 +708,89 @@ begin
   if OptListenGiven and not OptCreate then
     WriteLn(StdErr, 'twxpd: --listen-port only sets the port of a database made with --create; ' +
       'it is ignored (use the original''s /p PORT to listen on another port)');
+end;
+
+// ---------------------------------------------------------------------------------- log file
+
+// --log-file FILE or TWXP_LOG_FILE=FILE: every line twxpd writes to stderr also goes to FILE, with
+// the local time in front. StdErr's text driver is replaced by one that writes the bytes to the
+// real stderr as before and hands them to the log line by line, so WriteLn(StdErr, ...) here, the
+// core's WriteStdErr and the RTL's own messages are all covered. Nothing here runs without the option.
+var
+  LogHandle: THandle = feInvalidHandle;
+  LogPending: string = ''; // the bytes of a line that has not ended yet
+
+procedure LogWriteLine(const Line: string);
+var
+  S: string;
+begin
+  S := FormatDateTime('yyyy"-"mm"-"dd hh":"nn":"ss', Now) + ' ' + Line + LineEnding;
+  FileSeek(LogHandle, 0, fsFromEnd); // appended even when the file was cut meanwhile (log rotation)
+  FileWrite(LogHandle, S[1], Length(S));
+end;
+
+function LogTeeWrite(var T: TextRec): Integer;
+var
+  P: Integer;
+  Line: string;
+begin
+  Result := 0;
+  if (T.BufPos = 0) then
+    Exit;
+  FileWrite(T.Handle, T.BufPtr^, T.BufPos);
+  SetLength(Line, T.BufPos);
+  Move(T.BufPtr^, Line[1], T.BufPos);
+  T.BufPos := 0;
+  if (LogHandle <> feInvalidHandle) then
+  begin
+    LogPending := LogPending + Line;
+    P := Pos(#10, LogPending);
+    while (P > 0) do
+    begin
+      Line := Copy(LogPending, 1, P - 1);
+      Delete(LogPending, 1, P);
+      if (Line <> '') and (Line[Length(Line)] = #13) then
+        SetLength(Line, Length(Line) - 1);
+      LogWriteLine(Line);
+      P := Pos(#10, LogPending);
+    end;
+  end;
+end;
+
+procedure StartLogFile;
+var
+  Name: string;
+begin
+  Name := OptLogFile;
+  if (Name = '') then
+    Name := GetEnvironmentVariable('TWXP_LOG_FILE');
+  if (Name = '') then
+    Exit;
+  if FileExists(Name) then // lint:file-ok real path given by the user
+    LogHandle := FileOpen(Name, fmOpenWrite or fmShareDenyNone) // lint:file-ok real path given by the user
+  else
+    LogHandle := FileCreate(Name, fmShareDenyNone, 438); // lint:file-ok real path given by the user
+  if (LogHandle = feInvalidHandle) then
+  begin
+    WriteLn(StdErr, 'twxpd: cannot open log file ' + Name + ' (' + SysErrorMessage(GetLastOSError) + ')');
+    Halt(2);
+  end;
+  Flush(StdErr);
+  TextRec(StdErr).InOutFunc := @LogTeeWrite;
+  TextRec(StdErr).FlushFunc := @LogTeeWrite;
+  Now; // the test clock's notice (TWXPlat), if any, is written now and not from inside a log line
+  WriteLn(StdErr, 'twxpd: ' + ProductIdentity + ', headless: log file ' + Name);
+end;
+
+procedure CloseLogFile;
+begin
+  if (LogHandle = feInvalidHandle) then
+    Exit;
+  if (LogPending <> '') then
+    LogWriteLine(LogPending);
+  LogPending := '';
+  FileClose(LogHandle);
+  LogHandle := feInvalidHandle;
 end;
 
 // The trace file (docs/trace.md): --trace FILE or TWXP_TRACE=FILE, relative to the program directory.
@@ -793,6 +884,7 @@ begin
     IOResult;
   except
   end;
+  CloseLogFile;
 end;
 
 // An exception that escapes the start-up (before the event loop). TWXP.dpr has no handler there:
@@ -868,7 +960,7 @@ begin
   WriteLn('usage: twxpd [--dir DIR | --user-data] [--db NAME [--create --server-host HOST [--server-port N]');
   WriteLn('             [--listen-port N] [--sectors N] [--use-login] [--login-name NAME]');
   WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
-  WriteLn('             [--accept-external] [--external-address LIST]');
+  WriteLn('             [--accept-external] [--external-address LIST] [--log-file FILE]');
   WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
   WriteLn('  --listen-port N is the new database''s port (--create only); /p PORT listens on PORT');
   WriteLn('  for any database without storing it (the original''s switch)');
@@ -877,9 +969,13 @@ begin
   WriteLn('  --trace-note-key N  with a trace on, byte N (1..31, default 20 = Ctrl-T; 0 = none) typed in a terminal');
   WriteLn('                      adds a note to the trace (not sent to the server); TWXP_TRACE_NOTE_KEY=N');
   WriteLn('  --trace-note TEXT   write TEXT as a note record at start (a session label)');
+  WriteLn('  --log-file FILE     append twxpd''s own messages (all it writes to stderr) to FILE as well, each line');
+  WriteLn('                      with the local time in front; same as TWXP_LOG_FILE=FILE; relative to the program');
+  WriteLn('                      directory; exit 2 if it cannot be opened. Not the session log or the trace');
   WriteLn('       twxpd --version | --selftest | --help');
   WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
   WriteLn('env: TWXP_TRACE=FILE, TWXP_TRACE_REDACT=1 (see --trace; the trace file is private, docs/trace.md)');
+  WriteLn('env: TWXP_LOG_FILE=FILE (see --log-file)');
 end;
 
 // ------------------------------------------------------------------------------------- main
@@ -928,6 +1024,7 @@ begin
     Halt(2);
   end;
 
+  StartLogFile;
   StartTrace;
   InstallSignals;
   HeadlessSetup := THeadlessSetup.Create;
