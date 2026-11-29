@@ -52,6 +52,7 @@ type
     procedure QueueWake;
     procedure AsyncRound(Data: PtrInt);
     procedure WakeTimer(Sender: TObject);
+    procedure AppIdle(Sender: TObject; var Done: Boolean);
     procedure Round;
     procedure Reschedule;
   public
@@ -77,10 +78,16 @@ uses
   TWXNet;
 
 function InstallLclEventLoop: TLclEventLoop;
+var
+  Intf: ITWXEventLoop;
 begin
   Result := TLclEventLoop.Create;
-  // SetHeadlessEventLoop also hands it the I/O poller TWXNet registered
+  // SetHeadlessEventLoop hands it the I/O poller TWXNet registered...
   SetHeadlessEventLoop(Result);
+  // ...but converts it to the interface as a THeadlessEventLoop (static type), i.e. with the
+  // inherited methods; install the TLclEventLoop implementation of ITWXEventLoop instead
+  Intf := Result;
+  SetEventLoop(Intf);
 end;
 
 constructor TLclEventLoop.Create;
@@ -118,6 +125,15 @@ end;
 procedure TLclEventLoop.WakeTimer(Sender: TObject);
 begin
   Round;
+end;
+
+procedure TLclEventLoop.AppIdle(Sender: TObject; var Done: Boolean);
+begin
+  // GUI event handlers call the core directly (menu items, Setup's OK: a socket starts
+  // listening, a connection opens); re-arm the wake timer for what they changed before the
+  // LCL loop goes to sleep. Done is left as it is (the loop may wait for messages).
+  if (FDepth = 0) then
+    Reschedule;
 end;
 
 procedure TLclEventLoop.Round;
@@ -191,10 +207,12 @@ end;
 procedure TLclEventLoop.Run;
 begin
   // TWXP.dpr: "we don't use the TApplication message loop, as it requires a main form"
+  Application.AddOnIdleHandler(AppIdle);
   Reschedule;
   repeat
     Application.HandleMessage;
   until Application.Terminated or inherited Terminated;
+  Application.RemoveOnIdleHandler(AppIdle);
 end;
 
 procedure TLclEventLoop.Terminate;
