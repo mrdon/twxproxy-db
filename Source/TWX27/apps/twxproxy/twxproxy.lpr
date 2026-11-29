@@ -451,6 +451,33 @@ begin
 
 end;
 
+{$IFDEF WINDOWS}
+// Port: a Windows GUI program has no console, and the RTL shows every line written to Output or
+// StdErr in a message box. The core writes its diagnostics there (NotPorted, exceptions caught by
+// the event loop, the test clock notice), so on Windows they go to twxproxy-console.log next to the
+// program instead (the original wrote no such lines).
+procedure RedirectConsole;
+var
+  F: string;
+begin
+  if IsConsole then
+    Exit;
+  F := ExtractFilePath(ParamStr(0)) + 'twxproxy-console.log';
+  AssignFile(StdErr, F);
+  {$I-}
+  Rewrite(StdErr);
+  {$I+}
+  if (IOResult = 0) then
+  begin
+    AssignFile(Output, F);
+    {$I-}
+    Append(Output);
+    {$I+}
+    IOResult;
+  end;
+end;
+{$ENDIF}
+
 var
   I          : Integer;
   S          : TSearchRec;
@@ -462,6 +489,9 @@ begin
 //  MemChk;
 //{$ENDIF}
 
+{$IFDEF WINDOWS}
+  RedirectConsole;
+{$ENDIF}
   Application.Initialize;
   Application.Title := 'TWX Proxy';
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
