@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | 4 of 220 live checks fail (see Phase 3 evidence) |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | live comparison 220 of 220; one script case fails (`z-login`, being fixed); no verifier run yet |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -20,10 +20,11 @@ All targets run in parallel on private instances (`JOBS`, default 8). The one-co
 | `make test-replay-oracle` | the goldens still reproduce from the original | 29 s (orchestrator run) | 4.5 min |
 | `make test-t1-wine` | T1 with the Windows build under Wine | 53 s (orchestrator run) | 3.5 min |
 | `make -f build-gui.mk test-replay-gui` | replay goldens through the GUI, linux and win64 | 52 s (worker run) | serial |
-| `make verify-headless` | live comparison, port vs original on TWGS | about 3 min (worker run) | 6.5 min |
+| `make verify-headless` | live comparison, port vs original on TWGS | about 3.5 min (orchestrator run) | 6.5 min |
+| `make verify-scripts` | each scenario's scripts through original and port, compared | about 21 min for all 18 cases (`1_ZTM` alone 12 min); one scenario 3 to 9 min | new |
 | `make test-oracle` | oracle session, `.TWX` and `.cap` checks | about 3.5 min (worker run) | 9 to 10 min |
 
-Known: under heavy mixed load, two win64 fragmented-data port replays failed once with `twxpd.exe` exiting 1 silently (being diagnosed). The live comparison still fails 2 to 4 checks per run (see Phase 3).
+Known: under heavy mixed load, two win64 fragmented-data port replays failed once with `twxpd.exe` exiting 1 silently (being diagnosed).
 
 ## Phase 0 evidence (2026-11-28)
 
@@ -105,27 +106,26 @@ Open, carried forward:
 5. `TWXP_FAKE_NOW` is honoured by every build, not only test builds.
 6. Host name lookup is synchronous in the port (asynchronous in the original).
 
-## Phase 3 evidence (2026-11-28)
+## Phase 3 evidence (2026-11-29)
 
-Not done.
+Not done: one script case fails and no verifier has run.
 
 | Item | State | Evidence |
 |---|---|---|
-| Live comparison harness | built | `make verify-headless`: the same scripted session through the oracle and through `twxpd` against real TWGS (reset before each), 220 checks, about 6.5 minutes; every tolerated difference is a named normalisation |
-| Result on build `76af82d` | 216 of 220 pass in the best of the last 3 runs (4, 5 and 7 failures) | `test-results/phase3/live/`, worker runs only |
-| Scripts | match | `pro_ZTM4`, Pack2 `2_Query`, `ls_ShipManifest`: same output, same bytes sent to the game, same files written |
-| Databases | match | header and all commonly visited sectors identical after the session |
-| Mombot, Zedbot | start identically, stop early on both | both need a login name, password and game letter in the proxy database, which the test database lacks |
+| Live comparison | 220 of 220 | `make verify-headless` on `7d3070e` plus the harness commits, orchestrator run (201 s of sessions); worker had 5 green runs in a row (`test-results/phase3/live-run{7..11}`). Earlier failures were harness faults or live randomness, now named normalisations (`PROGDIR`, `START_PAD`, `LIVE_NPC_TAIL`, `MENU_REDRAW`, `TRAILING_BLANKS`) |
+| Stored logins | match | original fills its own Setup form at image build, one snapshot per prepared player; port takes the same values on the command line; database headers identical (`test-results/phase3/creds/header-compare.json`) |
+| Scenario script tests | 17 of 18 cases pass | `make verify-scripts`; 4 full worker runs (`test-results/phase3/scripts/stability.md`); orchestrator re-ran bot-base, trader and evil-sst with the same result |
+| Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`: same terminal output, bytes to the game, files and database |
+| Structural cases | pass, weaker | trading, stealing, colonising and bot cases roam or roll dice, so they compare line shapes and key tokens; shapes seen fewer than 3 times are ignored |
+| `bot-base/z-login` | FAILS every run | on the port two compiled Zedbot scripts fail to load with "File is not a compiled TWX script"; fix in progress |
+| `trader/2_WorldTrade` | failed 1 of 5 runs | the original roamed between trades and the port did not; random or port not yet known |
+| Two-player case | ran | Wingman sends `zed help` over subspace on a second connection (registered TWGS, 4 connections) |
 
-Stable failures (work in progress):
-1. Script directory listing: the port omits `.`/`..` and lists in raw directory order; the original lists in Windows order.
-2. Missing-file error text uses the OS wording instead of Delphi's.
-3. `twxpd` prints `NOT PORTED: GUI script menu` repeatedly (by design in headless; to be reclassified).
-4. About 3 to 5 checks flake on read-boundary timing in the harness; one run showed the port sending telnet negotiation at a different moment than the oracle (under investigation).
+Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both proxies against this TWGS), EP Haggle (ends at once on both), photon, kill and capture scripts (need the `hostile` scenario, being built), the stored login script `1_Login` (waits for a banner text this TWGS does not print).
 
 ## Phase 4 evidence (2026-11-28)
 
-Not done: no verifier run, no macOS build, owner sign-off on screenshots pending.
+Not done: no verifier run, owner sign-off on screenshots pending.
 
 | Item | State | Evidence |
 |---|---|---|
@@ -140,4 +140,6 @@ Not done: no verifier run, no macOS build, owner sign-off on screenshots pending
 | About box | shows `TWX Proxy v2.7.00a` | owner decision |
 | Known visible differences | open | Qt style details (tab height, rounded edits, menu row height, two bold edits drawn regular); native Windows menus are modern style where the original draws classic ones; mnemonic underlines hidden; welcome box is an LCL dialog |
 | Not ported | sound, update check, tray-icon picker off Windows | `docs/not-ported.md` |
-| T7 with the GUI, macOS/cocoa, verifier | not started | |
+| macOS (Cocoa) | builds and runs on arm64 and x86_64 | CI run 46254924558 on branch `ci/gui-macos`: replay goldens 7 of 7, settings goldens 9 of 9, scripted session through the real Setup form and the status-item menu, median added latency about 2 ms; screenshots in `test-results/phase4/macos-*` (License window shot missing). Replays were provisioned with `twxpd --create`, not the Setup form |
+| macOS open items | open | font choice (Arial Narrow is the only face with 0 clipped captions), where the `.app` keeps its data, signing and notarisation, no Alt mnemonics on Cocoa |
+| T7 with the GUI, verifier | not started | |
