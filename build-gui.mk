@@ -23,6 +23,8 @@ OUT     := out
 FPCCFG  := @$(SRC)/twx.cfg
 LAZ     ?= /usr/share/lazarus/4.8.0
 LINUX_WS ?= gtk2
+# extra fpc options, e.g. FPCOPT=-gl for line info in backtraces
+FPCOPT ?=
 
 # --- TEMPORARY SHIM: core's `Process` unit vs FCL's `process` -------------------------------
 # The LCL needs FCL's unit `process` (LCLIntf -> LazUtils UTF8Process -> process), and a program
@@ -75,7 +77,7 @@ endif
 define gui_rule
 $(1): $(SHIM_FILES) FORCE
 	@mkdir -p $$(@D) $(OUT)/lib/$(4)-$(5)/twxproxy
-	$(FPC) $(FPCCFG) -T$(2) -P$(3) $(6) \
+	$(FPC) $(FPCCFG) -T$(2) -P$(3) $(6) $(FPCOPT) \
 	  -FU$(OUT)/lib/$(4)-$(5)/twxproxy $(call shim_paths,$(4)) $(CORE_PATHS) $(GUI_PATHS) \
 	  $(call lcl_paths,$(4),$(5)) \
 	  -o$$@ $(SRC)/apps/twxproxy/twxproxy.lpr
