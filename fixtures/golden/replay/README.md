@@ -108,3 +108,7 @@ Files changed (everything else under this directory is byte-for-byte what it was
 | `README.md` | this note |
 
 `script-dny_quicklogs/expected/{p2s.raw,test.xdb,proxy.log,script-list.txt}` are unchanged (same sha256).
+
+## Fragmented-data goldens (added 2026-11-29, owner approved)
+
+Each session also has `expected-split64-gap5/`: the original's output when the fake server cuts its data into 64-byte sends with a 5 ms gap, so every piece is a separate read in the proxy. Generated from 5 identical oracle runs per session with `tests/replay/policy_lab.py` (`oracle --policy split:64 --gap-ms 5 --n 5`, then `expected`). Two sessions stall under this policy in the original itself, and the expected files record that. The port must match these byte for byte as well; `port_lab.py` runs the comparison after the normal one. The `expected/` sets above were not changed.
