@@ -60,7 +60,11 @@ const
   OP_NONE = #0;
 
 type
-  EScriptError = class(Exception);
+  // port: ScriptRef declares an EScriptError too. Delphi's `on E: EScriptError` matches an
+  // exception class by name as well as by identity, so the original catches either one in every
+  // handler (oracle: isEqual/isNotEqual fall back to a string compare when GetDecValue raises
+  // ScriptRef's); FPC matches by identity only, so the two are made one class.
+  EScriptError = ScriptRef.EScriptError; // was class(Exception)
 
   TScriptFileHeader = record // header at top of compiled script file
     ProgramName : string[10];
