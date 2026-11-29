@@ -209,6 +209,9 @@ def trader_1trade(x: Ctx):
 
 def worldtrade(x: Ctx, haggle_off=True, ep=False):
     x.login()
+    # start in 938: from 124 the script's first move is a random draw (12% go to 632 and roam about ten sectors
+    # before the first trade), which made one side roam and the other trade in place in about a quarter of the runs
+    x.s.run('move_938', game(x).move, 938)
     if ep:
         x.s.run('load_ep_haggle', x.load, '_EP_Haggle2019')
         x.settle(3.0)
