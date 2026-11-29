@@ -47,6 +47,7 @@ type
     procedure TestRoundTripPortOnly;
     procedure TestEverySettingsFileInTheManifest;
     procedure TestChecksumZeroPadsTail;
+    procedure TestWriteDistinctiveFileForOriginal;
   end;
 
 var
@@ -353,6 +354,12 @@ begin
   TWXGUI.ListenPort := 0;
   Port := SaveAndRead;
   FreeModules;
+  if (T4OutDir <> '') and (Rel = 'wine/2.6.21a-dbopen-setup-ok/TWX27.dat') then
+  begin
+    // what the port saves for a 2.6.21a file: compared by tests/t4/original_reads_port.sh with what the original saves
+    ForceDirectories(T4OutDir);
+    WriteFileBytes(T4OutDir + PathDelim + 'port-from-2621-' + SetupFile, Port);
+  end;
   Saved := ParseSettings(Port);
   OldKeys := TStringList.Create;
   SavedKeys := TStringList.Create;
@@ -500,6 +507,50 @@ begin
       WriteLn('  T4: ', Rels.Count, ' files exercised: ', RoundTripped, ' round-tripped, ', Loaded, ' loaded');
   finally
     Rels.Free;
+  end;
+end;
+
+procedure TTestPersistence.TestWriteDistinctiveFileForOriginal;
+{ Input for tests/t4/original_reads_port.sh (needs Docker and the oracle image, so it is not part of this suite):
+  a settings file written by the PORT's Persistence code with a value in every module that differs from the
+  defaults, all of them acceptable to the original. Written to out/t4/port-distinctive-TWX2401.dat. Here it only
+  has to survive a port load -> save round trip. }
+var
+  First, Second: string;
+begin
+  StartProgram;
+  TWXDatabase.Recording := FALSE;
+  TWXDatabase.ServerPort := 4242;
+  TWXDatabase.ListenPort := 2323;
+  TWXBubble.MaxBubbleSize := 40;
+  TWXExtractor.MenuKey := '#';
+  TWXServer.ListenPort := 2323;
+  TWXServer.AllowLerkers := TRUE;
+  TWXServer.LerkerAddress := '10.9.*';
+  TWXServer.AcceptExternal := TRUE;
+  TWXServer.ExternalAddress := '10.1.2.3 192.168.7.*';
+  TWXServer.BroadCastMsgs := FALSE;
+  TWXServer.LocalEcho := TRUE;
+  TWXClient.Reconnect := TRUE;
+  TWXClient.ReconnectDelay := 7;
+  TWXClient.BlockExtended := TRUE;
+  TWXLog.BinaryLogs := TRUE;
+  TWXLog.LogANSI := TRUE;
+  TWXLog.LogData := FALSE;
+  TWXLog.MaxPlayDelay := 5000;
+  TWXLog.NotifyPlayCuts := FALSE;
+  TWXGUI.FirstLoad := FALSE;
+  First := SaveAndRead;
+  FreeModules;
+  WriteFileBytes(FDir + PathDelim + SetupFile, First);
+  StartProgram;
+  Second := SaveAndRead;
+  AssertEquals('distinctive file: port load -> save byte-identical', Hex(First), Hex(Second));
+  AssertTrue('the values are not the defaults', Length(First) > 589);
+  if (T4OutDir <> '') then
+  begin
+    ForceDirectories(T4OutDir);
+    WriteFileBytes(T4OutDir + PathDelim + 'port-distinctive-' + SetupFile, First);
   end;
 end;
 
