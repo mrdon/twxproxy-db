@@ -8,7 +8,9 @@
 
   TestProbesAgainstOracle runs every probe script tests/traps/probes/NAME.ts that has an
   expectation tests/traps/expected/NAME-out.txt (what the ORIGINAL wrote for it, made by
-  tests/traps/run_probes.sh --save; committed) in the port's interpreter and compares, byte for
+  tests/traps/run_probes.sh --save; committed), or tests/traps/collation/windows/probes/NAME-out.txt
+  (what the ORIGINAL wrote on native Windows: tests/traps/collation/README.md), in the port's
+  interpreter and compares, byte for
   byte, NAME-out.txt and every other NAME-*.txt file the original wrote for it. TWX_PROBES="a b" also runs probes without an expectation (output
   saved under out/traps/port/ only), for working on new probes.
 
@@ -46,15 +48,12 @@ uses
   Script,
   TestModules;
 
-// Results that differ and are NOT fixed yet (owner decision pending). Anything else that differs
-// fails the test.
-//   sort*                   sortArray uses TStringList.Sort = Windows CompareString
-//                           (NORM_IGNORECASE word sort: '-' ignored, symbols < digits < letters,
-//                           accented letters next to their base letter); FPC compares bytes
-// (add.1_.2_p18 and fmt_s2dt were fixed by TWXExtended, the software x87.)
+// Results that differ and are NOT fixed yet. Anything else that differs fails the test. None
+// left: add.1_.2_p18 and fmt_s2dt were fixed by TWXExtended (the software x87), sort* by
+// TWXCollate (Windows CompareString word sort, tests/traps/collation).
 function IsKnownDivergence(const Line: string): Boolean;
 begin
-  Result := (Pos('sort', Line) = 1);
+  Result := FALSE;
 end;
 
 // On Windows each drive keeps a current directory: after a script ran in a temporary program
@@ -171,8 +170,8 @@ begin
     ResetDriveDir;
   end;
   // saveVar's INI file is <database>.cfg, '.cfg' with no database (as run_probes.sh collects it)
-  if (Name = 'p_ini') and FileExists(Dir + '/.cfg') then
-    WriteFileBytes(Dir + '/p_ini-dotcfg.txt', ReadFileBytes(Dir + '/.cfg'));
+  if ((Name = 'p_ini') or (Name = 'p_coll_ini')) and FileExists(Dir + '/.cfg') then
+    WriteFileBytes(Dir + '/' + Name + '-dotcfg.txt', ReadFileBytes(Dir + '/.cfg'));
   if (TrapsOutDir <> '') and ForceDirectories(TrapsOutDir + '/port') then
     if SysUtils.FindFirst(Dir + '/' + Name + '-*.txt', faAnyFile, SR) = 0 then
     try
@@ -232,19 +231,29 @@ begin
   end;
 end;
 
+// expectations: expected/ (the original under Wine) and collation/windows/probes/ (the original
+// on native Windows: tests/traps/collation/README.md); a probe is run once per directory
 procedure TTestScriptTraps.TestProbesAgainstOracle;
+const
+  ExpDirs: array[0..1] of string = ('expected', 'collation/windows/probes');
 var
   SR: TSearchRec;
   Names, Files: TStringList;
-  Name, Dir, Expected, Actual, Report, Failures, Extra: string;
-  I, J, Count, Lines, Total: Integer;
+  Name, Dir, Expected, Actual, Report, Failures, Extra, ExpDir: string;
+  I, J, Count, Lines, Total, D: Integer;
 begin
   Names := TStringList.Create;
   Files := TStringList.Create;
+  Failures := '';
+  Total := 0;
   try
+  for D := 0 to High(ExpDirs) do
+  begin
+    ExpDir := TrapsDir + '/' + ExpDirs[D];
+    Names.Clear;
     Names.Sorted := TRUE;
     Names.Duplicates := dupIgnore;
-    if SysUtils.FindFirst(TrapsDir + '/expected/*-out.txt', faAnyFile, SR) = 0 then
+    if SysUtils.FindFirst(ExpDir + '/*-out.txt', faAnyFile, SR) = 0 then
     try
       repeat
         Name := Copy(SR.Name, 1, Length(SR.Name) - Length('-out.txt'));
@@ -254,15 +263,16 @@ begin
     finally
       SysUtils.FindClose(SR);
     end;
-    Extra := Trim(GetEnvironmentVariable('TWX_PROBES'));
+    if (D = 0) then
+      Extra := Trim(GetEnvironmentVariable('TWX_PROBES'))
+    else
+      Extra := '';
     while (Extra <> '') do
     begin
       I := Pos(' ', Extra + ' ');
       Names.Add(Copy(Extra, 1, I - 1));
       Extra := Trim(Copy(Extra, I + 1, MaxInt));
     end;
-    Failures := '';
-    Total := 0;
     for I := 0 to Names.Count - 1 do
     begin
       Name := Names[I];
@@ -271,7 +281,7 @@ begin
         // the expected files of this probe: Name-out.txt and every other Name-*.txt it writes
         Files.Clear;
         Files.Sorted := TRUE;
-        if SysUtils.FindFirst(TrapsDir + '/expected/' + Name + '-*.txt', faAnyFile, SR) = 0 then
+        if SysUtils.FindFirst(ExpDir + '/' + Name + '-*.txt', faAnyFile, SR) = 0 then
         try
           repeat
             Files.Add(SR.Name);
@@ -283,7 +293,7 @@ begin
           WriteLn('  (probes: ', Name, ': no expectation; port output in out/traps/port/)');
         for J := 0 to Files.Count - 1 do
         begin
-          Expected := ReadFileBytes(TrapsDir + '/expected/' + Files[J]);
+          Expected := ReadFileBytes(ExpDir + '/' + Files[J]);
           if FileExists(Dir + '/' + Files[J]) then
             Actual := ReadFileBytes(Dir + '/' + Files[J])
           else
@@ -294,13 +304,13 @@ begin
               Inc(Lines);
           Inc(Total, Lines);
           if (Actual = Expected) then
-            WriteLn('  (probes: ', Files[J], ': ', Lines, ' lines identical to the original)')
+            WriteLn('  (probes: ', ExpDirs[D], '/', Files[J], ': ', Lines, ' lines identical to the original)')
           else
           begin
             Report := DiffReport(Expected, Actual, Count);
             if (Count = 0) then
               Report := LineEnding + '    (same lines, different bytes: line ends?)';
-            Failures := Failures + LineEnding + '  ' + Files[J] + ': ' + IntToStr(Count) + ' of ' +
+            Failures := Failures + LineEnding + '  ' + ExpDirs[D] + '/' + Files[J] + ': ' + IntToStr(Count) + ' of ' +
               IntToStr(Lines) + ' lines differ' + Report;
           end;
         end;
@@ -308,6 +318,7 @@ begin
         DeleteTree(Dir);
       end;
     end;
+  end;
   finally
     Names.Free;
     Files.Free;

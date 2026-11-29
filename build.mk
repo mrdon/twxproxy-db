@@ -123,6 +123,7 @@ check:
 	$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1
 	$(PY) tests/t1/compare.py --twxc $(TB)/twxc-full$(TX) --out $(OUT)/t1-full
 	$(PY) tests/traps/collation/gen_tables.py --check
+	$(PY) tests/traps/collation/check_routing.py
 	$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)
 	$(TB)/twxpd$(TX) --version
 	$(TB)/twxpd$(TX) --selftest
