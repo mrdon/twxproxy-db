@@ -352,3 +352,6 @@ __history/
 /test-results/
 # Goldens are committed whole, whatever their extension
 !/fixtures/golden/**
+# Local secrets (TWGS registration keys): never commit
+/.env
+/.env.*
