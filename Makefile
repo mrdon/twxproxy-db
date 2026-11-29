@@ -182,3 +182,13 @@ test-t1-wine: build ## T1 compiled by the ORIGINAL-compatible win64 twxc under W
 
 test-replay-gui: ## GUI replays (needs make -f build-gui.mk first): one container per (target, session), JOBS at once
 	python3 tests/replay/par_run.py gui --target linux --target win64
+
+## --- differential script fuzzer (tests/fuzz/README.md; not part of `make test`) -----
+# Containers twxfuzz-<run>-*; results in test-results/fuzz/<run>/ (FUZZ_ARGS e.g. "--plant" for the self-check).
+FUZZ_SEED ?= 1
+FUZZ_COUNT ?= 3000
+.PHONY: fuzz
+fuzz: ## script-engine fuzzer, oracle vs port offline (FUZZ_SEED, FUZZ_COUNT, JOBS at most 6; needs make build)
+	@test -x out/bin/linux-x86_64/twxpd || { echo "out/bin/linux-x86_64/twxpd missing: make build"; exit 1; }
+	@for i in $(TWX_ORIG_IMAGE) twx/toolchain; do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	python3 tests/fuzz/fuzz.py --seed $(FUZZ_SEED) --count $(FUZZ_COUNT) $(if $(JOBS),--jobs $(JOBS)) $(FUZZ_ARGS)
