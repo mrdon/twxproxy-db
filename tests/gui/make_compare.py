@@ -4,8 +4,9 @@
     python3 tests/gui/make_compare.py [--dir test-results/phase4] [--notes tests/gui/compare_notes.json]
 
 One row per screenshot id of the reference set (test-results/phase4/reference/manifest.json,
-the ORIGINAL under Wine), then the same id from each build: gtk2, qt6 (Linux, Xvfb + openbox +
-stalonetray) and win32 (the win64 build under Wine). Image paths are relative, so the folder can be
+the ORIGINAL under Wine), then the same id from each build: qt6 (Linux, Xvfb + openbox +
+stalonetray), win32 (the win64 build under Wine), the original and the port on a native Windows
+runner (windows-native/, from the ci/gui-windows workflow, when downloaded) and gtk2 (secondary). Image paths are relative, so the folder can be
 opened or copied as is. Per-row notes (observed defects) come from --notes; the form check and
 the GUI-vs-twxpd session comparison are summarised at the top when present.
 """
@@ -14,8 +15,9 @@ import html
 import json
 import os
 
-COLS = [("reference", "Original 2.7.00a (Wine)"), ("gtk2", "Port gtk2"), ("qt6", "Port qt6"),
-        ("win32", "Port win32 (Wine)")]
+COLS = [("reference", "Original 2.7.00a (Wine)"), ("qt6", "Port qt6 (Linux product)"),
+        ("win32", "Port win32 (Wine)"), ("windows-native/original", "Original 2.7.00a (native Windows)"),
+        ("windows-native/port", "Port win32 (native Windows)"), ("gtk2", "Port gtk2 (secondary)")]
 EXTRA = ["setup-server-filled"]
 
 
@@ -66,12 +68,31 @@ def main():
                 r["settings"].split(" ")[0], r.get("exit-status-phase1", "-"), r.get("exit-status-phase2", "-"),
                 r.get("latency_ms", {}).get("median", float("nan")))))
         out.append("</pre>")
+    cl = os.path.join(a.dir, "clipping", "table.md")
+    if os.path.exists(cl):
+        with open(cl) as f:
+            out.append("<h2>Clipped captions per font (tests/gui/check_clipping.py, Qt6)</h2><pre>%s</pre>"
+                       % html.escape(f.read()))
+    for name, title in (("t4-gui/report.json", "T4 through the GUI (tests/gui/t4_gui.py)"),
+                        ("replay-gui/linux-summary.json", "T3/T5/T6 replays through the GUI, Qt6 (tests/gui/replay_gui.py)"),
+                        ("replay-gui/win64-summary.json", "T3/T5/T6 replays through the GUI, win64 under Wine")):
+        pth = os.path.join(a.dir, name)
+        if os.path.exists(pth):
+            with open(pth) as f:
+                rep = json.load(f)
+            lines = []
+            for k, v in rep.items():
+                ok = v.get("passed", v.get("identical"))
+                lines.append("%s %s" % ("PASS" if ok else "FAIL", k))
+            out.append("<h2>%s</h2><pre>%s</pre>" % (html.escape(title), html.escape("\n".join(lines))))
     out.append("<table><tr><th>id</th>%s<th>notes</th></tr>" % "".join("<th>%s</th>" % html.escape(t) for _, t in COLS))
     for i in ids:
         out.append("<tr><td class='id'>%s</td>" % html.escape(i))
         for col, _ in COLS:
             p = os.path.join(col, i + ".png")
-            if os.path.exists(os.path.join(a.dir, p)):
+            if not os.path.isdir(os.path.join(a.dir, col)):
+                out.append("<td class='miss'>no run</td>")
+            elif os.path.exists(os.path.join(a.dir, p)):
                 out.append("<td><a href='%s'><img src='%s' loading='lazy'></a></td>" % (
                     html.escape(os.path.join(col, "full", i + ".png")), html.escape(p)))
             else:
