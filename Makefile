@@ -22,7 +22,8 @@ COMPOSE  := HOST_UID=$(shell id -u) HOST_GID=$(shell id -g) docker compose -f do
 UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
-.PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
+PHONY_TIERS := check check-full check-live
+.PHONY: $(PHONY_TIERS) help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
         build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell \
         replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
@@ -60,6 +61,24 @@ build: image-toolchain ## build all port binaries in Docker
 
 test: image-toolchain ## unit + golden tests
 	$(RUN_TC) make -f build.mk test
+
+## --- test tiers (see CLAUDE.md "Test tiers") ----------------------------------
+# Tier 1, the default while working: no game server, no live randomness, exact comparisons only.
+check: image-toolchain ## TIER 1 (about 3 min): unit + golden tests, then the replay goldens through twxpd
+	$(MAKE) -o image-toolchain test
+	$(MAKE) -o image-toolchain test-replay-port
+
+# Tier 2, before pushing core or GUI changes: tier 1 plus Windows unit tests under Wine and the GUI build and replays.
+check-full: check ## TIER 2 (about 10 min): tier 1 + Windows unit tests under Wine + GUI build, GUI replay and settings goldens
+	$(MAKE) -f build.mk test-win64-wine
+	$(RUN_TC) make -f build-gui.mk all
+	$(MAKE) -f build-gui.mk test-replay-gui
+	$(MAKE) -f build-gui.mk test-t4-gui
+
+# Tier 3, the failsafe before closing a phase: live sessions against the dockerized game server (random, slow).
+check-live: ## TIER 3 (about 30 min): live comparison and scenario script tests, oracle vs twxpd
+	$(MAKE) -o image-toolchain verify-headless
+	$(MAKE) -o image-toolchain verify-scripts
 
 ## --- compose stack ----------------------------------------------------------
 up: images ## start the compose stack (TWGS, oracle, port, runner)

@@ -38,6 +38,12 @@ Use worker subagents for bounded tasks on disjoint files. Brief each one with th
 - Subject is imperative and at most 50 characters, with a short bullet body. No issue keys or co-author lines.
 - Use one branch per phase (`phase-0-env`, ...) and merge to `main` when the gate and the verifier pass.
 
+## Test tiers
+Use the fastest tier that can catch the mistake. Workers iterate on tier 1 and only climb when it is green.
+- **Tier 1, `make check` (about 3 min):** unit and golden tests plus the replay goldens through `twxpd`. Exact comparisons, no game server. Run after every change.
+- **Tier 2, `make check-full` (about 10 min):** tier 1 plus Windows unit tests under Wine, the GUI build, GUI replays and GUI settings goldens. Run before pushing core or GUI changes.
+- **Tier 3, `make check-live` (about 30 min):** live sessions against the dockerized game server (`verify-headless`, `verify-scripts`; `verify-gui` for the GUI). Random and slow: a failsafe before closing a phase, not a development loop. When a live test finds a port bug, add a tier 1 test (unit, probe or replay) that reproduces it before fixing.
+
 ## Commands
 Phase 0 fills these in. Keep this list accurate.
 - `make build`: build all port binaries in Docker
