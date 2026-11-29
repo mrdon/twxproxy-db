@@ -166,6 +166,7 @@ implementation
 {$R *.lfm}
 
 uses
+  TWXTrace,
   Global,
   Utility,
   GUI,

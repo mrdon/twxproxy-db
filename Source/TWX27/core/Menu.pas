@@ -238,6 +238,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Utility,
   Database,
   TWXGUIIntf,

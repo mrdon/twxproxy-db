@@ -49,6 +49,7 @@ procedure BuildCommandList(ScriptRef : TScriptRef);
 implementation
 
 uses
+  TWXTrace,
   Global,
   Core,
   Classes,

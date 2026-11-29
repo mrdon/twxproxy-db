@@ -33,6 +33,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Core,
   Global,
   Database,

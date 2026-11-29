@@ -111,6 +111,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Global,
   Ansi,
   Utility,

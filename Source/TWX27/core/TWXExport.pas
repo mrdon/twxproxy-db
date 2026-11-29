@@ -43,6 +43,7 @@ procedure ImportTWXFile(Filename : string; KeepRecent : Boolean);
 implementation
 
 uses
+  TWXTrace,
   Global,
   Ansi,
   TWXFiles,

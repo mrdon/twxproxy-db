@@ -69,6 +69,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Global,
   Utility,
   Ansi,

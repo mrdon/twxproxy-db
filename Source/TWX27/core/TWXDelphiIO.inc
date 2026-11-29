@@ -42,6 +42,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Reset(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Reset', PAnsiChar(@FileRec(F).Name[0]), Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 
@@ -51,6 +53,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Rewrite(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Rewrite', PAnsiChar(@FileRec(F).Name[0]), Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 
@@ -60,6 +64,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Rewrite(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Rewrite', PAnsiChar(@TextRec(T).Name[0]), Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 
@@ -69,6 +75,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Append(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Append', PAnsiChar(@TextRec(T).Name[0]), Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 
@@ -141,6 +149,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Close(F);
+  if TraceOn then
+    TraceDelphiIO('Close', PAnsiChar(@FileRec(F).Name[0]), Pending, InOutRes, FALSE);
   DelphiIOEnd(Pending);
 end;
 
@@ -150,6 +160,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Close(T);
+  if TraceOn then
+    TraceDelphiIO('Close', PAnsiChar(@TextRec(T).Name[0]), Pending, InOutRes, FALSE);
   DelphiIOEnd(Pending);
 end;
 
@@ -159,6 +171,8 @@ var
 begin
   Pending := DelphiIOBegin;
   System.Erase(F); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Erase', PAnsiChar(@FileRec(F).Name[0]), Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 

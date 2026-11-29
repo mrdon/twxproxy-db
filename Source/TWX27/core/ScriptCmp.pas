@@ -191,6 +191,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Utility,
 {$IFNDEF TWXC_LITE}
   Global,

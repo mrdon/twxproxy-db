@@ -175,6 +175,7 @@ const
 implementation
 
 uses
+  TWXTrace,
   TWXEvents,
   Global,
   GUI,

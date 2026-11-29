@@ -285,6 +285,7 @@ function GetBlankHeader : PDataHeader;
 implementation
 
 uses
+  TWXTrace,
   Global,
   Utility,
   TWXPlat,

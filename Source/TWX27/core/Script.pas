@@ -285,6 +285,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Global,
   Utility,
   Menu,
