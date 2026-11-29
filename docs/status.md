@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | live comparison 220 of 220; script cases 25 of 25 after a test fix; no verifier run yet |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 25 of 25) but verifier run 1 FAILED on `a4862be`; fixes in progress |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -108,7 +108,16 @@ Open, carried forward:
 
 ## Phase 3 evidence (2026-11-29)
 
-Not done: no verifier has run.
+Not done: verifier run 1 failed (2026-11-29, commit `a4862be`, artifacts `test-results/phase3/verifier-1/`). Its gate runs all passed and its own hand-driven sessions matched the original, but it found:
+
+1. Script `window` output is not routed to the menu or log (plan bullet not implemented).
+2. No XDG / Application Support data-directory option (plan bullet not implemented).
+3. `twxpd` dies with an unhandled exception on a settings file the original wrote with a garbage `StartupScripts.Strings` property (the original also fails on it); `docs/file-formats.md` wrongly says the property is never written.
+4. Structural comparison is too weak: changing every number the port sends, or dropping its last quarter of keys, still passes; the rare-shape rule leaves 91 of 3,886 distinct shapes compared in the z-bot case.
+5. `MENU_REDRAW` hid a port-only duplicate `Main> ` prompt in the Mombot case.
+6. `twxp.cfg`: the port writes a blank line between sections, the original none.
+7. A second `twxpd` on the same directory shares the database silently; `--listen-port` is ignored without `--create` (original not yet probed).
+8. Mombot startup is only covered up to its failed re-login.
 
 | Item | State | Evidence |
 |---|---|---|
