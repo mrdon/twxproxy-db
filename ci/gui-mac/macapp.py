@@ -60,6 +60,6 @@ def launch(prog, app_src, env, tag, outdir, args=()):
 
 
 def activate():
-    subprocess.run(['osascript', '-e', 'tell application "System Events" to set frontmost of process "twxp" to true'],
-                   capture_output=True)
+    # an accessory (LSUIElement) app: ask it to activate by name; System Events cannot make it frontmost
+    subprocess.run(['osascript', '-e', 'tell application "TWX Proxy DB" to activate'], capture_output=True)
     time.sleep(0.5)

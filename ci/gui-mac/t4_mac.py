@@ -37,8 +37,8 @@ def windows():
 
 QUITS = {
     # the app menu's last item ("Quit twxp"), by accessibility
-    'app': 'set frontmost to true\ndelay 1\nclick (last menu item of menu 1 of menu bar item 1 of menu bar 1)',
-    'cmdq': 'set frontmost to true\ndelay 1\nkeystroke "q" using command down',
+    'app': 'delay 1\nclick (last menu item of menu 1 of menu bar item 1 of menu bar 1)',
+    'cmdq': 'delay 1\nkeystroke "q" using command down',
 }
 
 
@@ -78,6 +78,7 @@ def main():
             time.sleep(0.4)
         time.sleep(1)
         up = 'Setup' in windows()
+        macapp.activate()
         q = se(QUITS[a.quit])
         if p.wait(20):
             rc = 'exited'
