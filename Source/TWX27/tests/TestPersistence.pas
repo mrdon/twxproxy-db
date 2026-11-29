@@ -39,6 +39,7 @@ type
     procedure ExerciseCurrent(const Orig, Rel: string);
     procedure Exercise2621(const Orig, Rel: string);
     procedure CollectFiles(Rels: TStringList);
+    function FileWithGUIProperty(const Prop: string): string;
   protected
     procedure SetUp; override;
     procedure TearDown; override;
@@ -49,6 +50,10 @@ type
     procedure TestChecksumZeroPadsTail;
     procedure TestWriteDistinctiveFileForOriginal;
     procedure TestAutoRunTextIsCRLF;
+    procedure TestGarbageStartupScriptsIsSkipped;
+    procedure TestOriginalsGarbageFileLoads;
+    procedure TestUnfollowableValueEndsTheReading;
+    procedure TestMissingAutoRunScriptIsSkipped;
   end;
 
 var
@@ -57,6 +62,7 @@ var
   T4Root: string;      // fixtures/golden/t4 (holds MANIFEST.tsv)
   T4Overridden: Boolean; // TWX_T4_ORACLE or TWX_T4_WINDOWS given: scan those directories instead of the manifest
   T4OutDir: string;    // where the port's default file is dumped for inspection (out/t4)
+  GarbageFile: string; // tests/traps/settings-garbage/TWX2401-garbage.dat (written by the original)
 
 implementation
 
@@ -602,7 +608,144 @@ begin
   AssertEquals('checksum', W, Sum);
 end;
 
+// A settings file from its payload: size field, XOR checksum (last partial word zero-padded).
+function WithHeader(const Payload: string): string;
+var
+  Padded: string;
+  Size, Sum, W, I: Integer;
+begin
+  Padded := Payload;
+  while (Length(Padded) mod 4) <> 0 do
+    Padded := Padded + #0;
+  Sum := 0;
+  I := 1;
+  while (I <= Length(Padded)) do
+  begin
+    Move(Padded[I], W, 4);
+    Sum := Sum xor W;
+    Inc(I, 4);
+  end;
+  Size := Length(Payload) + 8;
+  SetLength(Result, 8);
+  Move(Size, Result[1], 4);
+  Move(Sum, Result[5], 4);
+  Result := Result + Payload;
+end;
+
+// The port's own file with distinctive values, and Prop (a stored property: name and value) put
+// into TModGUI before its CmdLine.
+function TTestPersistence.FileWithGUIProperty(const Prop: string): string;
+var
+  Saved: string;
+  At: Integer;
+begin
+  StartProgram;
+  TWXExtractor.MenuKey := '#';
+  TWXLog.MaxPlayDelay := 70000;
+  TWXGUI.CmdLine := 'after the garbage';
+  Saved := SaveAndRead;
+  FreeModules;
+  At := Pos(#7'CmdLine', Saved);
+  AssertTrue('CmdLine stored', At > 0);
+  Result := WithHeader(Copy(Saved, 9, At - 9) + Prop + Copy(Saved, At, MaxInt));
+end;
+
+const
+  // as the original writes it from freed memory (tests/traps/settings-garbage): a list of
+  // type-20 (UTF-8) strings
+  GarbageList = #22'StartupScripts.Strings'#1 + #20#6#0#0#0'  '#$C2#$B1#$C2#$B1 + #20#2#0#0#0#$C2#$B1 + #0;
+
+// docs/decisions.md 2026-11-29 (owner): a garbage startup-scripts property is skipped and said so;
+// the settings before and after it are used. The original (and the port until then) stopped with
+// an EReadError and did not start.
+procedure TTestPersistence.TestGarbageStartupScriptsIsSkipped;
+var
+  Data: string;
+begin
+  Data := FileWithGUIProperty(GarbageList);
+  CreateModules(FDir);
+  WriteFileBytes(FDir + PathDelim + SetupFile, Data);
+  AssertTrue('file found', PersistenceManager.LoadStateValues);
+  AssertEquals('one thing skipped: ' + PersistenceManager.LoadWarnings.Text, 1, PersistenceManager.LoadWarnings.Count);
+  AssertEquals('TModGUI.StartupScripts.Strings: Invalid property path', PersistenceManager.LoadWarnings[0]);
+  AssertEquals('a module before it', '#', TWXExtractor.MenuKey);
+  AssertEquals('a module before it', 70000, TWXLog.MaxPlayDelay);
+  AssertEquals('the property after it', 'after the garbage', TWXGUI.CmdLine);
+  AssertTrue('no start-up script taken from the file', TWXGUI.StartupScripts = nil);
+  AssertEquals('the file is not rewritten by loading', Hex(Data), Hex(ReadFileBytes(FDir + PathDelim + SetupFile)));
+  // a load that skips nothing forgets the earlier warning
+  SysUtils.DeleteFile(FDir + PathDelim + SetupFile);
+  PersistenceManager.LoadStateValues;
+  AssertEquals(0, PersistenceManager.LoadWarnings.Count);
+end;
+
+// the file the original wrote itself and then refused at every start
+procedure TTestPersistence.TestOriginalsGarbageFileLoads;
+var
+  Garbage: string;
+begin
+  Garbage := GarbageFile;
+  AssertTrue(Garbage, FileExists(Garbage));
+  CreateModules(FDir);
+  WriteFileBytes(FDir + PathDelim + SetupFile, ReadFileBytes(Garbage));
+  AssertTrue('file found', PersistenceManager.LoadStateValues);
+  AssertEquals(PersistenceManager.LoadWarnings.Text, 1, PersistenceManager.LoadWarnings.Count);
+  AssertEquals('TModGUI.StartupScripts.Strings: Invalid property path', PersistenceManager.LoadWarnings[0]);
+  AssertEquals('TModServer.ExternalAddress', '172.* 10.* 192.168.*', TWXServer.ExternalAddress);
+end;
+
+// A value the reader cannot step over (a collection, type 14): what was read up to there is used,
+// the rest of the file is not, and the start goes on.
+procedure TTestPersistence.TestUnfollowableValueEndsTheReading;
+var
+  Data: string;
+begin
+  Data := FileWithGUIProperty(#22'StartupScripts.Strings'#14#1#0#0);
+  CreateModules(FDir);
+  WriteFileBytes(FDir + PathDelim + SetupFile, Data);
+  AssertTrue('file found', PersistenceManager.LoadStateValues);
+  AssertEquals(PersistenceManager.LoadWarnings.Text, 1, PersistenceManager.LoadWarnings.Count);
+  AssertEquals('TModGUI from there to the end of the file: Invalid property value', PersistenceManager.LoadWarnings[0]);
+  AssertEquals('a module before it', 70000, TWXLog.MaxPlayDelay);
+  AssertEquals('the property after it is not read', '', TWXGUI.CmdLine);
+end;
+
+// docs/decisions.md 2026-11-29 (owner): an auto-run script that is not there is skipped and said so.
+// Loading it left an I/O error pending, and the database then did not open (no listener), as in
+// the original.
+procedure TTestPersistence.TestMissingAutoRunScriptIsSkipped;
+var
+  Saved: string;
+  Head: PDataHeader;
+begin
+  StartProgram;
+  TWXInterpreter.AutoRunText := 'scripts\gone.cts' + #13#10 + 'gone.ts';
+  Saved := SaveAndRead;
+  FreeModules;
+
+  CreateModules(FDir);
+  Head := GetBlankHeader;
+  try
+    Head^.Sectors := 20;
+    TWXDatabase.CreateDatabase('data\t.xdb', Head^);
+  finally
+    FreeMem(Head);
+  end;
+  WriteFileBytes(FDir + PathDelim + SetupFile, Saved);
+  AssertTrue('file found', PersistenceManager.LoadStateValues);
+  AssertEquals(PersistenceManager.LoadWarnings.Text, 2, PersistenceManager.LoadWarnings.Count);
+  AssertEquals('auto-run script scripts\gone.cts: file not found', PersistenceManager.LoadWarnings[0]);
+  AssertEquals('auto-run script gone.ts: file not found', PersistenceManager.LoadWarnings[1]);
+  AssertEquals('no script started', 0, TWXInterpreter.Count);
+  AssertEquals('the list is kept', 'scripts\gone.cts'#13#10'gone.ts'#13#10, TWXInterpreter.AutoRunText);
+  TWXDatabase.OpenDataBase('data\t.xdb', 0);
+  AssertTrue('the database opens', TWXDatabase.DataBaseOpen);
+  TWXDatabase.CloseDataBase;
+  AssertEquals('the file is not rewritten by loading', Hex(Saved), Hex(ReadFileBytes(FDir + PathDelim + SetupFile)));
+end;
+
 initialization
+  GarbageFile := ExpandFileName('tests/traps/settings-garbage/TWX2401-garbage.dat');
   T4Root := ExpandFileName('fixtures/golden/t4');
   T4OracleDir := GetEnvironmentVariable('TWX_T4_ORACLE');
   T4WindowsDir := GetEnvironmentVariable('TWX_T4_WINDOWS');

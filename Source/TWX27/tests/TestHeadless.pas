@@ -1,6 +1,6 @@
 { The headless program's own behaviour (port-plan Phase 3): script windows routed to the log
-  (core/TWXGUIIntf.pas TLogScriptWindow); twxpd's start-up failure on a settings file it cannot
-  read (tests/traps/settings-garbage), run as a process. }
+  (core/TWXGUIIntf.pas TLogScriptWindow); twxpd's start-up on a settings file with a property it
+  cannot use (tests/traps/settings-garbage), run as a process. }
 unit TestHeadless;
 
 interface
@@ -24,7 +24,7 @@ type
   published
     procedure TestWindowLinesAsTheFormPaintsThem;
     procedure TestScriptWindowTextGoesToTheLog;
-    procedure TestUnreadableSettingsFileStopsCleanly;
+    procedure TestGarbageStartupScriptsSettingIsSkipped;
     procedure TestStopSignalsShutDownCleanly;
     procedure TestSectorsOutOfRangeRefused;
     procedure TestIgnoredCreateOptionsWarn;
@@ -133,19 +133,21 @@ end;
 
 // The original, given this TWX2401.dat (which it wrote itself), shows "Exception EReadError in module
 // twxp.exe at ...: Error reading TModGUI.StartupScripts.Strings: Invalid property path." and exits
-// with 1, the file unchanged, never listening (tests/traps/settings-garbage/oracle-report.txt).
-procedure TTestHeadless.TestUnreadableSettingsFileStopsCleanly;
+// with 1, never listening (tests/traps/settings-garbage/oracle-report.txt). twxpd did the same until
+// docs/decisions.md 2026-11-29 (owner): it starts, says what it skipped, and saves at exit as usual.
+procedure TTestHeadless.TestGarbageStartupScriptsSettingIsSkipped;
 var
-  Exe, Dir, Garbage, Err: string;
+  Exe, Dir, Garbage, Err, Saved: string;
   P: TProcess;
   Buf: array[0..4095] of Char;
   N: Integer;
+  Sent: Boolean;
 begin
   Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
   Garbage := ExpandFileName('tests/traps/settings-garbage/TWX2401-garbage.dat');
   if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
   begin
-    WriteLn('  SKIPPED: TestHeadless TestUnreadableSettingsFileStopsCleanly: no up-to-date ', Exe);
+    WriteLn('  SKIPPED: TestHeadless TestGarbageStartupScriptsSettingIsSkipped: no up-to-date ', Exe);
     Exit;
   end;
   AssertTrue(Garbage, FileExists(Garbage));
@@ -160,23 +162,42 @@ begin
     P.Options := [poUsePipes, poStderrToOutPut];
     P.Execute;
     Err := '';
+    Sent := FALSE;
     repeat
       N := P.Output.Read(Buf, SizeOf(Buf));
       if (N > 0) then
         Err := Err + Copy(Buf, 0, N);
+      // the start went on to the end: with no database it says so and waits
+      if not Sent and (Pos('no database to open', Err) > 0) then
+      begin
+{$IFDEF UNIX}
+        fpKill(P.ProcessID, SIGTERM);
+{$ELSE}
+        P.Terminate(0);
+{$ENDIF}
+        Sent := TRUE;
+      end;
     until (N <= 0);
     P.WaitOnExit;
-    AssertEquals('exit code (the original''s Halt(1)); output: ' + Err, 1, P.ExitStatus);
+    AssertTrue('the start-up was completed; output: ' + Err, Sent);
+{$IFDEF UNIX}
+    AssertEquals('exit code; output: ' + Err, 0, P.ExitStatus);
+{$ENDIF}
   finally
     P.Free;
   end;
-  AssertTrue(Err, Pos('twxpd: Exception EReadError while reading the settings file TWX2401.dat: ', Err) > 0);
-  AssertTrue(Err, Pos('StartupScripts.Strings', Err) > 0);
-  AssertTrue(Err, Pos('moved away', Err) > 0);
-  AssertEquals('no unhandled exception: ' + Err, 0, Pos('unhandled', LowerCase(Err)));
-  AssertEquals('the settings file is left as it is', ReadAll(Garbage), ReadAll(Dir + PathDelim + 'TWX2401.dat'));
-  AssertFalse('nothing else written', FileExists(Dir + PathDelim + 'twxp.cfg'));
+  AssertTrue(Err, Pos('*** settings file TWX2401.dat: skipped TModGUI.StartupScripts.Strings: Invalid property path', Err) > 0);
+  AssertEquals('no exception: ' + Err, 0, Pos('exception', LowerCase(Err)));
+{$IFDEF UNIX}
+  // the usual save at exit writes the file without the list
+  Saved := ReadAll(Dir + PathDelim + 'TWX2401.dat');
+  AssertEquals('saved without the garbage list', 0, Pos('StartupScripts', Saved));
+  AssertTrue('saved with the other modules', Pos('TModGUI', Saved) > 0);
+{$ELSE}
+  Saved := '';
+{$ENDIF}
   DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+  DeleteFile(Dir + PathDelim + 'twxp.cfg');
   RemoveDir(Dir + PathDelim + 'data');
   RemoveDir(Dir + PathDelim + 'scripts');
   RemoveDir(Dir + PathDelim + 'logs');

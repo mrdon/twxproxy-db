@@ -797,10 +797,9 @@ end;
 
 // An exception that escapes the start-up (before the event loop). TWXP.dpr has no handler there:
 // the Delphi RTL's top-level handler shows "Exception <class> in module twxp.exe at <address>.
-// <message>" and ends the program with exit code 1, nothing saved (tests/traps/settings-garbage:
-// a TWX2401.dat whose TModGUI section holds StartupScripts.Strings, which the original itself can
-// write, stops it that way at every start). twxpd says the same on stderr and exits with 1; the
-// settings file is not touched.
+// <message>" and ends the program with exit code 1, nothing saved. twxpd says the same on stderr
+// and exits with 1; the settings file is not touched. (A settings property that cannot be used no
+// longer comes here: Persistence skips it and says so, docs/decisions.md 2026-11-29.)
 procedure StartupFailed(E: Exception);
 begin
   if TraceOn then

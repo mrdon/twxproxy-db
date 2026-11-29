@@ -39,6 +39,7 @@ type
   private
     FModuleList : TObjectList;
     FOutputFile : string;
+    FLoadWarnings : TStringList;
 
     function ReadStringFromStream(Stream: TStream): string;
     procedure ApplyStateValues(const ClassTag: string; StateStream: TStream);
@@ -58,11 +59,16 @@ type
     function LoadStateValues: Boolean;
 
     property OutputFile : string read FOutputFile write FOutputFile;
+    // port: something the settings file names cannot be used and is skipped (said on stderr and
+    // kept in LoadWarnings until the next LoadStateValues); modules call it from StateValuesLoaded
+    procedure LoadWarning(const What: string);
+    property LoadWarnings : TStringList read FLoadWarnings;
   end;
 
 implementation
 
 uses
+  TWXStream,
   TWXTrace;
 
 {$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
@@ -72,11 +78,13 @@ begin
   inherited Create(AOwner);
 
   FModuleList := TObjectList.Create(FALSE);
+  FLoadWarnings := TStringList.Create;
 end;
 
 destructor TPersistenceManager.Destroy;
 begin
   FModuleList.Free;
+  FLoadWarnings.Free;
 
   inherited;
 end;
@@ -206,16 +214,45 @@ begin
     end;
 end;
 
+procedure TPersistenceManager.LoadWarning(const What: string);
+begin
+  FLoadWarnings.Add(What);
+  if TraceOn then
+    Trace.Rec('settings.skipped', ['file', OutputFile, 'what', What]);
+  WriteStdErr('*** settings file ' + OutputFile + ': skipped ' + What + ' (the other settings are used)');
+end;
+
 procedure TPersistenceManager.ProcessStateValues(StateStream: TStream);
 var
   ClassTag: string;
+  Skipped: TStringList;
+  I: Integer;
 begin
   StateStream.Seek(0, soFromBeginning);
 
-  while (StateStream.Position < StateStream.Size) do
-  begin
-    ClassTag := ReadStringFromStream(StateStream);
-    ApplyStateValues(ClassTag, StateStream);
+  // port (docs/decisions.md 2026-11-29, owner): a property that cannot be applied is skipped and the
+  // rest is still read; the original stops at it with an EReadError and never starts
+  // (tests/traps/settings-garbage: the StartupScripts.Strings it writes itself from freed memory).
+  // Where the stream cannot be followed any further the reading ends there. Each is said on stderr;
+  // the file is not touched until the usual save points.
+  Skipped := TStringList.Create;
+  SkippedProperties := Skipped;
+  try
+    try
+      while (StateStream.Position < StateStream.Size) do
+      begin
+        ClassTag := ReadStringFromStream(StateStream);
+        ApplyStateValues(ClassTag, StateStream);
+      end;
+    except
+      on E: EReadError do
+        Skipped.Add(ClassTag + ' from there to the end of the file: ' + E.Message);
+    end;
+    for I := 0 to Skipped.Count - 1 do
+      LoadWarning(Skipped[I]);
+  finally
+    SkippedProperties := nil;
+    Skipped.Free;
   end;
 end;
 
@@ -242,6 +279,7 @@ begin
   // Load the state of each module from file
 
   Result := False;
+  FLoadWarnings.Clear;
   AssignFile(InputFile, ResolvePath(OutputFile));
   Reset(InputFile, 1);
 

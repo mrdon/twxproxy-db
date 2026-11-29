@@ -21,7 +21,10 @@ written by the original 2.7.00a, out/t4-oracle):
 
 Reading applies each property through its setter in stream order (setters have side effects in
 the original: TModDatabase.DatabaseName opens the database). An unknown property raises
-EReadError as Delphi's TReader does.
+EReadError as Delphi's TReader does, unless the caller gives a SkippedProperties list: then a
+property that cannot be applied is stepped over when its value can be followed (any TPF0 value type
+but a collection), named in the list, and reading goes on with the next one (docs/decisions.md
+2026-11-29: the original's own garbage `StartupScripts.Strings` no longer stops the start).
 }
 unit TWXStream;
 
@@ -32,6 +35,11 @@ uses
 
 procedure WriteModuleState(Stream: TStream; Instance: TComponent);
 procedure ReadModuleState(Stream: TStream; Instance: TComponent);
+
+var
+  // nil: a property that cannot be applied raises EReadError. A list: such a property is skipped
+  // and '<Class>.<property path>: <why>' is added (Persistence sets it while it loads the file)
+  SkippedProperties: TStrings = nil;
 
 implementation
 
@@ -50,6 +58,18 @@ const
   vaTrue = 9;
   vaString = 6;
   vaLString = 12;
+  // only stepped over (SkipValue)
+  vaExtended = 5;
+  vaBinary = 10;
+  vaSet = 11;
+  vaNil = 13;
+  vaSingle = 15;
+  vaCurrency = 16;
+  vaDate = 17;
+  vaWString = 18;
+  vaInt64 = 19;
+  vaUTF8String = 20;
+  vaDouble = 21;
   NoDefault = Longint($80000000);
 
 // ------------------------------------------------------------------------------------ writing
@@ -327,7 +347,7 @@ begin
       raise EReadError.CreateFmt('Property %s does not exist', [PropPath]);
     Obj := GetObjectProp(Instance, P);
     if (Obj = nil) then
-      raise EReadError.CreateFmt('Property %s does not exist', [PropPath]);
+      raise EReadError.Create('Invalid property path'); // Delphi's text for a nil nested object
     ReadProperty(Stream, Obj, Rest);
     Exit;
   end;
@@ -370,11 +390,76 @@ begin
   end;
 end;
 
+// Steps over one value of any type TWriter stores, without applying it. A collection, an unknown
+// type byte or a length that runs past the stream raises EReadError.
+procedure SkipValue(Stream: TStream);
+var
+  VType: Byte;
+  L: Longint;
+
+  procedure Step(Count: Int64);
+  begin
+    if (Count < 0) or (Stream.Position + Count > Stream.Size) then
+      raise EReadError.Create('Invalid property value');
+    Stream.Seek(Count, soCurrent);
+  end;
+
+begin
+  VType := ReadByte(Stream);
+  case VType of
+    vaNull, vaFalse, vaTrue, vaNil:
+      ;
+    vaList:
+      begin
+        while (ReadByte(Stream) <> vaNull) do
+        begin
+          Stream.Seek(-1, soCurrent);
+          SkipValue(Stream);
+        end;
+      end;
+    vaInt8:
+      Step(1);
+    vaInt16:
+      Step(2);
+    vaInt32, vaSingle:
+      Step(4);
+    vaInt64, vaDouble, vaCurrency, vaDate:
+      Step(8);
+    vaExtended:
+      Step(10);
+    vaString, vaIdent:
+      Step(ReadByte(Stream));
+    vaSet:
+      begin
+        // identifiers up to an empty one
+        L := ReadByte(Stream);
+        while (L <> 0) do
+        begin
+          Step(L);
+          L := ReadByte(Stream);
+        end;
+      end;
+    vaLString, vaUTF8String, vaBinary:
+      begin
+        Stream.ReadBuffer(L, 4);
+        Step(L);
+      end;
+    vaWString:
+      begin
+        Stream.ReadBuffer(L, 4);
+        Step(Int64(L) * 2);
+      end;
+  else
+    raise EReadError.Create('Invalid property value');
+  end;
+end;
+
 procedure ReadModuleState(Stream: TStream; Instance: TComponent);
 var
   Sig: array[0..3] of Char;
-  ClassTag, CompName: string;
+  ClassTag, CompName, PropPath, Why: string;
   B: Byte;
+  ValuePos: Int64;
 begin
   Stream.ReadBuffer(Sig, 4);
   if (Sig <> 'TPF0') then
@@ -401,7 +486,21 @@ begin
   while (B <> vaNull) do
   begin
     Stream.Seek(-1, soCurrent);
-    ReadProperty(Stream, Instance, ReadShortStr(Stream));
+    PropPath := ReadShortStr(Stream);
+    ValuePos := Stream.Position;
+    try
+      ReadProperty(Stream, Instance, PropPath);
+    except
+      on E: EReadError do
+      begin
+        if (SkippedProperties = nil) then
+          raise;
+        Why := E.Message;
+        Stream.Position := ValuePos;
+        SkipValue(Stream); // a value that cannot be followed ends the reading (EReadError)
+        SkippedProperties.Add(Instance.ClassName + '.' + PropPath + ': ' + Why);
+      end;
+    end;
     B := ReadByte(Stream);
   end;
 

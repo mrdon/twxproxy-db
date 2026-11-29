@@ -415,8 +415,17 @@ begin
   // this is called when all modules have been fully initialised
 
   // load up our auto run scripts
+  // port (docs/decisions.md 2026-11-29, owner): a listed script that is not there is skipped and
+  // said so. The original tries to load it, and the I/O error that leaves pending keeps the
+  // database from opening: no listener at that start. The list itself is not changed.
   for I := 0 to AutoRun.Count - 1 do
-    Load(AutoRun[I], False);
+  begin
+    SetCurrentDir(ResolvePath(FProgramDir));
+    if TWXFiles.FileExists(AutoRun[I]) then
+      Load(AutoRun[I], False)
+    else
+      PersistenceManager.LoadWarning('auto-run script ' + AutoRun[I] + ': file not found');
+  end;
 end;
 
 function TModInterpreter.GetProgramDir: string;
