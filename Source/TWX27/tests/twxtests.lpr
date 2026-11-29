@@ -14,8 +14,11 @@ uses
   TestScriptTraps,
   TestTWXExtended,
   TestEventLoop,
-  TestTWXNet,
-  TestTelnet;
+  TestTWXNet
+{$IFDEF UNIX}
+  , TestTelnet // reads replies from a socketpair (AF_UNIX): Unix only
+{$ENDIF}
+  ;
 
 var
   App: TTestRunner;
