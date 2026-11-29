@@ -8,7 +8,7 @@ on:
     inputs:
       archs:
         description: 'JSON list: ["arm64"], ["x86_64"] or both'
-        default: '["arm64"]'
+        default: '["arm64","x86_64"]'
       stage:
         description: 'build | session (what to run after the build)'
         default: 'session'
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ${{ fromJSON(github.event.inputs.archs || '["arm64"]') }}
+        arch: ${{ fromJSON(github.event.inputs.archs || '["arm64","x86_64"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,10 +89,6 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: ci/gui-mac/clipping.sh "out/bin/darwin-$(fpc -iTP)/twxp-layoutcheck" out/clipping
-      - name: Explore the GUI (screenshot, accessibility tree)
-        continue-on-error: true
-        timeout-minutes: 5
-        run: ci/gui-mac/explore.sh "out/bin/darwin-$(fpc -iTP)/twxp" out/explore
       - name: T4 settings goldens through the GUI (quit through the app menu)
         continue-on-error: true
         timeout-minutes: 15

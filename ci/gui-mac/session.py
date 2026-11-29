@@ -305,6 +305,9 @@ def main():
             for n in path:
                 ax_menu_click(n)
             sh.full(name)
+            # crop to the menu (and its submenu, which opens to the left)
+            subprocess.run(['sips', '-c', '280', '310', '--cropOffset', '28', '580', str(out / 'full' / (name + '.png')),
+                            '--out', str(out / (name + '.png'))], capture_output=True)
             tray_close()
 
         popup('tray-popup-running')
@@ -319,6 +322,13 @@ def main():
         for nm, it in (('tray-popup-quick', 'Quick Load'), ('tray-popup-bot', 'Load Bot'), ('tray-popup-view', 'View'),
                        ('tray-popup-data', 'Data'), ('tray-popup-help', 'Help')):
             popup(nm, it)
+        # Load Script: the file dialog
+        tray_open(); ax_menu_click('Load Script')
+        time.sleep(2)
+        log('windows with the open dialog:', windows())
+        sh.full('dialog-load-script')
+        osa('tell application "System Events" to key code 53')
+        time.sleep(1)
         # History (View > History)
         tray_open(); ax_menu_click('View'); ax_menu_click('History')
         time.sleep(1.5)
@@ -355,7 +365,9 @@ def main():
             g = geom('About')
             if g:
                 click(g[0] + 8 + 37, g[1] + 28 + 120 + 11)       # &License
-                time.sleep(1.5)
+                time.sleep(2)
+                log('windows after License click:', windows())
+                sh.full('license-full')
                 if 'License Agreement' in windows():
                     sh.win('license', 'License Agreement')
                     g2 = geom('License Agreement')

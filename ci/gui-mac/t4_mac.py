@@ -36,6 +36,8 @@ def windows():
 
 
 QUITS = {
+    # Apple event "quit" to the bundle by name
+    'event': 'return "n/a"',
     # the application menu's Quit/Exit item, by accessibility (never the Apple menu: its last item logs out)
     'app': 'delay 1\nrepeat with mbi in menu bar items of menu bar 1\nif (name of mbi as string) is not "Apple" then\ntry\nrepeat with mi in menu items of menu 1 of mbi\nset n to (name of mi as string)\nif n contains "Quit" or n contains "Exit" then\nclick mi\nreturn "clicked " & n\nend if\nend repeat\nend try\nend if\nend repeat\nreturn "no Quit/Exit item"',
     'cmdq': 'delay 1\nkeystroke "q" using command down',
@@ -47,7 +49,7 @@ def main():
     ap.add_argument('--gui', required=True)
     ap.add_argument('--app', required=True)
     ap.add_argument('--out', required=True)
-    ap.add_argument('--quit', default='app', choices=list(QUITS))
+    ap.add_argument('--quit', default='event', choices=list(QUITS))
     a = ap.parse_args()
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -79,7 +81,10 @@ def main():
         time.sleep(1)
         up = 'Setup' in windows()
         macapp.activate()
-        q = se(QUITS[a.quit])
+        if a.quit == 'event':
+            q = osa('tell application "TWX Proxy DB" to quit')
+        else:
+            q = se(QUITS[a.quit])
         if p.wait(20):
             rc = 'exited'
         else:
