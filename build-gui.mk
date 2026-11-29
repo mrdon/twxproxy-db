@@ -99,4 +99,31 @@ check-clipping:
 test-t4-gui:
 	python3 tests/gui/t4_gui.py
 
+# macOS (Cocoa), HOST build on a Mac like build.mk's NATIVE=1 (rule 8: CI or the owner's Mac, no
+# Docker). LAZ must be a Lazarus tree whose LCL and LazUtils are built for cocoa (CI:
+# ci/gui-mac/build-lcl.sh on branch ci/gui-macos):
+#   make -f build-gui.mk macos LAZ=$HOME/lazarus      -> out/bin/darwin-<cpu>/twxp
+#   make -f build-gui.mk macos-layoutcheck LAZ=...     -> out/bin/darwin-<cpu>/twxp-layoutcheck
+#   make -f build-gui.mk macos-app LAZ=...             -> out/bin/darwin-<cpu>/TWX Proxy DB.app
+# Units go to out/lib/<cpu>-darwin-cocoa/.
+DARWIN_CPU = $(shell $(FPC) -iTP)
+DARWIN_BIN = $(OUT)/bin/darwin-$(DARWIN_CPU)
+DARWIN_LIB = $(OUT)/lib/$(DARWIN_CPU)-darwin-cocoa
+DARWIN_APP = $(DARWIN_BIN)/TWX Proxy DB.app
+.PHONY: macos macos-layoutcheck macos-app
+macos: FORCE
+	@$(MAKE) --no-print-directory -s -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' $(BRAND_INC)
+	@mkdir -p $(DARWIN_BIN) $(DARWIN_LIB)/twxproxy
+	$(FPC) $(FPCCFG) $(FPCOPT) -FU$(DARWIN_LIB)/twxproxy $(CORE_PATHS) $(BRAND_PATHS) $(GUI_PATHS) \
+	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) \
+	  -o$(DARWIN_BIN)/twxp $(SRC)/apps/twxproxy/twxproxy.lpr
+macos-layoutcheck: FORCE
+	@$(MAKE) --no-print-directory -s -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' $(BRAND_INC)
+	@mkdir -p $(DARWIN_BIN) $(DARWIN_LIB)-layoutcheck/twxproxy
+	$(FPC) $(FPCCFG) $(FPCOPT) -dTWXP_LAYOUTCHECK -FU$(DARWIN_LIB)-layoutcheck/twxproxy $(CORE_PATHS) $(BRAND_PATHS) $(GUI_PATHS) \
+	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) \
+	  -o$(DARWIN_BIN)/twxp-layoutcheck $(SRC)/apps/twxproxy/twxproxy.lpr
+macos-app: macos
+	sh $(SRC)/gui/macos/make-app.sh "$(DARWIN_BIN)/twxp" "$(DARWIN_APP)" "$(SRC)"
+
 FORCE:
