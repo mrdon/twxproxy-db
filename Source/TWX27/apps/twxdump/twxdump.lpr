@@ -376,7 +376,7 @@ begin
       FinaliseModules;
     end;
     // raw bytes, one line
-    Assign(F, '');
+    Assign(F, ''); // lint:file-ok standard output, not a file
     Rewrite(F);
     SetTextCodePage(F, DefaultSystemCodePage);
     Write(F, Out);

@@ -361,7 +361,7 @@ var
 begin
   ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
 
-  if not FileExists(ProgramDir + '\twxp.cfg') then
+  if not TWXFiles.FileExists(ProgramDir + '\twxp.cfg') then
   begin
     IniFile := TIniFile.Create(ResolveCreatePath(ProgramDir + '\twxp.cfg'));
 
@@ -515,7 +515,7 @@ begin
     // create new database
     SetCurrentDir(ResolvePath(ProgramDir));
     DB := 'data\' + S + '.xdb';
-    if FileExists(DB) then
+    if TWXFiles.FileExists(DB) then
       // the form asks "Replace existing file?"; headless never replaces
       MessageDlg(DB + #13 + 'This database already exists.' + #13 + 'Not replaced.', mtWarning, [mbOk], 0)
     else
@@ -748,7 +748,7 @@ begin
 
   // --db NAME: the database to open (the original's "NAME.xdb" argument)
   if (OptDB <> '') and (TWXGUI.DatabaseName = '') then
-    if FileExists('data\' + OptDB + '.xdb') or not OptCreate then
+    if TWXFiles.FileExists('data\' + OptDB + '.xdb') or not OptCreate then
       TWXGUI.DatabaseName := OptDB;
 
   if TWXGUI.DatabaseName <> '' then
