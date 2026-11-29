@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 1: PARTIAL (`test-results/verify-phase1-20261128-194530/`); findings fixed, run 2 started | high-bit file names on Linux (open) |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS | - | live comparison harness being built |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | 4 of 220 live checks fail (see Phase 3 evidence) |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -87,6 +87,24 @@ Open, carried forward:
 4. T3 as the plan words it ("replay a `.cap`"): in the original, `.cap` playback only broadcasts to terminals and never feeds the database, so the plan's wording cannot be met literally; replay through a fake server stands in for it.
 5. `TWXP_FAKE_NOW` is honoured by every build, not only test builds.
 6. Host name lookup is synchronous in the port (asynchronous in the original).
+
+## Phase 3 evidence (2026-11-28)
+
+Not done.
+
+| Item | State | Evidence |
+|---|---|---|
+| Live comparison harness | built | `make verify-headless`: the same scripted session through the oracle and through `twxpd` against real TWGS (reset before each), 220 checks, about 6.5 minutes; every tolerated difference is a named normalisation |
+| Result on build `76af82d` | 216 of 220 pass in the best of the last 3 runs (4, 5 and 7 failures) | `test-results/phase3/live/`, worker runs only |
+| Scripts | match | `pro_ZTM4`, Pack2 `2_Query`, `ls_ShipManifest`: same output, same bytes sent to the game, same files written |
+| Databases | match | header and all commonly visited sectors identical after the session |
+| Mombot, Zedbot | start identically, stop early on both | both need a login name, password and game letter in the proxy database, which the test database lacks |
+
+Stable failures (work in progress):
+1. Script directory listing: the port omits `.`/`..` and lists in raw directory order; the original lists in Windows order.
+2. Missing-file error text uses the OS wording instead of Delphi's.
+3. `twxpd` prints `NOT PORTED: GUI script menu` repeatedly (by design in headless; to be reclassified).
+4. About 3 to 5 checks flake on read-boundary timing in the harness; one run showed the port sending telnet negotiation at a different moment than the oracle (under investigation).
 
 ## Phase 4 evidence (2026-11-28)
 
