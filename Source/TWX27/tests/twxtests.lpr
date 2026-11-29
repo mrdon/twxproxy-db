@@ -12,7 +12,10 @@ uses
   TestLayouts,
   TestPersistence,
   TestScriptTraps,
-  TestTWXExtended;
+  TestTWXExtended,
+  TestEventLoop,
+  TestTWXNet,
+  TestTelnet;
 
 var
   App: TTestRunner;
