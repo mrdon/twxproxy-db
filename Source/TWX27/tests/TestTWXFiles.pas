@@ -54,6 +54,7 @@ type
     procedure TestRefusedNames;
     procedure TestDosPathNormalization;
     procedure TestMasksAsFindFirstFile;
+    procedure TestDeviceNames;
   end;
 
 implementation
@@ -944,6 +945,41 @@ begin
   AssertTrue(MatchesMask('a.b.txt', '*. '));
   AssertTrue(MatchesMask('a.b.txt', '*.b.*'));
   AssertFalse(MatchesMask('ab', 'a.*'));
+end;
+
+// DOS device names as the oracle (Wine) treats them (out/probes names, 2026-11-29): they exist but cannot
+// be opened or created. Windows has the real devices (ResolvePath is the identity there).
+procedure TTestTWXFiles.TestDeviceNames;
+const
+  Dev: array[0..8] of string = ('CON', 'aux', 'PRN', 'COM1', 'LPT9', 'Con.log', 'COM1.txt', 'CONIN$', 'conout$');
+  Plain: array[0..4] of string = ('COM0', 'LPT0', 'CLOCK$', 'conx', 'xnul');
+var
+  I: Integer;
+  P: string;
+  F: TextFile;
+begin
+  SkipOnWindows;
+  MakeFile('w/src.txt', 's');
+  for I := Low(Dev) to High(Dev) do
+  begin
+    P := Win(FRoot) + '\w\' + Dev[I];
+    AssertTrue('exists ' + Dev[I], TWXFiles.FileExists(P));
+    AssignFile(F, ResolveCreatePath(P));
+    {$I-}
+    Rewrite(F);
+    AssertTrue('create ' + Dev[I], IOResult <> 0);
+    {$I+}
+    AssertFalse('mkdir ' + Dev[I], CreateDir(ResolvePath(P)));
+    AssertFalse('rename ' + Dev[I], TWXFiles.RenameFile(Win(FRoot) + '\w\src.txt', P));
+  end;
+  for I := Low(Plain) to High(Plain) do
+  begin
+    P := Win(FRoot) + '\w\' + Plain[I];
+    AssertFalse('exists ' + Plain[I], TWXFiles.FileExists(P));
+    AssertTrue('mkdir ' + Plain[I], CreateDir(ResolvePath(P)));
+  end;
+  // a device name as a directory is an ordinary (missing) directory
+  AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\con\f.txt'));
 end;
 
 initialization

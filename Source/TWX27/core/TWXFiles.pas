@@ -310,6 +310,40 @@ begin
   Result := FALSE;
 end;
 
+// The last segment of a path names a DOS device the oracle (Wine) cannot open: CON, PRN, AUX, COM1-9,
+// LPT1-9, with or without an extension or blanks ('Con.log', 'COM1.txt'), and CONIN$, CONOUT$ (out/probes
+// names: fileExists gives 1, write and writeEx fail, makeDir and a rename onto it do nothing, readToArray
+// stops the script). COM0, LPT0, CLOCK$, 'conx' are ordinary names. NUL is not handled: the oracle
+// writes to it and keeps no file (docs/decisions.md 2026-11-29).
+function DeviceSeg(const Seg: string): Boolean;
+var
+  B: string;
+  I: Integer;
+begin
+  B := UpperCase(Seg);
+  if (B = 'CONIN$') or (B = 'CONOUT$') then
+    Exit(TRUE);
+  I := 1;
+  while (I <= Length(B)) and (B[I] <> '.') and (B[I] <> ':') do
+    Inc(I);
+  B := Copy(B, 1, I - 1);
+  while (B <> '') and (B[Length(B)] = ' ') do
+    SetLength(B, Length(B) - 1);
+  Result := (B = 'CON') or (B = 'PRN') or (B = 'AUX')
+    or ((Length(B) = 4) and ((Copy(B, 1, 3) = 'COM') or (Copy(B, 1, 3) = 'LPT')) and (B[4] >= '1') and (B[4] <= '9'));
+end;
+
+// the last segment of a path, '' when it ends with a separator
+function LastSeg(const Path: string): string;
+var
+  I: Integer;
+begin
+  I := Length(Path);
+  while (I > 0) and (Path[I] <> '\') and (Path[I] <> '/') do
+    Dec(I);
+  Result := Copy(Path, I + 1, MaxInt);
+end;
+
 const
   // put in front of a refused path: everything under /dev/null fails (ENOTDIR) on every Unix, for root
   // too, and the prefix survives the RTL's cut of long text-file names at 255 bytes, so nothing is
@@ -663,7 +697,7 @@ begin
         Result := Result + '/';
     end;
   end;
-  if Invalid then
+  if Invalid or DeviceSeg(LastSeg(Path)) then
     Result := INVALID_PREFIX + Result;
 end;
 {$ENDIF}
@@ -699,7 +733,8 @@ begin
     Result := ResolveRaw(Copy(P, 1, I));
     Result := Result + CreateName(Copy(P, I + 1, Length(P)));
   end;
-  if InvalidSeg(Copy(P, I + 1, Length(P))) and (Copy(Result, 1, Length(INVALID_PREFIX)) <> INVALID_PREFIX) then
+  if (InvalidSeg(Copy(P, I + 1, Length(P))) or DeviceSeg(Copy(P, I + 1, Length(P))))
+    and (Copy(Result, 1, Length(INVALID_PREFIX)) <> INVALID_PREFIX) then
     Result := INVALID_PREFIX + Result;
 end;
 {$ELSE}
@@ -711,6 +746,11 @@ end;
 function FileExists(const FileName: string): Boolean;
 begin
   // SysUtils.FileExists is false for directories on every target, as on Windows
+{$IFDEF UNIX}
+  // a DOS device exists (it cannot be opened: DeviceSeg); Windows says so itself
+  if (FileName <> '') and DeviceSeg(LastSeg(DosNormalize(FileName))) then
+    Exit(TRUE);
+{$ENDIF}
   Result := SysUtils.FileExists(ResolvePath(FileName));
 end;
 
