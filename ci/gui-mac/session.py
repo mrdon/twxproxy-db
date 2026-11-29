@@ -97,6 +97,50 @@ def rclick(title, dx, dy):
         click(g[0] + dx, g[1] + dy)
 
 
+AXFIND = """
+tell application "System Events" to tell process "twxp"
+  set res to "none"
+  repeat with mb in menu bars
+    try
+      set els to entire contents of mb
+      repeat with el in els
+        try
+          if (role of el) is "AXMenuItem" and (name of el as string) is "%(n)s" then
+            click el
+            return "clicked " & "%(n)s"
+          end if
+        end try
+      end repeat
+    end try
+  end repeat
+  return res
+end tell
+"""
+
+
+def ax_menu_click(name):
+    r = osa(AXFIND % {'n': name})
+    log('menu item', name, '->', r)
+    time.sleep(0.8)
+    return r.startswith('clicked')
+
+
+def ax_menu_names():
+    return osa('tell application "System Events" to tell process "twxp"\nset out to ""\nrepeat with mb in menu bars\ntry\nrepeat with el in (entire contents of mb)\ntry\nif (role of el) is "AXMenuItem" then set out to out & (name of el as string) & "|"\nend try\nend repeat\nend try\nend repeat\nreturn out\nend tell')
+
+
+def tray_open():
+    click(770, 14)
+    time.sleep(0.8)
+
+
+def tray_close():
+    osa('tell application "System Events" to key code 53')
+    time.sleep(0.3)
+    osa('tell application "System Events" to key code 53')
+    time.sleep(0.4)
+
+
 class Shots:
     def __init__(self, out):
         self.out = Path(out)
@@ -182,18 +226,25 @@ def main():
     else:
         front()
         sh.win('setup-server-newgame', 'Setup')
-        # focus is on Name; click each field (Tab skips nothing we rely on)
-        for (dx, dy, text) in ((227, 151, 'test'), (227, 172, '127.0.0.1'), (147, 194, '2002'), (147, 215, '2300'), (244, 214, '1000')):
+        # the Setup window: client origin = window origin; positions from the first screenshots
+        for (dx, dy, text) in ((227, 151, 'test'), (227, 172, '127.0.0.1'), (147, 193, '2002'), (147, 214, '2300'), (244, 213, '1000')):
             rclick('Setup', dx, dy)
             key('a', 'command down')
             typ(text)
         sh.win('setup-server-filled', 'Setup')
         rclick('Setup', 139, 353)           # inner OK: creates data/test.xdb
-        time.sleep(1.5)
-        log('data/test.xdb exists:', (prog / 'data/test.xdb').exists())
+        time.sleep(2.5)
+        log('data/test.xdb exists:', (prog / 'data/test.xdb').exists(), [x.name for x in (prog / 'data').glob('*')])
         sh.win('setup-after-inner-ok', 'Setup')
-        for name, dx in (('setup-program', 145), ('setup-logging', 211), ('setup-autorun', 278)):
-            rclick('Setup', dx, 39)
+        rclick('Setup', 151, 40)            # Program tab
+        sh.win('setup-program', 'Setup')
+        rclick('Setup', 38, 307)            # [x] Accept external connections
+        rclick('Setup', 185, 329)           # External Address
+        key('a', 'command down')
+        typ('172.* 10.* 192.168.*')
+        sh.win('setup-program-external', 'Setup')
+        for name, dx in (('setup-logging', 206), ('setup-autorun', 264)):
+            rclick('Setup', dx, 40)
             sh.win(name, 'Setup')
         rclick('Setup', 253, 391)           # outer OK: saves settings, opens the database, listens
         t1 = time.time()
@@ -216,11 +267,10 @@ def main():
         for proc in ('SystemUIServer', 'Control Center', 'twxp'):
             log('menu bar items of', proc, ':', osa('tell application "System Events" to tell process "%s" to return (name of every menu bar item of every menu bar)' % proc)[:300])
         # the status item: left click opens its menu (the TUX icon, right end of the menu bar)
-        click(770, 14)
+        tray_open()
         sh.full('statusitem-menu')
-        log('after status item click, windows:', windows(), 'menus:', osa('tell application "System Events" to tell process "twxp" to return (name of every menu of every menu bar) as string')[:200])
-        osa('tell application "System Events" to key code 53')      # Escape closes the menu
-        time.sleep(0.5)
+        log('menu items while open:', ax_menu_names()[:600])
+        tray_close()
         # exit through $ X
         term(repo, out, 'exit-phase1', 'send:$', 'recv:1', 'send:x', 'recv:3')
         rc = stop_wait(gui)
@@ -244,17 +294,88 @@ def main():
     if res['restart_listening']:
         import threading
         t = threading.Thread(target=term, args=(repo, out, 'phase2', 'recv:2', 'send:$', 'recv:1', 'send:s', 'recv:1',
-                                                'send:s', 'recv:1', 'send:gui_window\\r', 'recv:25'))
+                                                'send:s', 'recv:1', 'send:gui_window\\r', 'recv:40'))
         t.start()
         time.sleep(10)
         log('windows with script:', windows())
-        for w in windows():
-            if w not in ('',):
-                sh.win('script-window', w)
+        sh.win('script-window', 'Test Window')
+
+        def popup(name, *path):
+            tray_open()
+            for n in path:
+                ax_menu_click(n)
+            sh.full(name)
+            tray_close()
+
+        popup('tray-popup-running')
+        popup('tray-popup-stop', 'Stop Script')
+        popup('tray-popup-stopall', 'Stop All Scripts')
+        tray_open()
+        ax_menu_click('Stop All Scripts')
+        ax_menu_click('All (Including System)')
+        time.sleep(2)
+        log('windows after stopping scripts:', windows())
+        popup('tray-popup')
+        for nm, it in (('tray-popup-quick', 'Quick Load'), ('tray-popup-bot', 'Load Bot'), ('tray-popup-view', 'View'),
+                       ('tray-popup-data', 'Data'), ('tray-popup-help', 'Help')):
+            popup(nm, it)
+        # History (View > History)
+        tray_open(); ax_menu_click('View'); ax_menu_click('History')
+        time.sleep(1.5)
+        if 'History' in windows():
+            front()
+            sh.win('history-messages', 'History')
+            g = geom('History')
+            if g:
+                click(g[0] + 140, g[1] + g[3] - 16); sh.win('history-fighters', 'History')
+                click(g[0] + 230, g[1] + g[3] - 16); sh.win('history-computer', 'History')
+                click(g[0] + 30, g[1] + g[3] - 16)
+            log('history windows', windows())
+            click(g[0] + 8 + 6, g[1] - 14) if False else osa('tell application "System Events" to tell process "twxp" to click (first button of window "History" whose subrole is "AXCloseButton")')
+        else:
+            log('no History window', windows())
+        # Setup through the menu, every tab
+        tray_open(); ax_menu_click('Setup')
+        time.sleep(1.5)
+        if 'Setup' in windows():
+            front()
+            sh.win('setup-server', 'Setup')
+            for name, dx in (('setup-program', 151), ('setup-logging', 206), ('setup-autorun', 264)):
+                rclick('Setup', dx, 40)
+                sh.win(name, 'Setup')
+            rclick('Setup', 332, 391)       # outer Cancel
+            time.sleep(1)
+            log('windows after Setup Cancel', windows())
+        # About (Help > About) and License
+        tray_open(); ax_menu_click('Help'); ax_menu_click('About')
+        time.sleep(1.5)
+        if 'About' in windows():
+            front()
+            sh.win('about', 'About')
+            g = geom('About')
+            if g:
+                click(g[0] + 8 + 37, g[1] + 28 + 120 + 11)       # &License
+                time.sleep(1.5)
+                if 'License Agreement' in windows():
+                    sh.win('license', 'License Agreement')
+                    g2 = geom('License Agreement')
+                    log('license window geometry', g2)
+                    osa('tell application "System Events" to tell process "twxp" to click (first button of window "License Agreement" whose subrole is "AXCloseButton")')
+                    time.sleep(0.8)
+                else:
+                    log('no License window', windows())
+                if 'About' in windows():
+                    osa('tell application "System Events" to tell process "twxp" to click (first button of window "About" whose subrole is "AXCloseButton")')
+        else:
+            log('no About window', windows())
         t.join()
-        term(repo, out, 'exit-phase2', 'send:$', 'recv:1', 'send:x', 'recv:3')
+        # leave through the status item menu's Exit
+        tray_open(); ax_menu_click('Exit')
         res['exit_rc_phase2'] = stop_wait(gui)
-        log('phase2 exit rc', res['exit_rc_phase2'])
+        log('phase2 exit through the status item menu:', res['exit_rc_phase2'])
+        if res['exit_rc_phase2'] != 'exited':
+            term(repo, out, 'exit-phase2', 'send:$', 'recv:1', 'send:x', 'recv:3')
+            res['exit_rc_phase2b'] = stop_wait(gui)
     gui.kill()
     fake.terminate()
     res['seconds'] = round(time.time() - t0, 1)
