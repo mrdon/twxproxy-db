@@ -489,6 +489,12 @@ begin
   end;
 end;
 
+procedure Step(const S: string);
+begin
+  WriteLn(StdErr, '  [DIAG NetWaitHandle] ', S);
+  Flush(StdErr);
+end;
+
 procedure TTestTWXNet.TestNetWaitHandle;
 var
   H: THandle;
@@ -496,25 +502,36 @@ var
   P: TPollFd;
 {$ENDIF}
 begin
+  Step('start');
   H := NetWaitHandle;
+  Step('got handle');
   AssertEquals('stable', Int64(H), Int64(NetWaitHandle));
 {$IF DEFINED(LINUX) or DEFINED(BSD)}
+  Step('bsd branch');
   AssertTrue('a pollable descriptor', H <> THandle(-1));
   StartServer;
+  Step('server');
   StartClient('127.0.0.1', FPort);
+  Step('client');
   AssertTrue(Pump('srv-connect'));
   AssertTrue(Pump('cli-connect'));
+  Step('connected');
   Pump('', 50);
   AssertEquals(4, FClient.Socket.SendText('ping'));
+  Step('sent');
   // a GUI loop waits on the descriptor, then runs NetPoll(0)
   P.fd := H;
   P.events := POLLIN;
   P.revents := 0;
+  Step('polling');
   AssertEquals('readable when data arrives', 1, fpPoll(@P, 1, 3000));
+  Step('polled');
   AssertTrue((P.revents and POLLIN) <> 0);
   AssertTrue('NetPoll(0) dispatches it', NetPoll(0));
+  Step('netpolled');
   AssertTrue(Pump('srv-read'));
   AssertEquals('ping', FServerGot);
+  Step('end');
 {$ELSEIF DEFINED(MSWINDOWS)}
   // a WSA event object every socket signals (WSAEventSelect), reset by each NetPoll
   AssertTrue('a waitable event', H <> THandle(-1));
@@ -566,7 +583,13 @@ begin
   StartClient('127.1', FPort); // nothing listens
   AssertTrue(Pump('cli-error'));
   AssertTrue(FLog.Text, Pos('cli-error 3 10061', FLog.Text) > 0);
-  AssertTrue('no lookup delay', MonotonicMs - T0 < 2000);
+  // Windows retries a refused connect (about 2 s before it reports WSAECONNREFUSED); a name lookup
+  // that wrongly ran would add its own delay and spawn a helper, which is checked below
+{$IFDEF MSWINDOWS}
+  AssertTrue('no lookup delay: ' + IntToStr(MonotonicMs - T0), MonotonicMs - T0 < 8000);
+{$ELSE}
+  AssertTrue('no lookup delay: ' + IntToStr(MonotonicMs - T0), MonotonicMs - T0 < 2000);
+{$ENDIF}
   AssertEquals('no helper for a numeric host', N, ResolverSpawnCount);
 end;
 
