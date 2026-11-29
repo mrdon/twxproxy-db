@@ -77,6 +77,7 @@ uses
   TWXNet,
   TWXPlat,
   TWXFiles,
+  TWXTrace,
   TWXBrand;
 
 type
@@ -113,6 +114,8 @@ var
   OptGame: string = '';
   OptLoginScript: string = 'Login.ts';
   OptAcceptExternal: Boolean = FALSE;
+  OptTrace: string = '';
+  OptTraceRedact: Boolean = FALSE;
   OptExternalAddress: string = '';
   OptExternalGiven: Boolean = FALSE;
   HeadlessSetup: THeadlessSetup;
@@ -638,6 +641,8 @@ begin
     else if (A = '--game') then OptGame := Next
     else if (A = '--login-script') then OptLoginScript := Next
     else if (A = '--accept-external') then OptAcceptExternal := TRUE
+    else if (A = '--trace') then OptTrace := Next
+    else if (A = '--trace-redact') then OptTraceRedact := TRUE
     else if (A = '--external-address') then
     begin
       OptExternalAddress := Next;
@@ -686,6 +691,38 @@ begin
       'it is ignored (use the original''s /p PORT to listen on another port)');
 end;
 
+// The trace file (docs/trace.md): --trace FILE or TWXP_TRACE=FILE, relative to the program directory.
+// Nothing here runs, and nothing is written, unless one of them is given.
+procedure StartTrace;
+var
+  Name, Err: string;
+  I: Integer;
+  All: TStringList;
+begin
+  Name := OptTrace;
+  if (Name = '') then
+    Name := TraceEnvFile;
+  if (Name = '') then
+    Exit;
+  if not TraceOpen(Name, GetCurrentDir, OptTraceRedact or TraceEnvRedact, Err) then // lint:file-ok the program directory itself
+  begin
+    WriteLn(StdErr, 'twxpd: ' + Err + ' (continuing without a trace)');
+    Exit;
+  end;
+  All := TStringList.Create;
+  try
+    for I := 1 to ParamCount do
+      All.Add(ParamStr(I));
+    TraceStart('twxpd', ProductIdentity, TraceScrubArgs(All), GetCurrentDir); // lint:file-ok the program directory itself
+  finally
+    All.Free;
+  end;
+  Trace.Rec('options', ['db', OptDB, 'create', OptCreate, 'sectors', OptSectors, 'server_host', OptServerHost,
+    'server_port', OptServerPort, 'listen_port', OptListenPort, 'use_login', OptUseLogin,
+    'login_name', TRACE_REDACTED, 'password', TRACE_REDACTED, 'game', OptGame, 'login_script', OptLoginScript,
+    'accept_external', OptAcceptExternal, 'external_address', OptExternalAddress, 'user_data', OptUserData]);
+end;
+
 {$IFDEF UNIX}
 procedure OnStopSignal(Sig: cint); cdecl;
 begin
@@ -725,6 +762,12 @@ var
 procedure ReportExit;
 begin
   ExitProc := PrevExitProc;
+  if TraceOn then
+  begin
+    Trace.Rec('exit', ['code', ExitCode, 'clean', (ExitCode = 0) and (ErrorAddr = nil),
+      'runtime_error', ErrorAddr <> nil]);
+    TraceClose;
+  end;
   if (ExitCode <> 0) then
   try
     if (ErrorAddr <> nil) then
@@ -745,6 +788,8 @@ end;
 // settings file is not touched.
 procedure StartupFailed(E: Exception);
 begin
+  if TraceOn then
+    Trace.Rec('startup.exception', ['stage', StartupStage, 'class', E.ClassName, 'message', TraceExc(E)]);
   if (StartupStage <> '') then
     WriteStdErr('twxpd: Exception ' + E.ClassName + ' while ' + StartupStage + ': ' + E.Message)
   else
@@ -813,8 +858,11 @@ begin
   WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
   WriteLn('  --listen-port N is the new database''s port (--create only); /p PORT listens on PORT');
   WriteLn('  for any database without storing it (the original''s switch)');
+  WriteLn('  --trace FILE        write a debug trace (every byte from the game server, scripts, menus) to FILE;');
+  WriteLn('                      same as TWXP_TRACE=FILE; --trace-redact hides the stored password (docs/trace.md)');
   WriteLn('       twxpd --version | --selftest | --help');
   WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
+  WriteLn('env: TWXP_TRACE=FILE, TWXP_TRACE_REDACT=1 (see --trace; the trace file is private, docs/trace.md)');
 end;
 
 // ------------------------------------------------------------------------------------- main
@@ -863,6 +911,7 @@ begin
     Halt(2);
   end;
 
+  StartTrace;
   InstallSignals;
   HeadlessSetup := THeadlessSetup.Create;
   try
@@ -947,6 +996,8 @@ begin
   // nil streams the bytes of the original's successful saves (docs/decisions.md)
   TWXGUI.StartupScripts := nil;
   CreateConfig();
+  if TraceOn then
+    TraceSettings('startup complete');
   except
     on E: Exception do
       StartupFailed(E);
@@ -960,12 +1011,16 @@ begin
       // the loop reports what its handlers raise (HandleLoopException); this is the loop itself
       on E: Exception do
       begin
+        if TraceOn then
+          Trace.Rec('loop.unhandled_exception', ['class', E.ClassName, 'message', TraceExc(E)]);
         WriteLn(StdErr, 'twxpd: unhandled exception (' + E.ClassName + '): ' + E.Message);
         Flush(StdErr);
         ExitCode := 1;
       end;
     end;
   finally
+    if TraceOn then
+      Trace.Rec('shutdown', ['why', 'event loop ended']);
     FinaliseProgram;
   end;
 

@@ -71,6 +71,7 @@ uses
   TWXNet,
   TWXPlat,
   TWXFiles,
+  TWXTrace,
   LclEventLoop,
   LclGUI,
   UILook
@@ -189,9 +190,16 @@ begin
     Switch := UpperCase(ParamStr(I));
     //WriteLn(Switch + endl);
 
+    // port: --trace FILE and --trace-redact belong to the trace file (StartTrace, docs/trace.md): skipped here
+    if (Switch = '--TRACE') or (Switch = '--TRACE-REDACT') then
+    begin
+      if (Switch = '--TRACE') then
+        Inc(I);
+    end
+
     // MB - Set Database name from first paramater
     //      for windows file association.
-    if (Copy(Switch, 1, 1) <> '/') and (Length(Switch) > 0) then
+    else if (Copy(Switch, 1, 1) <> '/') and (Length(Switch) > 0) then
     begin
       if ExtractFileExt(Switch) = '.XDB' then
         TWXGUI.DatabaseName := StripFileExtension(ShortFilename(Switch))
@@ -485,6 +493,57 @@ begin
 end;
 {$ENDIF}
 
+// The trace file (docs/trace.md): --trace FILE or TWXP_TRACE=FILE, relative to the program directory;
+// --trace-redact or TWXP_TRACE_REDACT=1. Nothing runs, and nothing is written, unless one is given.
+var
+  PrevExitProc: CodePointer;
+
+procedure TraceExit;
+begin
+  ExitProc := PrevExitProc;
+  if TraceOn then
+  begin
+    Trace.Rec('exit', ['code', ExitCode, 'clean', (ExitCode = 0) and (ErrorAddr = nil),
+      'runtime_error', ErrorAddr <> nil]);
+    TraceClose;
+  end;
+end;
+
+procedure StartTrace;
+var
+  Name, Err: string;
+  I: Integer;
+  Redact: Boolean;
+  All: TStringList;
+begin
+  Name := '';
+  Redact := FALSE;
+  for I := 1 to ParamCount do
+    if (ParamStr(I) = '--trace') and (I < ParamCount) then
+      Name := ParamStr(I + 1)
+    else if (ParamStr(I) = '--trace-redact') then
+      Redact := TRUE;
+  if (Name = '') then
+    Name := TraceEnvFile;
+  if (Name = '') then
+    Exit;
+  if not TraceOpen(Name, GetCurrentDir, Redact or TraceEnvRedact, Err) then // lint:file-ok the program directory itself
+  begin
+    WriteLn(StdErr, 'twxp: ' + Err + ' (continuing without a trace)');
+    Exit;
+  end;
+  All := TStringList.Create;
+  try
+    for I := 1 to ParamCount do
+      All.Add(ParamStr(I));
+    TraceStart('twxp', ProductIdentity, TraceScrubArgs(All), GetCurrentDir); // lint:file-ok the program directory itself
+  finally
+    All.Free;
+  end;
+  PrevExitProc := ExitProc;
+  ExitProc := @TraceExit;
+end;
+
 {$IFDEF DARWIN}
 // Port (macOS): the program directory is the folder next to the executable ("next to the binary").
 // Inside a bundle (Name.app/Contents/MacOS/twxp) that is the folder CONTAINING the .app: a signed
@@ -528,6 +587,7 @@ begin
 
   // the core's event loop on the LCL main loop, and its GUI backend (were TMessageHandler and
   // the forms inside GUI.pas)
+  StartTrace;
   InstallLclEventLoop;
   SetTWXGUIBackend(LclGUIBackend);
 
@@ -590,12 +650,16 @@ begin
   // nil streams the bytes of the original's successful saves (docs/decisions.md)
   TWXGUI.StartupScripts := nil;
   CreateConfig();
+  if TraceOn then
+    TraceSettings('startup complete');
 
   try
     // we don't use the TApplication message loop, as it requires a main form
     // (TLclEventLoop.Run: repeat Application.HandleMessage until Application.Terminated)
     EventLoop.Run;
   finally
+    if TraceOn then
+      Trace.Rec('shutdown', ['why', 'event loop ended']);
     FinaliseProgram;
   end;
 
