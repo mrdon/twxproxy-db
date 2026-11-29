@@ -76,14 +76,15 @@ ERROR_PATTERNS = ['NOT PORTED', 'Unknown command', 'run-time error', 'Run-time e
 # the headless port prints these at startup by design (docs/not-ported.md): GUI-only things
 PORT_OUT_OK = ('GUI form (main)', 'GUI tray', 'GUI script menu')
 # NotPorted stubs of the headless program that scripts reach by design (docs/not-ported.md "script window ..."): tolerated and counted
-SNORMS['HEADLESS_WINDOW'] = 'twxpd prints "NOT PORTED: script window (...)" for script window commands (setWindowContents etc.): headless has no script windows, documented in docs/not-ported.md; counted per line'
-HEADLESS_OK = re.compile(r'\*\*\* NOT PORTED: (script window \(|GUI history window)')
+SNORMS['HEADLESS_WINDOW'] = 'twxpd prints "NOT PORTED: script window (...)" (older builds) or "NOT PORTED: script window position|style|font|image|draw: headless logs the text only" for the visual script window commands: headless has no script windows, documented in docs/not-ported.md; counted per line'
+HEADLESS_OK = re.compile(r'\*\*\* NOT PORTED: (script window \(|script window (?:position|style|font|image|draw): headless logs the text only|GUI history window)')
 SNORMS['HEADLESS_HISTORY'] = 'twxpd prints "NOT PORTED: GUI history window" when fighter/computer/message history would be added to the main form\'s history window: documented headless stub (docs/not-ported.md); counted with HEADLESS_WINDOW'
 SNORMS['HEADLESS_SOUND'] = 'twxpd prints "NOT PORTED: script sound (PlaySound)" when a script uses the sound command (z-login/z-bot play sounds): headless has no sound backend, documented in docs/not-ported.md; counted per line'
 HEADLESS_SOUND_RX = re.compile(r'\*\*\* NOT PORTED: script sound \(PlaySound\)')
-SNORMS['HEADLESS_WINDOW_LOG'] = ('twxpd logs a script window to stderr instead of showing it (headless): exactly the lines '
-                                 '"twxpd: script window "NAME" shown: ...", "twxpd:   | <text line>" and "twxpd: script window "NAME" closed"; counted per line')
-HEADLESS_WINDOW_LOG_RX = re.compile(r'^twxpd: script window "[^"]*" (?:shown: .*|closed)$|^twxpd:   \| ')
+SNORMS['HEADLESS_WINDOW_LOG'] = ('twxpd logs a script window to stderr instead of showing it (headless, docs/not-ported.md, core/TWXGUIIntf.pas '
+                                 'TLogScriptWindow): exactly the lines "twxpd: script window "NAME" shown: "CAPTION", WxH", "... text (N lines):", '
+                                 '"twxpd:   | <text line>", "... caption: "CAPTION"" and "... closed"; counted per line')
+HEADLESS_WINDOW_LOG_RX = re.compile(r'^twxpd: script window "[^"]*" (?:shown: ".*", \d+x\d+|text \(\d+ lines\):|caption: ".*"|closed)$|^twxpd:   \| ')
 
 
 class Side:
@@ -677,6 +678,14 @@ def _file_norm(b: bytes) -> str:
 def check_files(case, o: Side, p: Side):
     fo, fp = written_files(o), written_files(p)
     msgs = []
+    # a file a script writes only after a random game event (case.random_files: name, file, event regex): present on
+    # one side only when exactly that side's terminal shows the event
+    for name, fn, rx in getattr(case, 'random_files', ()):
+        ea, eb = bool(re.search(rx, o.transcript)), bool(re.search(rx, p.transcript))
+        if (fn in fo) != (fn in fp) and (fn in fo) == ea and (fn in fp) == eb:
+            shit(name)
+            fo.pop(fn, None)
+            fp.pop(fn, None)
     if sorted(fo) != sorted(fp):
         msgs.append('files written differ: only oracle %s, only port %s' % (sorted(set(fo) - set(fp)), sorted(set(fp) - set(fo))))
     for n in sorted(set(fo) & set(fp)):

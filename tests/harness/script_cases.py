@@ -53,6 +53,7 @@ class Case:
     norms: list = field(default_factory=list)            # case-specific named normalisations [(name, regex, replacement)] (script-internal randomness)
     one_sided: list = field(default_factory=list)        # roam mode: named random events whose shapes may occur in one run only [(name, 'terminal'|'upstream'|'file'|'*', regex)]
     totals: dict = field(default_factory=dict)           # script_compare.check_totals tolerances (overrides of TOTALS_DEFAULT), each justified at the case
+    random_files: list = field(default_factory=list)     # [(name, file, regex)]: a file written only after a random game event, see check_files
     sync_random: tuple = ()                              # script_sync rules that may explain keys differing on identical server data (named random draws)
 
 
@@ -149,6 +150,7 @@ from tnclient import to_text  # noqa: E402
 
 # ---- named random events whose shapes may occur in ONE run only (roam mode; script_compare.roam_equal) ----------------
 ONE_SIDED_DOC = {
+    'BUSTS_FILE': '2_WorldSSM writes test_busts.txt when a steal is busted (random, after the cut): the file exists on one side only when only that side\'s terminal shows "Suddenly you\'re Busted!"',
     'ROAM_SECTOR_FEATURES': 'a random walk visits different sectors: the optional "Planets :" and "Beacon :" lines of a sector display exist only where the walk went',
     'ROAM_PORT_SELL': '1_Trade trades at the ports its random walk reaches: the sell dialog ("We are buying up to", "We\'ll buy them for", "How many holds ... sell") appears only when the walk reached a port that buys what is in the holds',
     'RANDOM_MOTTO_ANNOUNCE': 'Zedbot now and then (at random, seen on either proxy) announces its motto universally (Computer A): the announcement dialog, its keys and its log line exist in that run only',
@@ -282,6 +284,8 @@ def evil_2sst(x: Ctx):
 
 
 @case('evil-sst', '2_WorldSSM', mode='structural',
+      random_files=[('BUSTS_FILE', 'test_busts.txt', r"Suddenly you're Busted!")],   # the script records busted ports in this file: no bust (random) on a side, no file
+     
       totals=dict(term=0.35),   # after the cut (first steal attempt) a bust and a success lead to different paths: whole-session text 0.81-1.20 in honest runs
       timeout=900, norms=STEAL, cut=(r"Suddenly you're Busted|Success!", 1),
       title='Pack2 2_WorldSSM, haggling off: its first steal attempt (success or bust is random; after a bust the script follows a different path)')
