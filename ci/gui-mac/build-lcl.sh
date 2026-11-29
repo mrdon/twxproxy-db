@@ -9,7 +9,7 @@ tar xzf "$TGZ" -C "$DEST"
 cd "$DEST/lazarus"
 CPU=$(fpc -iTP)
 export FPC=fpc
-MJ=-j$(sysctl -n hw.ncpu)
+MJ=
 t0=$(date +%s)
 make $MJ -C packager/registration
 make $MJ -C components/lazutils
