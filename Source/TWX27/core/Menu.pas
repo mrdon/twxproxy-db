@@ -246,7 +246,8 @@ uses
   TCP,
 //  Windows,
   Ansi,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
 const
   MENU_DARK = ANSI_2;
@@ -301,7 +302,7 @@ end;
 procedure DisplayPort(S: TSector; Index: Integer);
 begin
   TWXServer.Broadcast(ANSI_14 + 'Commerce report for ' + ANSI_11 + S.SPort.Name + ANSI_15 + ' (sector ' +
-   IntToStr(Index) + ') ' + ANSI_14 + ': ' + TimeToStr(S.SPort.Update) + ' ' + DateToStr(S.SPort.Update)
+   IntToStr(Index) + ') ' + ANSI_14 + ': ' + XTimeToStr(S.SPort.Update) + ' ' + XDateToStr(S.SPort.Update)
    + endl + endl
    + ANSI_2 + ' Items     Status  Trading % of max' + endl
    + ANSI_5 + ' -----     ------  ------- --------' + endl
@@ -416,7 +417,7 @@ begin
   if (S.SPort.UpDate = 0) then
     Update := ANSI_4 + 'Not Updated'
   else
-    Update := DateToStr(S.SPort.UpDate) + ' ' + TimeToStr(S.SPort.UpDate);
+    Update := XDateToStr(S.SPort.UpDate) + ' ' + XTimeToStr(S.SPort.UpDate);
 
   TWXServer.Broadcast(SectColour + SIndex + GetSpace(7 - Length(SIndex)) + PClass + GetSpace(3) + ANSI_2
    + POreClr + POre + GetSpace(14 - POreLen) + POrgClr + POrg + GetSpace(14 - POrgLen) + PEquipClr + PEquip
@@ -431,7 +432,7 @@ var
   SectItems,
   Backdoors       : TList;
 begin
-  TWXServer.Broadcast(endl + ANSI_3 + 'Last seen on ' + ANSI_11 + DateToStr(S.UpDate) + ANSI_3 + ' at ' + ANSI_11 + TimeToSTr(S.UpDate) + endl + endl);
+  TWXServer.Broadcast(endl + ANSI_3 + 'Last seen on ' + ANSI_11 + XDateToStr(S.UpDate) + ANSI_3 + ' at ' + ANSI_11 + XTimeToStr(S.UpDate) + endl + endl);
 
   if (S.Constellation = 'uncharted space.') then
     S.Constellation := ANSI_1 + 'uncharted space.'
@@ -1768,7 +1769,7 @@ begin
   if (TWXDatabase.DBHeader.LastPortCIM = 0) then
     TWXServer.Broadcast(endl + MENU_LIGHT + 'No port CIM check has taken place.' + endl + 'You can do port/warp CIM checks by pressing ^ inside the game' + endl + endl)
   else
-    TWXServer.Broadcast(endl + MENU_LIGHT + 'Last port CIM check took place on ' + Day[DayOfWeek(TWXDatabase.DBHeader.LastPortCIM)] + ' ' + DateToStr(TWXDatabase.DBHeader.LastPortCIM) + ' at ' + TimeToStr(TWXDatabase.DBHeader.LastPortCIM) + endl
+    TWXServer.Broadcast(endl + MENU_LIGHT + 'Last port CIM check took place on ' + Day[XDayOfWeek(TWXDatabase.DBHeader.LastPortCIM)] + ' ' + XDateToStr(TWXDatabase.DBHeader.LastPortCIM) + ' at ' + XTimeToStr(TWXDatabase.DBHeader.LastPortCIM) + endl
                                    + 'Ports in red were not updated in the last CIM check' + endl + endl);
 end;
 
@@ -1795,7 +1796,7 @@ begin
   if (TWXDatabase.DBHeader.LastPortCIM = 0) then
     TWXServer.Broadcast(endl + MENU_LIGHT + 'No port CIM check has taken place.' + endl + 'You can do port/warp CIM checks by pressing ^ inside the game' + endl + endl)
   else
-    TWXServer.Broadcast(endl + MENU_LIGHT + 'Last port CIM check took place on ' + Day[DayOfWeek(TWXDatabase.DBHeader.LastPortCIM)] + ' ' + DateToStr(TWXDatabase.DBHeader.LastPortCIM) + ' at ' + TimeToStr(TWXDatabase.DBHeader.LastPortCIM) + endl
+    TWXServer.Broadcast(endl + MENU_LIGHT + 'Last port CIM check took place on ' + Day[XDayOfWeek(TWXDatabase.DBHeader.LastPortCIM)] + ' ' + XDateToStr(TWXDatabase.DBHeader.LastPortCIM) + ' at ' + XTimeToStr(TWXDatabase.DBHeader.LastPortCIM) + endl
                                    + 'Ports in red were not updated in the last CIM check' + endl + endl);
 end;
 

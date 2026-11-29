@@ -288,7 +288,8 @@ uses
   Menu,
   Ansi,
   TWXFiles,
-  TWXPlat;
+  TWXPlat,
+  TWXExtended;
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
@@ -353,7 +354,7 @@ end;
 
 procedure TModInterpreter.OntmrTimeTimer(Sender: TObject);
 begin
-  ProgramEvent('Time hit', TimeToStr(Now), True);
+  ProgramEvent('Time hit', XTimeToStr(XNow), True);
 end;
 
 procedure TModInterpreter.CountTimerEvent;

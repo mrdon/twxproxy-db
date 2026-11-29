@@ -45,7 +45,8 @@ implementation
 uses
   Global,
   Ansi,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
 type
   TExportHeader = packed record // no padding under {$A8}; packed keeps it so everywhere
@@ -151,12 +152,15 @@ const
 
 function ConvertToCTime(DateTime : TDateTime) : Integer;
 begin
-  Result := Round((DateTime - 25569) * 86400);
+  // Round((DateTime - 25569) * 86400) on the x87: FISTP rounds with the control word, which is
+  // round-down in the original (ScriptCmd's SetRoundMode(rmDown)); FPC's Round would not
+  Result := Integer(XDateTimeToUnix(DateTime));
 end;
 
 function ConvertFromCTime(CTime : Integer) : TDateTime;
 begin
-  Result := (CTime / 86400) + 25569;
+  // (CTime / 86400) + 25569, x87 arithmetic stored with the control word's rounding
+  Result := XUnixToDateTime(CTime);
 end;
 
 function GetCRC(P : Pointer; ByteLen : Integer) : Integer; // bytelen must divide by 4
@@ -183,7 +187,7 @@ var
   Sector : TSector;
 begin
   CopyMemory(@(Head.id), PChar('TWEX'), 4);
-  Head.time_created := htonl(ConvertToCTime(Now));
+  Head.time_created := htonl(ConvertToCTime(XNow));
   Head.ver := htonl(1);
   Head.sectors := htonl(TWXDatabase.DBHeader.Sectors);
   Head.stardock := htonl(TWXDatabase.DBHeader.StarDock);

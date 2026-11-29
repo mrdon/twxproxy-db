@@ -176,7 +176,8 @@ uses
   Utility,
   Ansi,
   TWXFiles,
-  TWXPlat;
+  TWXPlat,
+  TWXExtended;
 
 
 procedure TModExtractor.AfterConstruction;
@@ -266,7 +267,7 @@ begin
   if (FCurrentSectorIndex = 0) then
     Exit;
 
-  FCurrentSector.UpDate := Now;
+  FCurrentSector.UpDate := XNow; // port: the original's x87 Now (TWXExtended)
   FCurrentSector.Explored := etHolo;
   FSectorSaved := TRUE;
   WarpIndex := 0;
@@ -437,7 +438,7 @@ begin
   begin
     S.Constellation := '???' + ANSI_9 + ' (warp calc only)';
     S.Explored := etCalc;
-    S.Update := Now;
+    S.Update := XNow; // port: the original's x87 Now (TWXExtended)
   end;
 
   TWXDatabase.SaveSector(S, SectNum, nil, nil, nil);
@@ -564,7 +565,7 @@ begin
     begin
       S.Constellation := '???' + ANSI_9 + ' (warp calc only)';
       S.Explored := etCalc;
-      S.Update := Now;
+      S.Update := XNow; // port: the original's x87 Now (TWXExtended)
     end;
 
     TWXDatabase.SaveSector(S, Sect, nil, nil, nil);
@@ -607,7 +608,7 @@ begin
     S.SPort.ProductPercent[ptFuelOre] := POre;
     S.SPort.ProductPercent[ptOrganics] := POrg;
     S.SPort.ProductPercent[ptEquipment] := PEquip;
-    S.SPort.UpDate := Now;
+    S.SPort.UpDate := XNow; // port: the original's x87 Now (TWXExtended)
 
     if (S.SPort.Name = '') then
     begin
@@ -652,7 +653,7 @@ begin
     begin
       S.Constellation := '???' + ANSI_9 + ' (port data/calc only)';
       S.Explored := etCalc;
-      S.Update := Now;
+      S.Update := XNow; // port: the original's x87 Now (TWXExtended)
     end;
 
     TWXDatabase.SaveSector(S, Sect, nil, nil, nil);
@@ -1062,7 +1063,7 @@ begin
 
     // All Products have been seen, so process the data
     // Timestamp the Port data
-    FCurrentSector.SPort.UpDate := Now;
+    FCurrentSector.SPort.UpDate := XNow; // port: the original's x87 Now (TWXExtended)
 
     // Only determine the class if it's unknown (-1)
     if not (FCurrentSector.SPort.ClassIndex > 0) then
@@ -1089,7 +1090,7 @@ begin
     end;
 
     // That's all of the product info, so save it now
-    FCurrentSector.SPort.UpDate := Now;
+    FCurrentSector.SPort.UpDate := XNow; // port: the original's x87 Now (TWXExtended)
     TWXDatabase.SaveSector(FCurrentSector, FPortSectorIndex, nil, nil, nil);
   end;
 end;
@@ -1199,21 +1200,21 @@ begin
     if (Line <> '') then
     begin
       if (FCurrentMessage = 'Figs') then
-        TWXGUI.AddToHistory(htFighter, TimeToStr(Time) + '  ' + StripChars(Line))
+        TWXGUI.AddToHistory(htFighter, XTimeToStr(XTime) + '  ' + StripChars(Line))
       else if (FCurrentMessage = 'Comp') then
-        TWXGUI.AddToHistory(htComputer, TimeToStr(Time) + '  ' + StripChars(Line))
+        TWXGUI.AddToHistory(htComputer, XTimeToStr(XTime) + '  ' + StripChars(Line))
       else
-        TWXGUI.AddToHistory(htMsg, TimeToStr(Time) + '  ' + StripChars(Line));
+        TWXGUI.AddToHistory(htMsg, XTimeToStr(XTime) + '  ' + StripChars(Line));
 
       FCurrentMessage := '';
     end;
   end
   else if (Copy(Line, 1, 2) = 'R ') or (Copy(Line, 1, 2) = 'F ') then
-    TWXGUI.AddToHistory(htMsg, TimeToStr(Time) + '  ' + StripChars(Line))
+    TWXGUI.AddToHistory(htMsg, XTimeToStr(XTime) + '  ' + StripChars(Line))
   else if (Copy(Line, 1, 2) = 'P ') then
   begin
     if (GetParameter(Line, 2) <> 'indicates') then
-      TWXGUI.AddToHistory(htMsg, TimeToStr(Time) + '  ' + StripChars(Line))
+      TWXGUI.AddToHistory(htMsg, XTimeToStr(XTime) + '  ' + StripChars(Line))
   end
   else if (Copy(Line, 1, 26) = 'Incoming transmission from') or (Copy(Line, 1, 28) = 'Continuing transmission from') then
   begin
@@ -1247,9 +1248,9 @@ begin
     end
   end
   else if (Copy(Line, 1, 31) = 'Deployed Fighters Report Sector') then
-    TWXGUI.AddToHistory(htFighter, TimeToStr(Time) + '  ' + Copy(Line, 19, Length(Line)))
+    TWXGUI.AddToHistory(htFighter, XTimeToStr(XTime) + '  ' + Copy(Line, 19, Length(Line)))
   else if (Copy(Line, 1, 20) = 'Shipboard Computers ') then
-    TWXGUI.AddToHistory(htComputer, TimeToStr(Time) + '  ' + Copy(Line, 21, Length(Line)))
+    TWXGUI.AddToHistory(htComputer, XTimeToStr(XTime) + '  ' + Copy(Line, 21, Length(Line)))
   else if (Copy(Line, 14, 8) = 'StarDock') and (Copy(Line, 37, 6) = 'sector') then
   begin
   // Capture Stardock from the 'V' Screen.  Beacon & Constellation are assumed,
@@ -1267,7 +1268,7 @@ begin
         Sect.SPort.Name := 'Stargate Alpha I';
         Sect.SPort.ClassIndex := 9;
         Sect.Explored := etCalc;
-        Sect.Update := Now;
+        Sect.Update := XNow; // port: the original's x87 Now (TWXExtended)
         TWXDatabase.SaveSector(Sect, I, nil, nil, nil);
 
         // MB - Store the stardoc sector in config file.
@@ -1297,7 +1298,7 @@ begin
     begin
       if (Line[Length(Line) - 1] = '%') then
       begin
-        TWXDatabase.LastPortCIM := Now;
+        TWXDatabase.LastPortCIM := XNow; // port: the original's x87 Now (TWXExtended)
         FCurrentDisplay := dPortCIM;
       end
       else
@@ -1389,7 +1390,7 @@ begin
       // Sector hasn't been scanned or seen before
       Sect.Constellation := '???' + ANSI_9 + ' (Density only)';
       Sect.Explored := etDensity;
-      Sect.Update := Now;
+      Sect.Update := XNow; // port: the original's x87 Now (TWXExtended)
     end;
 
     TWXDatabase.SaveSector(Sect, I, nil, nil, nil);

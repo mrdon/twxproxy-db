@@ -23,6 +23,7 @@ type
     procedure TestAgainstHostX87;
     procedure TestUnmaskedExceptions;
     procedure TestTextRoundTrip;
+    procedure TestOriginalClock;
   end;
 
 implementation
@@ -302,6 +303,45 @@ begin
     AssertTrue('1E is 1', XTextToFloat('1E', A));
     AssertFalse('inf', XTextToFloat('inf', A));
     AssertFalse('1e5000', XTextToFloat('1e5000', A));
+  finally
+    XSet8087CW(SaveCW);
+  end;
+end;
+
+function DoubleBits(D: Double): QWord;
+begin
+  Move(D, Result, 8);
+end;
+
+procedure TTestTWXExtended.TestOriginalClock;
+var
+  SaveCW: Word;
+  Day, T: TDateTime;
+begin
+  // The original's Now = EncodeDate + EncodeTime on the x87 with the control word ScriptCmd sets
+  // at start-up (round down, $1732), stored as a Double: what Process.pas stamps into the .xdb
+  // and what TCP/Menu/Log print. Expected bits: exact rational arithmetic rounded down to 64 then
+  // 53 bits (computed independently in Python); 15:09:26 is the value the pinned oracle stored
+  // (46095.63155092592, tests/replay/README.md) and the time it printed as 3:09:25 PM.
+  SaveCW := XGet8087CW;
+  try
+    XSet8087CW($1732);
+    Day := EncodeDate(2026, 3, 14);
+    AssertEquals('noon is exact', IntToHex(DoubleBits(46095.5), 16), IntToHex(DoubleBits(XNowFrom(Day + EncodeTime(12, 0, 0, 0))), 16));
+    T := XNowFrom(Day + EncodeTime(15, 9, 26, 0));
+    AssertEquals('15:09:26', '40E681F435AA4993', IntToHex(DoubleBits(T), 16));
+    // a time where round-to-nearest double arithmetic (FPC's Now on win64/aarch64) gives ...C8
+    AssertEquals('05:00:34.063', '40E681E6ADE576C7', IntToHex(DoubleBits(XNowFrom(Day + EncodeTime(5, 0, 34, 63))), 16));
+    AssertEquals('23:59:59.999', '40E681FFFFFFF9C9', IntToHex(DoubleBits(XNowFrom(Day + EncodeTime(23, 59, 59, 999))), 16));
+    AssertEquals('00:00:01', '40E681E0001845C8', IntToHex(DoubleBits(XNowFrom(Day + EncodeTime(0, 0, 1, 0))), 16));
+    // DateTimeToTimeStamp truncates: one second less than the clock said
+    AssertEquals('DateTimeToStr', '3/14/2026 3:09:25 PM', XDateTimeToStr(T));
+    AssertEquals('TimeToStr', '3:09:25 PM', XTimeToStr(T));
+    AssertEquals('TimeToStr of EncodeTime (SysUtils.Time)', '3:09:25 PM', XTimeToStr(XEncodeTime(15, 9, 26, 0)));
+    AssertEquals('DateToStr', '3/14/2026', XDateToStr(T));
+    AssertEquals('noon text', '3/14/2026 12:00:00 PM', XDateTimeToStr(46095.5));
+    AssertEquals('DayOfWeek (1 = Sunday): 2026-03-14 is a Saturday', 7, XDayOfWeek(T));
+    AssertEquals('DayOfWeek of 1899-12-30 (a Saturday)', 7, XDayOfWeek(0));
   finally
     XSet8087CW(SaveCW);
   end;

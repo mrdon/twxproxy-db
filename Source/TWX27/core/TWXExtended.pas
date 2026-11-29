@@ -143,6 +143,10 @@ procedure XDecodeDate(DateTime: Double; out Year, Month, Day: Word);
 function XEncodeDate(Year, Month, Day: Word): Double;
 function XEncodeTime(Hour, Min, Sec, MSec: Word): Double;
 function XNowFrom(FpcNow: TDateTime): Double;       // Delphi's Now from the current wall clock
+function XNow: Double;                             // SysUtils.Now of the original (TWXPlat.TWXNow clock)
+function XDate: Double;                            // SysUtils.Date (EncodeDate of the local time)
+function XTime: Double;                            // SysUtils.Time (EncodeTime of the local time)
+function XDayOfWeek(DateTime: Double): Word;       // SysUtils.DayOfWeek (1 = Sunday)
 function XCurrentYear: Word;                       // SysUtils.CurrentYear of the wall clock
 function XStrToDateTime(const S: string): Double;  // raises EConvertError like StrToDateTime
 function XFormatDateTime(const Format: string; DateTime: Double): string;
@@ -177,7 +181,8 @@ implementation
 
 uses
   SysConst,
-  DateUtils;
+  DateUtils,
+  TWXPlat;
 
 const
   BIAS = 16383;
@@ -1866,6 +1871,35 @@ begin
   // SysUtils.Now: EncodeDate(wYear, wMonth, wDay) + EncodeTime(wHour, ...): FADD; FSTP m64
   DecodeDateTime(FpcNow, Y, Mo, D, H, Mi, S, MS);
   Result := XToDouble(XAdd(XFromDouble(XEncodeDate(Y, Mo, D)), XFromDouble(XEncodeTime(H, Mi, S, MS))));
+end;
+
+function XNow: Double;
+begin
+  Result := XNowFrom(TWXNow);
+end;
+
+function XDate: Double;
+var
+  Y, M, D: Word;
+begin
+  // SysUtils.Date: GetLocalTime; EncodeDate(wYear, wMonth, wDay)
+  DecodeDate(TWXNow, Y, M, D);
+  Result := XEncodeDate(Y, M, D);
+end;
+
+function XTime: Double;
+var
+  H, Mi, S, MS: Word;
+begin
+  // SysUtils.Time: GetLocalTime; EncodeTime(wHour, wMinute, wSecond, wMilliseconds) (not Frac(Now))
+  DecodeTime(TWXNow, H, Mi, S, MS);
+  Result := XEncodeTime(H, Mi, S, MS);
+end;
+
+function XDayOfWeek(DateTime: Double): Word;
+begin
+  // SysUtils.DayOfWeek: DateTimeToTimeStamp(DateTime).Date mod 7 + 1
+  Result := Word(XDateTimeToTimeStamp(DateTime).Date mod 7 + 1);
 end;
 
 // SysUtils.TryStrToDateTime of Delphi 2007 (ScanDate/ScanTime), for the US settings TWXLocale

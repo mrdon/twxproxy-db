@@ -151,13 +151,8 @@ begin
   Param.SigDigits := Precision; // EP - This will be needed for the FloatToText conversion
 end;
 
-// port: SysUtils.Now and DateUtils.Yesterday/Tomorrow as the original computes them (TWXExtended),
-// from the wall clock that core reads (TWXPlat.Now)
-function XNow : TDateTime;
-begin
-  Result := XNowFrom(Now);
-end;
-
+// port: DateUtils.Yesterday/Tomorrow as the original computes them (TWXExtended.XNow is its Now,
+// from the wall clock that core reads)
 function XYesterday : TDateTime;
 begin
   Result := XIncDay(XDateOf(XNow), -1);

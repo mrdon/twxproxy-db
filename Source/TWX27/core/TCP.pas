@@ -232,7 +232,8 @@ uses
   StrUtils,
   TWXGUIIntf,
   inifiles,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
 
 // ***************** TModServer Implementation *********************
@@ -1256,11 +1257,11 @@ begin
   end;
 
   // Broadcast event
-  TWXServer.Broadcast( endl + ANSI_10 + 'Connection accepted. ' + ANSI_13 + '(' + ANSI_11 + DateTimeToStr(Now)+ ANSI_13 + ')' + endl);
+  TWXServer.Broadcast( endl + ANSI_10 + 'Connection accepted. ' + ANSI_13 + '(' + ANSI_11 + XDateTimeToStr(XNow)+ ANSI_13 + ')' + endl);
 
   TWXInterpreter.ProgramEvent('Connection accepted', '', FALSE);
   TWXLog.WriteLog(endl + endl + '--------------------------------------------------------------------------------' +
-                  endl + 'Connection accepted. (' + DateTimeToStr(Now) + ')' + endl);
+                  endl + 'Connection accepted. (' + XDateTimeToStr(XNow) + ')' + endl);
 
   // Enable the idle timer.
   tmrIdle.Enabled := TRUE;
@@ -1320,7 +1321,7 @@ begin
       // MB - disable reconnect if specified in TWXP.CFG for active bot, unless running Vid's Login
       if (TWXInterpreter.ActiveLoginDisabled = False) or (Pos('0_login', lowercase(TWXDatabase.DBHeader.LoginScript)) > 0)  then
       begin
-        TWXServer.Broadcast( endl + endl + ANSI_12 + 'Connection lost.' + ANSI_13 + '(' + ANSI_11 + DateTimeToStr(Now)+ ANSI_13 + ')' + endl);
+        TWXServer.Broadcast( endl + endl + ANSI_12 + 'Connection lost.' + ANSI_13 + '(' + ANSI_11 + XDateTimeToStr(XNow)+ ANSI_13 + ')' + endl);
         TWXServer.Broadcast( ANSI_10 + 'Reconnecting in ' + ANSI_11 + '3' + ANSI_10 + ' seconds...');
         tmrReconnect.Enabled := TRUE;
         FReconnectTock := 3;
@@ -1328,12 +1329,12 @@ begin
     end
     else
     begin
-      TWXServer.Broadcast( endl + endl + ANSI_12 + 'Connection lost. ' + ANSI_13 + '(' + ANSI_11 + DateTimeToStr(Now)+ ANSI_13 + ')' + endl + endl);
+      TWXServer.Broadcast( endl + endl + ANSI_12 + 'Connection lost. ' + ANSI_13 + '(' + ANSI_11 + XDateTimeToStr(XNow)+ ANSI_13 + ')' + endl + endl);
       FFirstConnect := TRUE;
     end;
 
     TWXInterpreter.ProgramEvent('Connection Lost', '', FALSE);
-    TWXLog.WriteLog(endl + 'Connection lost. (' + DateTimeToStr(Now) + ')');
+    TWXLog.WriteLog(endl + 'Connection lost. (' + XDateTimeToStr(XNow) + ')');
   end;
 end;
 
@@ -1430,8 +1431,8 @@ begin
     if TWXLog.LogEnabled and (not TWXLog.LogData) then
     begin
       TWXLog.LogData := TRUE;
-      //TWXServer.ClientMessage(endl + 'Logging renabled. (' + DateTimeToStr(Now) + ')' + endl);
-      TWXLog.WriteLog(endl + endl + 'Logging renabled. (' + DateTimeToStr(Now) + ')' + endl + endl);
+      //TWXServer.ClientMessage(endl + 'Logging renabled. (' + XDateTimeToStr(XNow) + ')' + endl);
+      TWXLog.WriteLog(endl + endl + 'Logging renabled. (' + XDateTimeToStr(XNow) + ')' + endl + endl);
     end;
 
     // MB - Reverse keepalive for remote clients.

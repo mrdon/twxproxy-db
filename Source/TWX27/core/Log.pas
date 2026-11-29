@@ -115,7 +115,8 @@ uses
   Ansi,
   Utility,
   TWXPlat,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
 type
@@ -262,7 +263,7 @@ end;
 
 function TModLog.GetLogName: string;
 begin
-  Result := 'logs\' + DateToStr(Date) + ' ' + StripFileExtension(ShortFileName(TWXDatabase.DatabaseName));
+  Result := 'logs\' + XDateToStr(XDate) + ' ' + StripFileExtension(ShortFileName(TWXDatabase.DatabaseName));
   Replace(Result, '/', '-');
   Replace(Result, ':', '-');
 
