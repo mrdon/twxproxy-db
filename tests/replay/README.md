@@ -42,6 +42,8 @@ measured in the dry run before the goldens were generated (the old paths `out/re
 | `inject/*.json` | T6 injected menu interactions (script list, variable dump) |
 | `port_lab.py` | the port side (`make test-replay-port`): one throwaway container per replay; `--policy`/`--gap-ms`/`--hold-ms` for experiments; after the coalesce replays it also runs the fragmenting replay (below) |
 | `policy_lab.py` | oracle replays under another chunk policy in the private project `twxsplit` (`oracle`), their run-to-run stability (`stable`), and expected files from them (`expected`, written under `out/replay-split/`, never `fixtures/`) |
+| `scn_sessions.py`, `scn_replay.py`, `scn_record_inner.py` | scenario script sessions (nested set `fixtures/golden/replay/scenario/`): table, host-side record/study/goldens, in-container recorder (section "Scenario script sessions") |
+| `rnd_probe.py`, `scripts/rp_rnd.ts` | getRnd probe: pinned originals vs port, Delphi-LCG seed search, same seed through FPC's `Random` |
 | `test_replay_selftest.py` | pytest self-tests of the harness (no Docker needed): `pytest tests/replay/test_replay_selftest.py` |
 
 Stdlib + pytest only; `lab.py`, `record_all.py`, `study.py` are host-side (need the docker CLI), everything else
@@ -339,6 +341,9 @@ and every run has `fake-result.json` and `drive-result.json` with status `ok`; 1
 | `make image-twx-original-pinned` | builds `twx/twx-original-pinned` (part of `make images`) |
 | `make replay-record` | OWNER APPROVAL (`OWNER_APPROVED=yes`): records the sessions against real TWGS into `out/replay/rec` |
 | `make replay-goldens` | OWNER APPROVAL: validates the recordings (5 identical replays each) and writes `fixtures/golden/replay` |
+| `make replay-scn-record` | OWNER APPROVAL: records scenario cases (`SCN=...`, default all) live through the oracle into `out/replay-scn/rec` |
+| `make replay-scn-study` | `SCN_N` (5) pinned-oracle replays of each scenario recording, run-to-run comparison (`out/replay-scn/study/<tag>`) |
+| `make replay-scn-goldens` | OWNER APPROVAL: `SCN_TAG=<study> SCN='...'` writes 5/5-identical sessions into `fixtures/golden/replay/scenario` (never overwrites) |
 | `make test-replay-oracle` | `REPLAY_N` (default 2) replays of every committed session through the pinned oracle, byte-compared with `expected/`; first checks `MANIFEST.tsv`; exit 1 on any difference. Every replay is its own container (see "Parallel runs"), `JOBS` at once |
 | `make test-replay-port` | replays every session through `twxpd` (linux, and win64 under Wine) and compares with `expected/`; one `port_lab.py` process per (target, session), `JOBS` at once |
 | `make test-t1-wine` | T1 through the win64 `twxc.exe` under Wine, one container per pack, `JOBS` at once |
@@ -457,6 +462,88 @@ upstream release tag tarball with a sha256 check, only the 90 KB `.so` and a `wi
 9. `docker compose restart` of the oracle container gives a clean proxy (the entrypoint wipes `data/*`, `logs/*`, `twxp.cfg`, `*.dat` and re-provisions, 12 s). A faster start by restoring a
    provisioned snapshot with `TWX_KEEP_DATA=1` failed: the "accept external connections" setting is not on disk until TWXP exits, so the restored proxy answers "External connections are disabled".
 10. TWGS prints its own wall-clock (rankings `11/28/54 09:58:56 PM`, log dates): in recordings it is frozen, which is what makes replays reproducible; never record the T6 dump of a script that echoes server time and expect live reproducibility.
+
+## Scenario script sessions (`fixtures/golden/replay/scenario/`)
+
+The live scenario script cases (`make verify-scripts`, `tests/harness/script_cases.py`: Pack1/Pack2, Zedbot, Mombot, twxs27
+attack scripts against TWGS game states from `docker/twgs/SCENARIOS.md`) moved, where possible, into this exact replay form.
+Files: `scn_sessions.py` (table: one session per case, `scn-<scenario>-<case>`), `scn_replay.py` (host: `record`, `study`,
+`goldens`), `scn_record_inner.py` (in-container recorder), `rnd_probe.py` (getRnd probe).
+
+**Recording** (`make replay-scn-record OWNER_APPROVED=yes [SCN=...]`): per case a private docker network with a TWGS
+container (`twx/twgs`, NOT registered: no secret file is mounted, one connection; the banner says "This is an unregistered
+TradeWars Game Server" / "Registered to Unknown") restored with `reset-twgs.sh <scenario>`, and ONE `twx/twx-original-pinned`
+container holding tap.py, the original (stored login of the scenario player, the script tree of `tests/harness/stage_scripts.sh`,
+the case's corpus files) and the recorder. The recorder runs the harness's own case function (imported read only) with a
+recording client (`termrec.RecClient` rules; a key whose output does not go quiet within 4 s is sent anyway and labelled
+`[busy]`). The clock is pinned during the recording too (`2026-03-14 12:00:00`), so anything a script reads from the clock and
+sends upstream is what the pinned replay sends. If the case leaves the game connected, the recorder ends with `$` `c`.
+
+**Inputs of a session** (`<session>/`): `server.srv.jsonl`, `terminal.term.jsonl`, `scripts.txt` (case files), `session.json`
+(case key, scenario, stored login, `stage` + `stage_sha256` of the script tree, `reply_delay_ms`). The replay rebuilds the
+script tree from `corpus/` and refuses to run when its sha256 differs. `expected/` as in the top-level set, plus
+`expected/files/<path>`: files the run wrote in the program dir (newer than the staging, `data/` `logs/` `*.cts` excluded,
+the original's `Scripts/` stored as `scripts/`).
+
+**Replay settings** (both proxies, `fake_server.py`):
+- `reply_delay_ms` = 20: every server send leaves 20 ms after its gate opened ("REPLY LATENCY"). With instant replies the
+  original races "Script terminated" of a script that sends and halts (1_PortFast) against the reply, exactly the
+  `dny_quicklogs` race; live TWGS answered after milliseconds and "Script terminated" came first. With 20 ms both studied
+  sessions were 5/5 identical and matched the live order.
+- A recording that ends with the PROXY closing (`$ c`) has the server's close recorded after it; such server events are only
+  "sent" by the proxy's own close (`after_proxy_close`), and a proxy close after every expected byte is then `ok`.
+  None of the seven top-level recordings has a server event after the proxy's close, so nothing changes for them.
+
+**What makes a case replayable.** The fake server cannot react: the original fed the recorded bytes must send the same
+bytes upstream at the same causal points in every run. `scn_replay.py study --n 5` replays every recording 5 times through
+the pinned original (`oracle_par.py`, one container per run) and compares every stream run to run (`compare_runs.py`, incl.
+`files/`). Goldens are written only from a 5/5-identical study with fake server and driver `ok` in every run
+(`make replay-scn-goldens SCN_TAG=<study> SCN='...' OWNER_APPROVED=yes`, never overwrites a session).
+
+**Port result** (2026-11-29, `JOBS=2 make test-replay-port`): all 16 scenario sessions byte-identical on linux and win64
+(Wine) in every compared file, 46/46 units with the top-level set; no known-failing session (`scn_sessions.KNOWN_FAILING_PORT`
+is empty). The scenario sessions have no split64 goldens (`--no-frag`). The GUI replay (`make test-replay-gui`) skips
+them loudly: `tests/gui/replay_gui.py` has no stored login or script tree.
+
+**Cost**: one replay of the 16 sessions is about 410 container-seconds on the oracle (pro_ZTM4 101 s, 2_Probe 41 s, the
+others 18-22 s, about 15 s of each the original's Setup-form provisioning of the stored login, which has no baked snapshot
+for `gameserver`), about 105 s wall per run at JOBS=4: `make test-replay-oracle` (REPLAY_N=2) gets about 3.5 min longer.
+The port run adds about 2 x 190 s of container time (linux and win64), about 3 min wall at JOBS=2.
+
+**getRnd** (`rnd_probe.py run`, results in `out/replay-scn/rnd/analysis.json`): the pinned clock does NOT pin the original's
+random draws. TWXP calls `Randomize` at start; Delphi 2007 seeds `RandSeed` from `QueryPerformanceCounter`, which Wine takes
+from the monotonic clock that libfaketime leaves alone (`FAKETIME_DONT_FAKE_MONOTONIC=1`). Three pinned originals drew
+different numbers; every draw sequence fits Delphi's LCG (`RandSeed := RandSeed * $08088405 + 1; Result := (RandSeed * Range) shr 32`)
+with seeds 0x477cc38b, 0x4a3d7776, 0x4ce4d1c7 (rising: a tick counter). The port (`twxpd`, FPC 3.2.2) draws numbers that fit
+no LCG seed, and FPC's RTL `Random` given the same `RandSeed` draws a different sequence (e.g. seed 0x477cc38b: Delphi
+182061 764105 853341 640163 755246, FPC 123089 461641 636597 894714 600721). A script's random choices therefore differ
+between the original and the port even from the same seed: a compatibility gap (reported, not fixed here). Cases whose
+scripts draw random numbers are NOT REPLAYABLE.
+
+**Classification of the 27 cases** (recorded 2026-11-29; study `all2` = 5 pinned-oracle replays of each recording, the
+first proxy->server difference quoted from `fake-result.json`; `all2` ran while the host was overloaded (load 70), so every
+failure was re-run at low load, JOBS=2 (study `recheck`, 5 runs each): every one failed again the same way; artifacts under
+`out/replay-scn/`):
+
+| case | class | evidence |
+|---|---|---|
+| explorer/pro_ZTM4 | REPLAYABLE (pinned clock + 20 ms latency; stall 120 s, key 400 s) | 5/5 identical (study `ztm4c`). With the default 30 s stall it stalled 5/5 at p2s 31550: the script's own 45 s `setDelayTrigger broadCast` precedes its last broadcast |
+| explorer/2_Probe | REPLAYABLE | 5/5 identical |
+| trader/1_PortFast | REPLAYABLE (20 ms latency) | 5/5 identical; with 0 ms latency 5/5 stalled: the reply to the final `pt******` beat "Script terminated" (live: the other order) |
+| evil-sst/1_SST, evil-sst/2_SST | REPLAYABLE | 5/5 identical each |
+| planet-builder/2_BuyDown, 2_Col, 2_MassColonise | REPLAYABLE | 5/5 identical each |
+| hostile/dny_quick_foton, Rin_burst_and_retreat, dny_killfig, dny_target, dny_target_dollar, Al_Surround_Photon_2, 2_Ping, Al_Quick_Kill_2 | REPLAYABLE | 5/5 identical each |
+| explorer/1_Scout | NOT REPLAYABLE: getRnd (random next warp, `1_Scout.ts`) | 5/5 diverged: p2s 82, recorded `sd497` got `sd673` (4 runs), p2s 112 got `sd751` (1 run) |
+| trader/1_Trade | NOT REPLAYABLE: getRnd (random walk, `1_Trade.ts`) | 5/5 diverged at p2s 73-80: recorded `sd98`/`sd977`, got `sd126`, `sd526`, `sd677`, `sd768`, `971` |
+| trader/2_WorldTrade | NOT REPLAYABLE: getRnd (`Include/Move.ts`) | 5/5 diverged at p2s 477/557: recorded `ct124`, got `ct917`, `ct543`, `ct418` |
+| evil-sst/2_WorldSSM | NOT REPLAYABLE: getRnd (`Include/WorldSSM.ts`) | 5/5 diverged at p2s 360: recorded `yq674`, got `yq393`, `yq281`, `yq990`, `q694`, `yq750` |
+| planet-builder/2_MassUpgrade | NOT REPLAYABLE: getRnd (`Include/Move.ts`) | 5/5 diverged at p2s 97-231 (`ct511` vs `ct266`, ...) |
+| bot-base/z-bot | NOT REPLAYABLE: getRnd (Zedbot picks a motto, `$RND`) | `all2`: 3 runs diverged at p2s 760/808 (`Z-Bot does MY dirty work!` vs `Edit the  z-mottos.cfg ...`), 2 stalled at 849; `recheck`: 5/5 stalled at p2s 849 of 854 |
+| bot-base/z-bot_commands | NOT REPLAYABLE: getRnd (motto announcement `c a <motto>` in the recording, not in the replays) | 5/5 diverged at p2s 760; recorded single-player only (the Wingman part needs a registered TWGS and was skipped by the case itself) |
+| bot-base/mombot_running | NOT REPLAYABLE: getRnd (Mombot's Hints/Tips line, `help`) | `recheck`: fake and driver ok 5/5, p2s identical, but 5 distinct terminal streams, first difference at byte 95966 (the hint: e.g. "Need to restart a bot?  Try the 'reboot' command."); `all2`: 4/5 ok, run 4 another hint |
+| bot-base/mombot | NOT REPLAYABLE: the stop races an in-flight reply | the case stops Mombot (`$ s x`) while it waits for the TWGS menu after its X/re-enter; live the menu arrived after the stop, in the replay before it and Mombot answers it: 4/5 `extra-bytes` at p2s 252 (`A\r`), 1/5 stalled at 102 |
+| bot-base/z-login | NOT REPLAYABLE: two server connections | z-login disconnects ("PLEASE RECONNECT") and the case loads it again, which connects again; the fake server replays one connection |
+| explorer/1_ZTM | NOT REPLAYABLE: real-time timer output | with the default 60 s key timeout 5/5 `proxy-closed-early` at p2s 12951-13041 of 25670 (the stop key comes after 448 s of ZTM); with key 1200 s / stall 300 s (study `ztm1`) fake server and driver `ok` 5/5 and p2s (25670 bytes), `.xdb` and log identical 5/5, but the terminal stream is 3/5: 3 bytes in the variable dump differ (`Speed: 257 cmp` vs `277`, a counter `4` vs `2`), values its 60 s `setDelayTrigger updateWindow` (1_ZTM.ts:71) computes from real time |
 
 ## Open problems
 
