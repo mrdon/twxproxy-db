@@ -24,13 +24,35 @@ EXE_win64        := .exe
 
 TARGETS := linux-x86_64 win64
 
+# Native-host mode (CI on macOS/Windows runners, or any machine with FPC 3.2.2 installed): the
+# default is the toolchain container (linux-x86_64 + win64 cross). `make -f build.mk NATIVE=1 ...`
+# builds and tests ONLY for the host the compiler runs on. Needs GNU make, sh, sed, sort and python.
+#   macOS arm64 -> darwin-aarch64, macOS Intel -> darwin-x86_64, Linux -> linux-x86_64,
+#   Windows (fpc is the win32 driver there) -> win64 via -Px86_64.
+PY ?= python3
+SHA256SUM ?= sha256sum   # macOS: SHA256SUM='shasum -a 256'
+ifdef NATIVE
+HOST_OS  := $(shell $(FPC) -iTO)
+HOST_CPU := $(shell $(FPC) -iTP)
+ifeq ($(HOST_OS),win32)
+NATIVE_T := win64
+else
+NATIVE_T := $(HOST_OS)-$(HOST_CPU)
+OS_$(NATIVE_T)  := $(HOST_OS)
+CPU_$(NATIVE_T) := $(HOST_CPU)
+EXE_$(NATIVE_T) :=
+endif
+TARGETS := $(NATIVE_T)
+TEST_T  := $(NATIVE_T)
+endif
+
 # Unit search order matters: the program's own directory is searched first (so apps/twxc's
 # ScriptCmd shim wins over core/ScriptCmd.pas), then the -Fu paths in the order given, then the
 # fpc.cfg defaults. core/ before the FCL means the local `Process` unit can never be shadowed by
 # FCL's `process`.
 CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 
-.PHONY: all twxc full test lint clean
+.PHONY: all twxc full test check lint clean
 all: twxc full
 
 # ---------------------------------------------------------------------------------------------
@@ -86,18 +108,23 @@ $(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(eval $(call full_rule,$(t),$(
 # (win64 T1 needs Wine: run compare.py --runner wine in the twx/wine-base image). The test program links
 # the full core (no shim, no TWXC_LITE).
 
-TEST_T   := linux-x86_64
-TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
+TEST_T   ?= linux-x86_64
+TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests$(EXE_$(TEST_T))
 
 TB := $(OUT)/bin/$(TEST_T)
 
-test: lint lnet-check $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd $(TB)/twxdump
+TX := $(EXE_$(TEST_T))
+
+test: lint lnet-check $(TEST_BIN) $(TB)/twxc$(TX) $(TB)/twxc-full$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
+
+# the run half of `test`, on binaries that are already built (CI runs it on the cross-built win64 ones)
+check:
 	$(TEST_BIN)
-	python3 tests/t1/compare.py --twxc $(TB)/twxc --out $(OUT)/t1
-	python3 tests/t1/compare.py --twxc $(TB)/twxc-full --out $(OUT)/t1-full
-	$(TB)/twxpd --version
-	$(TB)/twxpd --selftest
-	python3 tests/t2/run_t2.py --twxdump $(TB)/twxdump --out $(OUT)/t2
+	$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1
+	$(PY) tests/t1/compare.py --twxc $(TB)/twxc-full$(TX) --out $(OUT)/t1-full
+	$(TB)/twxpd$(TX) --version
+	$(TB)/twxpd$(TX) --selftest
+	$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2
 
 # lNet (Source/TWX27/third_party/lnet, pinned in its UPSTREAM file): offline checksum of the
 # vendored files; lnet-verify-upstream also byte-compares them with a fresh clone of the pinned
@@ -105,7 +132,7 @@ test: lint lnet-check $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd $(TB)/t
 LNET := $(SRC)/third_party/lnet
 .PHONY: lnet-check lnet-verify-upstream test-replay-port
 lnet-check:
-	cd $(LNET) && sha256sum --quiet -c SHA256SUMS
+	cd $(LNET) && $(SHA256SUM) --quiet -c SHA256SUMS
 
 lnet-verify-upstream: lnet-check
 	git clone -q https://github.com/almindor/lnet out/lnet-upstream-$$$$ && \
@@ -119,7 +146,7 @@ test-replay-port:
 	python3 tests/replay/port_lab.py run --target linux --target win64
 
 lint:
-	python3 tests/lint/lint_core.py --baseline tests/lint/baseline.json
+	$(PY) tests/lint/lint_core.py --baseline tests/lint/baseline.json
 
 $(TEST_BIN): FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests

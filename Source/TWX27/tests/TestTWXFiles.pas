@@ -13,6 +13,14 @@ type
   TTestTWXFiles = class(TTestCase)
   private
     FRoot: string; // real scratch dir, no trailing '/'
+    FCaseInsensitive: Boolean; // the scratch dir is on a case-insensitive file system (macOS default, Windows)
+    // ResolvePath keeps a segment that already exists under the case it was given (PathExists), so on
+    // a case-insensitive file system it cannot return the on-disk case: there the test compares
+    // without case (the file the path names is the same one either way). Case-sensitive: exact.
+    procedure AssertPath(const Expected, Actual: string);
+    // ResolvePath/ResolveCreatePath are the identity on Windows (the file system is case-insensitive
+    // and takes both separators), so the Unix resolution tests do not apply there
+    procedure SkipOnWindows;
     procedure MakeFile(const RelPath, Content: string);
     function Win(const P: string): string;
   protected
@@ -30,6 +38,7 @@ type
     procedure TestSetStringsTextDelphi;
     procedure TestLoadTextFileRawBytes;
     procedure TestLoadTextFileMissing;
+    procedure TestResolvePathIsIdentityOnWindows;
   end;
 
 implementation
@@ -63,6 +72,37 @@ begin
   ForceDirectories(FRoot + '/Scripts/Include');
   MakeFile('Scripts/Include/PlayerInfo.ts', 'x');
   MakeFile('Scripts/Pack2.ts', 'y');
+  FCaseInsensitive := SysUtils.FileExists(FRoot + '/SCRIPTS/PACK2.TS');
+  if FCaseInsensitive then
+    WriteLn('  (TWXFiles tests: this file system is case-insensitive: path results compared without case; ',
+      'TestExactMatchWins cannot be constructed here and is ignored)');
+end;
+
+procedure TTestTWXFiles.SkipOnWindows;
+begin
+{$IFDEF MSWINDOWS}
+  Ignore('ResolvePath is the identity on Windows: Unix path resolution does not apply');
+{$ENDIF}
+end;
+
+procedure TTestTWXFiles.TestResolvePathIsIdentityOnWindows;
+begin
+{$IFDEF MSWINDOWS}
+  AssertEquals(FRoot + '\scripts\include\PLAYERINFO.ts', ResolvePath(FRoot + '\scripts\include\PLAYERINFO.ts'));
+  AssertEquals('a/B\c', ResolvePath('a/B\c'));
+  AssertEquals(FRoot + '\scripts\new.cts', ResolveCreatePath(FRoot + '\scripts\new.cts'));
+  AssertTrue(TWXFiles.FileExists(FRoot + '\SCRIPTS\Pack2.TS')); // the OS finds it
+{$ELSE}
+  Ignore('Windows only');
+{$ENDIF}
+end;
+
+procedure TTestTWXFiles.AssertPath(const Expected, Actual: string);
+begin
+  if FCaseInsensitive then
+    AssertEquals(LowerCase(Expected), LowerCase(Actual))
+  else
+    AssertEquals(Expected, Actual);
 end;
 
 procedure TTestTWXFiles.TearDown;
@@ -91,25 +131,28 @@ end;
 
 procedure TTestTWXFiles.TestBackslashAndCase;
 begin
-  AssertEquals(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '\scripts\include\playerInfo.ts'));
-  AssertEquals(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '/SCRIPTS/INCLUDE/PLAYERINFO.TS'));
+  SkipOnWindows;
+  AssertPath(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '\scripts\include\playerInfo.ts'));
+  AssertPath(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '/SCRIPTS/INCLUDE/PLAYERINFO.TS'));
 end;
 
 procedure TTestTWXFiles.TestLeadingBackslashIsRoot;
 begin
+  SkipOnWindows;
   // twxc turns an absolute /x/y.ts argument into \x\y.ts
-  AssertEquals(FRoot + '/Scripts/Pack2.ts', ResolvePath(Win(FRoot) + '\SCRIPTS\pack2.TS'));
+  AssertPath(FRoot + '/Scripts/Pack2.ts', ResolvePath(Win(FRoot) + '\SCRIPTS\pack2.TS'));
 end;
 
 procedure TTestTWXFiles.TestRelativeToCwd;
 var
   Old: string;
 begin
+  SkipOnWindows;
   Old := GetCurrentDir;
   SetCurrentDir(FRoot);
   try
-    AssertEquals('Scripts/Include/PlayerInfo.ts', ResolvePath('scripts\include\playerinfo.ts'));
-    AssertEquals('Scripts', ResolvePath('SCRIPTS'));
+    AssertPath('Scripts/Include/PlayerInfo.ts', ResolvePath('scripts\include\playerinfo.ts'));
+    AssertPath('Scripts', ResolvePath('SCRIPTS'));
   finally
     SetCurrentDir(Old);
   end;
@@ -117,36 +160,42 @@ end;
 
 procedure TTestTWXFiles.TestExactMatchWins;
 begin
+  SkipOnWindows;
+  if FCaseInsensitive then
+    Ignore('abc.ts, ABC.ts and Abc.ts are one file on a case-insensitive file system');
   MakeFile('Scripts/abc.ts', '1');
   MakeFile('Scripts/ABC.ts', '2');
   MakeFile('Scripts/Abc.ts', '3');
-  AssertEquals(FRoot + '/Scripts/Abc.ts', ResolvePath(FRoot + '\scripts\Abc.ts'));
-  AssertEquals(FRoot + '/Scripts/abc.ts', ResolvePath(FRoot + '\scripts\abc.ts'));
+  AssertPath(FRoot + '/Scripts/Abc.ts', ResolvePath(FRoot + '\scripts\Abc.ts'));
+  AssertPath(FRoot + '/Scripts/abc.ts', ResolvePath(FRoot + '\scripts\abc.ts'));
   // no exact match: the byte-wise smallest case-insensitive match
-  AssertEquals(FRoot + '/Scripts/ABC.ts', ResolvePath(FRoot + '\scripts\aBc.ts'));
+  AssertPath(FRoot + '/Scripts/ABC.ts', ResolvePath(FRoot + '\scripts\aBc.ts'));
 end;
 
 procedure TTestTWXFiles.TestMissingSegmentKeptAsGiven;
 begin
-  AssertEquals(FRoot + '/Scripts/NoSuch/Dir/File.TS', ResolvePath(FRoot + '\scripts\NoSuch\Dir\File.TS'));
-  AssertEquals(FRoot + '/Scripts/Include/Missing.ts', ResolvePath(FRoot + '\SCRIPTS\include\Missing.ts'));
+  SkipOnWindows;
+  AssertPath(FRoot + '/Scripts/NoSuch/Dir/File.TS', ResolvePath(FRoot + '\scripts\NoSuch\Dir\File.TS'));
+  AssertPath(FRoot + '/Scripts/Include/Missing.ts', ResolvePath(FRoot + '\SCRIPTS\include\Missing.ts'));
 end;
 
 procedure TTestTWXFiles.TestDotSegmentsAndSeparators;
 begin
-  AssertEquals(FRoot + '/Scripts/./Include/../Pack2.ts', ResolvePath(FRoot + '\scripts\.\include\..\pack2.ts'));
-  AssertEquals(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '\\scripts//include\playerinfo.ts'));
-  AssertEquals(FRoot + '/Scripts/', ResolvePath(FRoot + '\scripts\'));
-  AssertEquals('', ResolvePath(''));
-  AssertEquals('/', ResolvePath('\'));
+  SkipOnWindows;
+  AssertPath(FRoot + '/Scripts/./Include/../Pack2.ts', ResolvePath(FRoot + '\scripts\.\include\..\pack2.ts'));
+  AssertPath(FRoot + '/Scripts/Include/PlayerInfo.ts', ResolvePath(FRoot + '\\scripts//include\playerinfo.ts'));
+  AssertPath(FRoot + '/Scripts/', ResolvePath(FRoot + '\scripts\'));
+  AssertPath('', ResolvePath(''));
+  AssertPath('/', ResolvePath('\'));
 end;
 
 procedure TTestTWXFiles.TestCreatePathKeepsFinalComponent;
 begin
-  AssertEquals(FRoot + '/Scripts/Include/NEW.cts', ResolveCreatePath(FRoot + '\scripts\include\NEW.cts'));
+  SkipOnWindows;
+  AssertPath(FRoot + '/Scripts/Include/NEW.cts', ResolveCreatePath(FRoot + '\scripts\include\NEW.cts'));
   // final component kept as given even when a case variant exists
-  AssertEquals(FRoot + '/Scripts/PACK2.ts', ResolveCreatePath(FRoot + '\scripts\PACK2.ts'));
-  AssertEquals('plain.cts', ResolveCreatePath('plain.cts'));
+  AssertPath(FRoot + '/Scripts/PACK2.ts', ResolveCreatePath(FRoot + '\scripts\PACK2.ts'));
+  AssertPath('plain.cts', ResolveCreatePath('plain.cts'));
 end;
 
 procedure TTestTWXFiles.TestFileExists;
@@ -225,7 +274,15 @@ begin
         Msg := E.Message;
     end;
     // Delphi 2007 EFOpenError text: 'Cannot open file "<expanded path>". <OS error text>'
-    AssertEquals(1, Pos('Cannot open file "' + FRoot + '/Scripts/missing.ts". ', Msg));
+{$IFDEF MSWINDOWS}
+    // ExpandFileName turns '/' into '\' and the path keeps the case given
+    AssertEquals(1, Pos(LowerCase('Cannot open file "' + ExpandFileName(FRoot + '\scripts\missing.ts') + '". '), LowerCase(Msg)));
+{$ELSE}
+    if FCaseInsensitive then
+      AssertEquals(1, Pos(LowerCase('Cannot open file "' + FRoot + '/Scripts/missing.ts". '), LowerCase(Msg)))
+    else
+      AssertEquals(1, Pos('Cannot open file "' + FRoot + '/Scripts/missing.ts". ', Msg));
+{$ENDIF}
     AssertTrue('OS error text follows', Length(Msg) > Length(FRoot) + 40);
   finally
     L.Free;

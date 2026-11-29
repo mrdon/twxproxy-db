@@ -1,0 +1,248 @@
+name: ci
+# Phase 1 gate (docs/port-plan.md section 9): apps/twxc builds for linux-x86_64, win64 and macOS,
+# T1 passes 100% on each, T2/T4 pass on all available fixtures. One job per OS, then a gate table.
+#
+# Not run here, on purpose: the Wine/oracle images (twx/wine-base, twx-original, twgs) and anything
+# that needs vendor/. Inputs that only exist locally are SKIPPED and every job lists them:
+#   out/t2/oracle/*.xdb                       (tests/t2/make_oracle_xdb.sh, needs the oracle image)
+#   test-results/phase0/oracle/xdb/data/*.xdb (an oracle session database)
+#   out/traps/oracle/arith-out.txt            (tests/traps/run_oracle.sh, needs the oracle image)
+on:
+  push:
+    branches: [ci/ports, main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+env:
+  # official FPC 3.2.2 packages (Free Pascal project on SourceForge); sha256 computed from the downloads
+  # and the md5 values SourceForge publishes for the same files were checked by hand.
+  FPC_WIN_URL: https://downloads.sourceforge.net/project/freepascal/Win32/3.2.2/fpc-3.2.2.win32.and.win64.exe
+  FPC_WIN_SHA256: 8c255390544b051388b577eb61c6191a04883264afe0e3369b3600a56daf7bde   # md5 a249cf780e0eed1855960338669f1181
+  FPC_MAC_URL: https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg
+  FPC_MAC_SHA256: 05d4510c8c887e3c68de20272abf62171aa5b2ef1eba6bce25e4c0bc41ba8b7d   # md5 50babbde74790a5b86bc63c1fa3250d0
+
+jobs:
+  linux:
+    name: Linux x86_64 (docker toolchain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build twx/toolchain (layer cache in the GHA cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/toolchain
+          load: true
+          tags: twx/toolchain
+          cache-from: type=gha,scope=toolchain
+          cache-to: type=gha,scope=toolchain,mode=max
+      # `make -o image-toolchain` = the developers' targets, minus their own `docker build`
+      # (the image was just built, with a cache, by the step above).
+      - name: make build
+        shell: bash
+        run: |
+          mkdir -p out
+          make -o image-toolchain build 2>&1 | tee out/ci-build.log
+      - name: make test
+        shell: bash
+        run: make -o image-toolchain test 2>&1 | tee out/ci-test.log
+      - name: Cross-build win64 twxtests.exe (for the Windows cross job)
+        if: always()
+        shell: bash
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/work -w /work twx/toolchain \
+            make -f build.mk out/bin/win64/twxtests.exe TEST_T=win64
+      - name: Report
+        if: always()
+        shell: bash
+        run: python3 ci/report.py --name "Linux x86_64" --target linux-x86_64 --log out/ci-test.log --json out/ci-result-linux.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bin-linux-and-win64
+          path: out/bin/**
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-linux
+          path: |
+            out/ci-result-linux.json
+            out/ci-build.log
+            out/ci-test.log
+            out/t1/report.json
+            out/t1-full/report.json
+            out/t2/dumps/**
+
+  windows:
+    name: Windows ${{ matrix.variant }}
+    needs: linux
+    # the cross variant needs the binaries from the linux job even when its tests failed
+    if: always() && needs.linux.result != 'skipped'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { variant: cross,  label: 'Windows win64 (cross-built on Linux)' }
+          - { variant: native, label: 'Windows win64 (native FPC 3.2.2)' }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # corpus/ and fixtures/ are -text; Source/TWX27/Scripts is a T1 pack and must stay LF
+      - name: Git line endings
+        run: git config --global core.autocrlf false && git config --global core.eol lf
+      - uses: actions/checkout@v4
+      - name: Install FPC 3.2.2 (official installer, sha256 pinned)
+        if: matrix.variant == 'native'
+        shell: powershell
+        run: |
+          $exe = "$env:RUNNER_TEMP\fpc-win.exe"
+          for ($i = 1; $i -le 5; $i++) {
+            curl.exe -fL --connect-timeout 20 --max-time 240 -o $exe $env:FPC_WIN_URL
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host "download attempt $i failed"; Start-Sleep 5
+          }
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:FPC_WIN_SHA256) { throw "FPC installer sha256 mismatch: $h" }
+          Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\FPC\3.2.2'
+      - name: Tools (make, fpc version, python)
+        run: |
+          # resolve make BEFORE the FPC directory is on PATH: FPC ships its own make.exe, which
+          # cannot run these recipes (it does not use sh)
+          for m in make mingw32-make gmake; do p=$(command -v $m) && { echo "MAKE=$p" >> "$GITHUB_ENV"; echo "make: $p"; break; }; done
+          if [ "${{ matrix.variant }}" = native ]; then
+            echo 'C:\FPC\3.2.2\bin\i386-win32' >> "$GITHUB_PATH"
+            export PATH="$PATH:/c/FPC/3.2.2/bin/i386-win32"
+            v=$(fpc -iV); echo "fpc $v"; [ "$v" = 3.2.2 ] || { echo "FPC is not exactly 3.2.2"; exit 1; }
+            fpc -iTO -iTP
+          fi
+          python --version
+          type -a sh
+      - name: Install make if missing
+        run: |
+          if [ -z "$MAKE" ]; then choco install make -y --no-progress && echo "MAKE=make" >> "$GITHUB_ENV"; fi
+      - name: Download linux-built binaries
+        if: matrix.variant == 'cross'
+        uses: actions/download-artifact@v4
+        with:
+          name: bin-linux-and-win64
+          path: out/bin
+      - name: Build (native)
+        if: matrix.variant == 'native'
+        run: |
+          mkdir -p out
+          "$MAKE" -f build.mk NATIVE=1 PY=python all 2>&1 | tee out/ci-build.log
+      - name: Test (native build; every stage runs, results are judged by ci/report.py)
+        if: matrix.variant == 'native'
+        run: '"$MAKE" -i -f build.mk NATIVE=1 PY=python test 2>&1 | tee out/ci-test.log'
+      - name: Test (cross-built binaries run on Windows)
+        if: matrix.variant == 'cross'
+        run: |
+          mkdir -p out
+          ls -l out/bin/win64
+          { python tests/lint/lint_core.py --baseline tests/lint/baseline.json
+            "$MAKE" -i -f build.mk check TEST_T=win64 PY=python; } 2>&1 | tee out/ci-test.log
+      - name: Report
+        if: always()
+        run: python ci/report.py --name "${{ matrix.label }}" --target win64 --exe .exe --log out/ci-test.log --json out/ci-result-win-${{ matrix.variant }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-windows-${{ matrix.variant }}
+          path: |
+            out/ci-result-win-${{ matrix.variant }}.json
+            out/ci-build.log
+            out/ci-test.log
+            out/t1/report.json
+            out/t1-full/report.json
+            out/t2/dumps/**
+            out/bin/win64/*.exe
+
+  macos:
+    name: ${{ matrix.label }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest,   label: 'macOS arm64',  id: arm64 }
+          - { runner: macos-15-intel, label: 'macOS x86_64', id: x86_64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC 3.2.2 (official dmg, sha256 pinned)
+        timeout-minutes: 10
+        run: |
+          set -x
+          sw_vers; uname -m; xcodebuild -version || true; xcrun --show-sdk-path
+          # SourceForge mirrors sometimes stall: bounded attempts, then the pinned sha256 decides
+          for i in 1 2 3 4 5; do
+            curl -fL --connect-timeout 20 --max-time 240 -o "$RUNNER_TEMP/fpc.dmg" "$FPC_MAC_URL" && break
+            echo "download attempt $i failed"; sleep 5
+          done
+          echo "$FPC_MAC_SHA256  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
+          hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -noverify -noautoopen -mountpoint /Volumes/fpcdmg
+          ls -R /Volumes/fpcdmg | head -20
+          mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg | head -1)
+          grep -nE 'allowed-os-versions|os-version|compareVersions|ProductVersion|hostArchitectures' "$mpkg/Contents/distribution.dist" || true
+          # The metapackage's installer refuses newer macOS ("incompatible with this version of macOS",
+          # FPC 3.2.2 is qualified for macOS up to 11.x); the component package inside it is the
+          # compiler itself, so install that one.
+          sudo installer -pkg "$mpkg" -target / || sudo installer -verbose -pkg "$mpkg"/Contents/Packages/*.pkg -target /
+          hdiutil detach /Volumes/fpcdmg
+          command -v fpc; fpc -iV | grep -qx 3.2.2 || { echo "FPC is not exactly 3.2.2"; exit 1; }
+          fpc -iTO -iTP
+          echo "---- /etc/fpc.cfg (excerpt)"; grep -vE '^\s*(#|$)' /etc/fpc.cfg | head -40 || true
+      - name: Diagnostic - record layout under this compiler
+        continue-on-error: true
+        run: |
+          mkdir -p out/diag && fpc -Mdelphi -FUout/diag -oout/diag/layout ci/diag/layout.pas >/dev/null && out/diag/layout
+      - name: Build
+        run: |
+          mkdir -p out
+          make -f build.mk NATIVE=1 all 2>&1 | tee out/ci-build.log
+      - name: Test (every stage runs, results are judged by ci/report.py)
+        run: make -i -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' test 2>&1 | tee out/ci-test.log
+      - name: Report
+        if: always()
+        run: |
+          t=$(fpc -iTO)-$(fpc -iTP)
+          python3 ci/report.py --name "${{ matrix.label }}" --target "$t" --log out/ci-test.log --json out/ci-result-macos-${{ matrix.id }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-macos-${{ matrix.id }}
+          path: |
+            out/ci-result-macos-${{ matrix.id }}.json
+            out/ci-build.log
+            out/ci-test.log
+            out/t1/report.json
+            out/t1-full/report.json
+            out/t2/dumps/**
+            out/bin/darwin-*/**
+
+  gate:
+    name: Phase 1 gate
+    needs: [linux, windows, macos]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: results
+      - name: Gate table
+        run: |
+          python3 ci/gate.py results "Linux x86_64" "Windows win64 (cross-built on Linux)" \
+            "Windows win64 (native FPC 3.2.2)" "macOS arm64" "macOS x86_64"

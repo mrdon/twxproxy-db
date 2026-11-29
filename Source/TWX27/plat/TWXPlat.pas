@@ -177,7 +177,11 @@ var
 begin
   Result := (fpStat(PChar(RealPath), Info) = 0);
   if Result then
+{$IFDEF BSD}
+    Time := Int64(Info.st_mtime) * 1000000000 + Info.st_mtimensec  // macOS/BSD name of the field
+{$ELSE}
     Time := Int64(Info.st_mtime) * 1000000000 + Info.st_mtime_nsec
+{$ENDIF}
   else
     Time := 0;
 end;

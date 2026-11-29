@@ -92,8 +92,12 @@ def main():
     for path in inputs:
         r = subprocess.run([a.twxdump, 'dump', path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         port_json = r.stdout.decode('latin-1')
+        if os.name == 'nt' and port_json.endswith('\r\n'):
+            # twxdump ends the document with WriteLn, which is CRLF on Windows; the canonical form's
+            # terminator is a single LF (the JSON body itself never contains a raw CR: ensure_ascii)
+            port_json = port_json[:-2] + '\n'
         py_json = xdbdump.canonical(xdbdump.dump(xdbdump.xdb.load(path)))
-        tag = path.replace('/', '_')
+        tag = path.replace('/', '_').replace('\\', '_').replace(':', '_')
         with open(os.path.join(a.out, 'dumps', tag + '.port.json'), 'w', encoding='latin-1') as f:
             f.write(port_json)
         with open(os.path.join(a.out, 'dumps', tag + '.py.json'), 'w', encoding='latin-1') as f:

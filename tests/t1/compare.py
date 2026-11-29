@@ -123,13 +123,17 @@ def copy_overlay(stage_scripts, spec):
 
 
 def run_one(cmd, cwd, timeout, env, merge_stderr):
+    posix = os.name == "posix"  # process groups only exist on POSIX; on Windows kill the process itself
     p = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE, start_new_session=True)
+                         stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE, start_new_session=posix)
     try:
         out, err = p.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(p.pid, signal.SIGKILL)
+            if posix:
+                os.killpg(p.pid, signal.SIGKILL)
+            else:
+                p.kill()
         except OSError:
             pass
         p.communicate()
