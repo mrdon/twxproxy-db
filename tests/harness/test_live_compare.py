@@ -1037,11 +1037,17 @@ def _log_whole(o, p):
     ro, rp = _log_regions(o), _log_regions(p)
     if ro is None or rp is None:
         raise Diff('log without the expected structure (character creation, arrival at sector 1): oracle %s, port %s' % (ro is not None, rp is not None))
-    common = _common_sectors(o, p)
+    common_all = _common_sectors(o, p)
+    # the first CIM download after the walk (cim_after_walk1) holds only what both walks had seen by then: the same
+    # sector set as the terminal check explore:cim_after_walk1
+    common_walk = (set(o.facts.get('path_to_1', [])) & set(p.facts.get('path_to_1', []))) - {o.facts.get('start_sector'), p.facts.get('start_sector')}
 
     def rows(t):
         out = []
+        common = common_walk
         for ln in t.split('\n'):
+            if ln.startswith(': ENDINTERROG'):
+                common = common_all
             m = re.match(r'\s*(\d+)\s+\S', ln)
             if m and re.fullmatch(r'[\s\d%-]+', ln):
                 if int(m.group(1)) not in common:
