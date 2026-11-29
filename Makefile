@@ -5,14 +5,15 @@ COMPOSE  := HOST_UID=$(shell id -u) HOST_GID=$(shell id -g) docker compose -f do
 UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
-.PHONY: help images image-toolchain image-wine-base image-twx-original image-twgs \
-        build test up down reset-twgs test-oracle verify-headless verify-gui golden shell
+.PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs \
+        build test up down reset-twgs test-oracle verify-headless verify-gui golden shell \
+        replay-record replay-goldens test-replay-oracle test-replay-port
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
 
 ## --- images -----------------------------------------------------------------
-images: image-toolchain image-wine-base image-twx-original image-twgs ## build all Docker images
+images: image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs ## build all Docker images
 
 image-toolchain:
 	docker build -t twx/toolchain docker/toolchain
@@ -23,6 +24,10 @@ image-wine-base:
 image-twx-original: image-wine-base
 	docker build -t twx/twx-original -f docker/twx-original/Dockerfile \
 	  --build-context oracle=oracle --build-context msi=msi docker/twx-original
+
+image-twx-original-pinned: ## oracle with a pinnable clock (libfaketime, replay goldens)
+	@docker image inspect twx/twx-original >/dev/null 2>&1 || $(MAKE) image-twx-original
+	docker build -t twx/twx-original-pinned docker/twx-original-pinned
 
 image-twgs: image-wine-base
 	@test -d vendor/twgs/installed || { echo "vendor/twgs/installed missing: see vendor/README.md (ask the owner)"; exit 1; }
@@ -73,3 +78,29 @@ golden: image-twx-original ## regenerate goldens from the oracle (OWNER APPROVAL
 	@test "$(OWNER_APPROVED)" = "yes" || { echo "Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
 	@test ! -e fixtures/golden/t1 || { echo "fixtures/golden/t1 exists: the owner must remove it before regenerating"; exit 1; }
 	OWNER_APPROVED=yes python3 tests/golden/make_t1_goldens.py fixtures/golden
+
+## --- replay tests (T3/T5/T6): private compose project `twxreplay`, never `twx` -----
+# Recorded server conversations are replayed through the oracle with its clock pinned
+# (fixtures/golden/replay/README.md). Host needs only docker, make and python3.
+REPLAY_N ?= 2
+REPLAY_PY := python3 tests/replay/replay_tests.py
+REPLAY_TC := @docker image inspect twx/toolchain >/dev/null 2>&1 || $(MAKE) image-toolchain
+
+replay-record: image-twx-original-pinned ## record the sessions against real TWGS into out/replay/rec (OWNER APPROVAL ONLY)
+	@test "$(OWNER_APPROVED)" = "yes" || { echo "Recordings become golden inputs: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
+	@docker image inspect twx/twgs >/dev/null 2>&1 || { echo "image twx/twgs missing: make image-twgs"; exit 1; }
+	$(REPLAY_TC)
+	python3 tests/replay/record_all.py
+	python3 -c "import sys; sys.path.insert(0,'tests/replay'); import lab; lab.down()"
+
+replay-goldens: image-twx-original-pinned ## write fixtures/golden/replay from out/replay/rec (OWNER APPROVAL ONLY)
+	@test "$(OWNER_APPROVED)" = "yes" || { echo "Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
+	$(REPLAY_TC)
+	$(REPLAY_PY) goldens
+
+test-replay-oracle: image-twx-original-pinned ## T3/T5/T6: replay every committed session through the pinned oracle REPLAY_N times (default 2), byte-compare with fixtures/golden/replay
+	$(REPLAY_TC)
+	$(REPLAY_PY) oracle --n $(REPLAY_N)
+
+test-replay-port: ## same replays through the port (needs Phase 2)
+	@echo "test-replay-port: not implemented until Phase 2 (contract: tests/replay/README.md, 'Contract for the port run')"; exit 1

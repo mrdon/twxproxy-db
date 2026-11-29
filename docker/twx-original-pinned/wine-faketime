@@ -1,0 +1,14 @@
+#!/bin/bash
+# Installed as /usr/local/bin/wine (ahead of /usr/bin/wine on PATH).
+#
+# REPLAY_FAKETIME unset or empty: the oracle runs on the real clock, exactly like twx/twx-original.
+# REPLAY_FAKETIME="YYYY-MM-DD HH:MM:SS": the clock is frozen at that local time for the i386 Wine
+# loader only (see the Dockerfile for why only the loader).
+if [ -n "${REPLAY_FAKETIME:-}" ]; then
+  # start a persistent wineserver WITHOUT the preload, so it keeps the real clock
+  env -u LD_PRELOAD -u FAKETIME /opt/wine-stable/bin/wineserver -p >/dev/null 2>&1 </dev/null
+  export LD_PRELOAD="/opt/faketime32/libfaketime.so.1${LD_PRELOAD:+:$LD_PRELOAD}"
+  # frozen absolute time; real monotonic clock (Wine timers); no 10 s cache (the pin is read once anyway)
+  export FAKETIME="$REPLAY_FAKETIME" FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+fi
+exec /usr/bin/wine "$@"
