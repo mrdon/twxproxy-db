@@ -10,6 +10,11 @@ JOBS ?=
 export JOBS
 TWX_IMG_PREFIX ?= twx
 export TWGS_IMAGE ?= twx/twgs
+# Optional offline TWGS registration: the owner's gitignored .env, mounted read-only into the twgs container at run time.
+ifneq ($(wildcard $(CURDIR)/.env),)
+export TWGS_SECRET_FILE ?= $(CURDIR)/.env
+endif
+export TWX_PORT_IMAGE ?= twx/twx-port
 export TWX_ORIG_IMAGE := $(TWX_IMG_PREFIX)/twx-original
 export TWX_ORIG_PINNED_IMAGE := $(TWX_IMG_PREFIX)/twx-original-pinned
 
@@ -18,7 +23,7 @@ UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
 .PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
-        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-gui golden shell \
+        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui golden shell \
         replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
@@ -92,6 +97,14 @@ test-t4-original: image-toolchain image-twx-original ## T4: the ORIGINAL reads t
 verify-headless: build ## T7: scripted live session through oracle and twxpd (concurrently, own TWGS each), then structural comparison (Phase 3)
 	@for i in $(TWGS_IMAGE) twx/twx-port $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
 	tests/harness/verify_headless.sh
+
+# Scenario script tests: per TWGS scenario (trader, evil-sst, planet-builder, explorer, bot-base), in parallel, a private
+# oracle stack and a private port stack, the prepared player logged in through each proxy, the scenario's scripts run and
+# compared (tests/harness/verify_scripts.py). SCRIPTS_ARGS e.g. "--scenario explorer" or "--case explorer/pro_ZTM4".
+# Results: test-results/phase3/scripts/ (report.md, summary.json, per-script artifacts).
+verify-scripts: build ## scenario script tests, oracle vs port, one private stack pair per scenario (JOBS=n scenarios at once)
+	@for i in $(TWGS_IMAGE) $(TWX_PORT_IMAGE) $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	tests/harness/verify_scripts.sh $(SCRIPTS_ARGS)
 
 verify-gui: ## scripted live session through the Lazarus GUI (Phase 4)
 	@echo "verify-gui: not implemented until Phase 4"; exit 1

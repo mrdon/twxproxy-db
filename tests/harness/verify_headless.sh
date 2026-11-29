@@ -15,8 +15,11 @@ export HOST_UID=$(id -u) HOST_GID=$(id -g)
 LIVE="${LIVE_RESULTS:-test-results/phase3/live}"
 RUNDIR="$PWD/out/par/verify-headless/$PAR_RUN"
 mkdir -p "$RUNDIR/oracle" "$RUNDIR/port" "$LIVE/oracle" "$LIVE/port"
+# a private copy of the port binary: a concurrent `make build` replaces out/bin/... and a running twxpd then cannot execute
+# its own resolver helper ("cannot execute /opt/twxpd (deleted)" in twxpd.stderr: the formerly flaky health-port-process-output)
+cp -p out/bin/linux-x86_64/twxpd "$RUNDIR/twxpd" && export TWX_PORT_BIN="$RUNDIR/twxpd"
 tests/harness/stage_scripts.sh "$RUNDIR/oracle/stage-scripts" >/dev/null
-cp -a "$RUNDIR/oracle/stage-scripts" "$RUNDIR/port/stage-scripts"      # each side mounts only its own dir
+mkdir -p "$RUNDIR/port/stage-scripts" && cp -a "$RUNDIR/oracle/stage-scripts/." "$RUNDIR/port/stage-scripts/"      # each side mounts only its own dir
 { echo "commit $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Source || echo '+dirty-Source')"; md5sum out/bin/linux-x86_64/twxpd; } > "$LIVE/port-build.txt"
 par_project oracle P_ORA; par_project port P_PRT
 dcs() { local proj="$1" side="$2"; shift 2; TWX_LIVE_DIR="$RUNDIR/$side" TWX_UPSTREAM=twgs-tap TWX_PORT_EXTRA_SCRIPTS=/live/stage-scripts \

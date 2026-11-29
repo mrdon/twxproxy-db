@@ -14,6 +14,8 @@ services:
     image: ${TWGS_IMAGE:-twx/twgs}
     hostname: twgs
     networks: [twx]
+    volumes:
+      - ${TWGS_SECRET_FILE:-/dev/null}:/run/secrets/twgs.env:ro
     stop_grace_period: 5s
 
   twx-original:
@@ -30,6 +32,11 @@ services:
       TWX_SERVER_PORT: "23"
       TWX_LISTEN_PORT: "2300"
       TWX_SECTORS: "1000"
+      TWX_LOGIN_NAME: ${TWX_LOGIN_NAME:-}              # stored login of the prepared player (Setup form on the oracle, --login-name on the port)
+      TWX_LOGIN_PASSWORD: ${TWX_LOGIN_PASSWORD:-}
+      TWX_LOGIN_GAME: ${TWX_LOGIN_GAME:-}
+      TWX_USE_LOGIN: ${TWX_USE_LOGIN:-0}
+      TWX_LOGIN_SCRIPT: ${TWX_LOGIN_SCRIPT:-}
     volumes:
       - oracle-out:/work/out
       - ../corpus:/corpus:ro
@@ -40,7 +47,7 @@ services:
   # game server when a terminal presses `$` `c`, so it can be up next to the oracle; tests must still
   # use one proxy at a time (TWGS takes one connection).
   twx-port:
-    image: twx/twx-port
+    image: ${TWX_PORT_IMAGE:-twx/twx-port}
     hostname: twx-port
     networks: [twx]
     depends_on:
@@ -54,10 +61,15 @@ services:
       TWX_SECTORS: "1000"
       TWX_ACCEPT_EXTERNAL: "1"
       TWX_EXTERNAL_ADDRESS: "172.* 10.* 192.168.*"
+      TWX_LOGIN_NAME: ${TWX_LOGIN_NAME:-}              # stored login of the prepared player (Setup form on the oracle, --login-name on the port)
+      TWX_LOGIN_PASSWORD: ${TWX_LOGIN_PASSWORD:-}
+      TWX_LOGIN_GAME: ${TWX_LOGIN_GAME:-}
+      TWX_USE_LOGIN: ${TWX_USE_LOGIN:-0}
+      TWX_LOGIN_SCRIPT: ${TWX_LOGIN_SCRIPT:-}
       TWX_EXTRA_SCRIPT_DIRS: ${TWX_PORT_EXTRA_SCRIPTS:-}   # e.g. /live/stage-scripts
     volumes:
       - port-out:/port
-      - ../out/bin/linux-x86_64/twxpd:/opt/twxpd:ro
+      - ${TWX_PORT_BIN:-../out/bin/linux-x86_64/twxpd}:/opt/twxpd:ro     # TWX_PORT_BIN: a private copy (verify-scripts: a rebuild must not pull the binary out from under running stacks)
       - ../corpus:/corpus:ro
       - ${TWX_LIVE_DIR:-../out/live}:/live:ro
     stop_grace_period: 5s

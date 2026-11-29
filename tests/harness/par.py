@@ -25,6 +25,11 @@ import sys
 import threading
 import time
 
+# optional TWGS registration (owner's gitignored .env, mounted read-only by docker/compose.yaml; never read here)
+_ENV = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), '.env')
+if not os.environ.get('TWGS_SECRET_FILE') and os.path.isfile(_ENV):
+    os.environ['TWGS_SECRET_FILE'] = _ENV
+
 PREFIX = 'twxpar-'
 LABEL = 'twxpar'
 DEFAULT_MAX_JOBS = 8
