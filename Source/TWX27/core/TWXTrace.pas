@@ -101,7 +101,7 @@ function TraceJsonString(const S: string): string;
 
 // a Pascal file routine of the Delphi compatibility layer (TWXDelphiIO.inc): Pending is the unread I/O
 // error that was carried into the call, OwnErr the routine's own error (InOutRes after it ran)
-procedure TraceDelphiIO(const Op: string; Name: PAnsiChar; Pending, OwnErr: Word; Always: Boolean);
+procedure TraceDelphiIO(const Op: string; Name: Pointer; Pending, OwnErr: Word; Always: Boolean);
 
 // a label for an exception at the hooks: 'EFOpenError: message'
 function TraceExc(E: TObject): string;
@@ -534,9 +534,10 @@ begin
   end;
 end;
 
-procedure TraceDelphiIO(const Op: string; Name: PAnsiChar; Pending, OwnErr: Word; Always: Boolean);
+procedure TraceDelphiIO(const Op: string; Name: Pointer; Pending, OwnErr: Word; Always: Boolean);
 var
   After: Word;
+  Shown: string;
 begin
   if (Trace = nil) or (not Always and (Pending = 0) and (OwnErr = 0)) then
     Exit;
@@ -544,7 +545,14 @@ begin
     After := OwnErr
   else
     After := Pending;
-  Trace.Rec('io.op', ['op', Op, 'file', StrPas(Name), 'ok', OwnErr = 0, 'error', OwnErr,
+  // the name in the file variable: TFileTextRecChar is a Char or a UnicodeChar, as the RTL was built
+  if (Name = nil) then
+    Shown := ''
+  else if (SizeOf(TFileTextRecChar) = 1) then
+    Shown := StrPas(PAnsiChar(Name))
+  else
+    Shown := UTF8Encode(UnicodeString(PUnicodeChar(Name)));
+  Trace.Rec('io.op', ['op', Op, 'file', Shown, 'ok', OwnErr = 0, 'error', OwnErr,
     'pending_before', Pending, 'pending_after', After]);
 end;
 

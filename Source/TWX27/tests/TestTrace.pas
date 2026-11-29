@@ -671,7 +671,7 @@ begin
   AssertTrue('an error is pending', Code <> 0);
   Trace.Rec('mark', ['a', 1]);
   Trace.DataStr('mark', ['b', 2], #0#255, FALSE);
-  TraceDelphiIO('Reset', 'x', 0, 0, TRUE);
+  TraceDelphiIO('Reset', nil, 0, 0, TRUE);
   AssertEquals('still pending', Code, InOutRes);
   IOResult;
 end;
