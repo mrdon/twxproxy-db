@@ -7,7 +7,7 @@
   checked against the ORIGINAL program by TestScriptTraps.TestProbesAgainstOracle. }
 unit TestTWXExtended;
 
-{$asmmode intel}
+{$IFDEF CPUX86_64}{$asmmode intel}{$ENDIF} // the host-x87 cross-check is x86_64 only
 
 interface
 
