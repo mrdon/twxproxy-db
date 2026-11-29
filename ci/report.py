@@ -108,7 +108,7 @@ def main():
     for ln in log.split("\n"):
         m = None if ln.startswith("T2: ") else re.search(r"SKIPPED:\s*(.*\S)", ln)   # T2's summary only repeats skips
         if m:
-            t = re.sub(r"\s+\[x\d+\]$", "", m.group(1))
+            t = re.sub(r"\s+\[x\d+\]$", "", re.split(r"\s*\*\*\* ", m.group(1))[0])   # stderr noise can interleave
             if t not in skips:
                 skips.append(t)
     ok = all(v[0] for v in items.values())

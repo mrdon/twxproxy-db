@@ -37,7 +37,8 @@ def main():
             sys.stdout.flush()
             m = None if line.startswith("T2: ") else SKIP.search(line)   # T2's summary line only names skips already printed
             if m:
-                skips[m.group(1)] = skips.get(m.group(1), 0) + 1
+                text = re.split(r"\s*\*\*\* ", m.group(1))[0]     # stderr noise (`*** NOT PORTED`) can interleave with a line
+                skips[text] = skips.get(text, 0) + 1
         rc = p.wait()
         if rc != 0:
             print("run_checks: step failed (exit %d): %s" % (rc, step), flush=True)

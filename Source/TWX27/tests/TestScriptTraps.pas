@@ -78,7 +78,7 @@ var
 begin
   if not FileExists(TrapsOracleDir + '/arith-out.txt') then
   begin
-    WriteLn('  SKIPPED: traps arith.ts oracle comparison: ', TrapsOracleDir, '/arith-out.txt absent (tests/traps/run_oracle.sh needs the oracle image)');
+    WriteLn('  SKIPPED: traps arith.ts oracle comparison (tests/traps/run_oracle.sh, needs the oracle image): absent ', TrapsOracleDir, '/arith-out.txt');
     Exit;
   end;
   Dir := MakeTempDir('twxtraps');
