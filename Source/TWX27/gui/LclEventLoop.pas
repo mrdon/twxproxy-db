@@ -94,19 +94,16 @@ uses
   SysUtils,
   LCLIntf,
   Forms,
+  TWXPlat,
   TWXNet;
 
 procedure LclLoopException(E: TObject);
 begin
   // stderr first (twxp-console.log on Windows): the box blocks
-  try
-    if (E is Exception) then
-      WriteLn(StdErr, '*** Exception in event handler (' + E.ClassName + '): ' + Exception(E).Message)
-    else
-      WriteLn(StdErr, '*** Exception in event handler (' + E.ClassName + ')');
-    IOResult;
-  except
-  end;
+  if (E is Exception) then
+    WriteStdErr('*** Exception in event handler (' + E.ClassName + '): ' + Exception(E).Message)
+  else
+    WriteStdErr('*** Exception in event handler (' + E.ClassName + ')');
   if (E is Exception) and (Application <> nil) then
     Application.ShowException(Exception(E));
 end;

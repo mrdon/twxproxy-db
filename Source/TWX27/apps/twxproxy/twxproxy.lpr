@@ -346,7 +346,7 @@ begin
     on E: Exception do
     begin
       // Port: the reason also goes to stderr (the box shows only the module, as the original)
-      WriteLn(StdErr, '*** Exception freeing ' + ObjectName + ' (' + E.ClassName + '): ' + E.Message);
+      WriteStdErr('*** Exception freeing ' + ObjectName + ' (' + E.ClassName + '): ' + E.Message);
       DumpExceptionBacktrace(StdErr);
       // MB - Trying to localize crash when closing.
       MessageDlg('Exception occured trying to free ' + ObjectName, mtError, [mbOK], 0);

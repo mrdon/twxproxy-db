@@ -175,6 +175,8 @@ uses
   PEIcons,
   Types;
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 var
   Edit : Boolean;
 
@@ -297,6 +299,7 @@ begin
 
       FileOpen := FALSE;
 
+      {$PUSH}{$I+} // port: built with $I-; the original's I/O checking raised into this handler
       try
         AssignFile(F, ResolvePath(Link^.Filename));
         Reset(F, 1);
@@ -305,6 +308,7 @@ begin
       except
         Errored := TRUE;
       end;
+      {$POP}
       if (FileOpen) then
         CloseFile(F);
 
@@ -362,6 +366,7 @@ begin
       begin
         FileOpen := FALSE;
 
+        {$PUSH}{$I+} // port: as above
         try
           AssignFile(F, ResolvePath(TDatabaseLink(DataLinkList[I]^).Filename));
           Reset(F, 1);
@@ -372,6 +377,7 @@ begin
             + TDatabaseLink(DataLinkList[I]^).Filename + ''', no changes were made.', mtError,
             [mbOk], 0);
         end;
+        {$POP}
 
         if (FileOpen) then
           CloseFile(F);
