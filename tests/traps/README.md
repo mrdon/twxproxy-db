@@ -34,6 +34,24 @@ result; `p_text` and `p_ini` also check the other files they write.
 | `p_date` | `format DATETIMETOSTR`/`STRTODATETIME`, `getDateTime`, `dateTimeToStr` with 30 format strings, `dateTimeDiff`, `dateTimeAdd` |
 | `p_text` | bytes `write`/`writeEx` put on disk (CRLF; appending to an unterminated line, after a `^Z`, after a failed `delete`); `read`/`readToArray` of CR, LF, CRLF, `#0`, `^Z`, empty and high-bit files (`probes/data/`) |
 | `p_ini` | `saveVar`/`loadVar` and the INI file they write |
+| `p_sort` | `sort` of arrays of letters and digits (many case-equal strings), `upperCase`/`lowerCase` of every byte 128..255, case-sensitive `replaceText` |
+
+`p_collate` is **characterisation only**: its output is not an expectation. The original's
+`sort` is `TStringList.Sort`, i.e. `AnsiCompareText` = Windows `CompareString` (NORM_IGNORECASE,
+word sort) answered by **Wine** for the oracle, and the string fallback of `isEqual`/`isNotEqual`
+is `AnsiSameStr` = `CompareString` (case-sensitive). The port sorts with Delphi 2007's
+`TStringList.QuickSort` (so strings that compare equal end up where the original puts them; FPC's
+own sort picks a random pivot) but compares with FPC's `AnsiCompareText` and `AnsiSameStr`, which
+compare bytes (case-insensitively for A-Z). `characterization/p_collate-out.txt` is what the
+original printed, `p_collate-port-out.txt` what the port prints:
+
+* one-character strings sort as: ignorable controls (1-8, 14-31, 127) first, then `'` `-`,
+  space and 9-13, punctuation in Windows' order (`! " # $ % & ( ) * , . / : ; ? @ [ \ ] ^ _ \` { | } ~`
+  and high-bit symbols), then `+ < = >`, digits (with `¹ ² ³` next to `1 2 3`), letters with
+  their accented forms (`a A ª á Á à À â Â ä Ä ã Ã å Å æ Æ`, `ß` after `s`, `þ` after `t`, ...);
+* in words, `-` and `'` are ignored at first (`co-op` sorts next to `coop`);
+* `AnsiSameStr` says equal for `ss`/`ß`, `ae`/`æ`, and when the only difference is a soft hyphen
+  (#173) or a NUL; `a`#1`b` is not equal to `ab`.
 
 Exact values: the `:bits` routine in every probe scales a number with exact power-of-two
 multiplications into [2^62, 2^63) and prints `b=<sign><h>h<f>p<k>`, the value being
@@ -45,7 +63,8 @@ sign·(h + f/2)·2^-k, so all 64 mantissa bits are compared, not only the 18 pri
   With `--save` it also copies them to `expected/`.
 * `expected/` holds the original's output: **test data derived from the oracle, not goldens**
   (`fixtures/golden/` is untouched). Regenerate with
-  `python3 tests/traps/gen_probes.py && tests/traps/run_probes.sh --save p_parse p_add p_sub p_mul p_div p_fmt p_misc p_exc p_date p_text p_ini`;
+  `python3 tests/traps/gen_probes.py && tests/traps/run_probes.sh --save p_parse p_add p_sub p_mul p_div p_fmt p_misc p_exc p_date p_text p_ini p_sort`
+  (and `tests/traps/run_probes.sh p_collate` for `characterization/`);
   a change to `expected/` must come from such a run, never from the port.
 * The FPCUnit test `TestScriptTraps.TestProbesAgainstOracle` (part of `make test`) runs every
   probe that has an expectation in the port's interpreter and compares every expected file byte

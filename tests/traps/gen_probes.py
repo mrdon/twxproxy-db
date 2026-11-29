@@ -791,6 +791,93 @@ def gen_ini():
     return p.save()
 
 
+def chars(s):
+    """script expression for a byte string: quoted runs and #NN for the rest"""
+    out, run = [], ""
+    for ch in s:
+        c = ord(ch)
+        if 32 <= c < 127 and ch not in '"*':
+            run += ch
+        else:
+            if run:
+                out.append(q(run))
+                run = ""
+            out.append("#%d" % c)
+    if run:
+        out.append(q(run))
+    return " & ".join(out) if out else '""'
+
+
+def gen_sort():
+    """p_collate: characterisation only, its output is kept in characterization/ and not
+    compared (sort = TStringList.Sort = AnsiCompareText = Windows CompareString, and the
+    AnsiSameStr string compare of isEqual: owner decision pending). p_sort: the parts the port
+    matches (sort of letters and digits, upperCase/lowerCase, replaceText)"""
+    p = Probe("p_collate", "CHARACTERISATION ONLY (not compared): sort and AnsiSameStr collation")
+    p.add("setPrecision 0")
+
+    def sort_block(tag, items):
+        p.add("setArray $arr %d" % len(items))
+        for i, it in enumerate(items):
+            p.add("setVar $arr[%d] %s" % (i + 1, chars(it)))
+        p.add("sort $arr $sorted", "setVar $i 1", ":%s_l" % tag, "if ($i <= $sorted)",
+              "  setVar $w $sorted[$i]", '  setVar $codes ""', "  getLength $w $n", "  setVar $j 1",
+              "  :%s_c" % tag, "  if ($j <= $n)", "    cutText $w $ch $j 1", "    getCharCode $ch $cc",
+              '    setVar $codes $codes & " " & $cc', "    add $j 1", "    goto :%s_c" % tag, "  end",
+              '  write $f "%s " & $i & ":" & $codes' % tag, "  add $i 1", "  goto :%s_l" % tag, "end")
+
+    # (an element "0" ends the array for sort: left out)
+    sort_block("one", [chr(c) for c in range(1, 256) if c != 48])
+    words = ["co-op", "coop", "co op", "Co-op", "coOp", "a'b", "ab", "a-b", "-ab", "_ab", "ab_", "Ab", "aB",
+             "AB", "1", "10", "2", "-1", "+1", "e", "E", "\xe9", "\xc9", "f", "\xdf", "ss", "SS",
+             "\xe6", "ae", "\xc6", "\xf0", "d", "\xfe", "th", "\xd8", "O", "o", "\xf8", "\xff", "y",
+             "\x9f", "\xb5", "m", "\xaa", "a", "\xba", "\xb9", "\xb2", "\xbd", "\xa3", "\x80",
+             "\x9c", "oe", "\x8a", "S", "\x9e", "z", "a b", "ab ", " ab", "a.b", "a,b", "a_b", "a~b",
+             "b-a", "ba", "_x", "Z", "zz", "a1", "a10", "a2", "A1", "x\x01y", "xy", "x\xady", "~", "!a",
+             "a!", "#1", "$1", "%", "&", "(", ")", "[", "]", "{", "}", "@", "^", "`", "|", "\\", "/", ":",
+             ";", "<", "=", ">", "?", "-", "'", "''", "--", "-'-", "'a", "a'", "a''b", "a--b"]
+    words = [w.encode("latin-1").decode("unicode_escape") if "\\x" in w or "\\\\" in w else w for w in words]
+    sort_block("words", words)
+    # AnsiSameStr (isEqual at precision 0)
+    pairs = [("ab", "a\x01b"), ("ab", "a\xadb"), ("ab", "a-b"), ("coop", "co-op"), ("a", "A"),
+             ("\xe9", "\xc9"), ("ss", "\xdf"), ("ae", "\xe6"), ("", " "), ("a\x00", "a"),
+             ("a", "a\x00"), ("ab", "a\x00b"), ("x\x7fy", "xy"), ("A\x02", "A"), ("1", "\xb9"),
+             ("2", "\xb2"), ("a", "\xaa"), ("o", "\xba"), ("e", "\xe9")]
+    for i, (a_, b_) in enumerate(pairs):
+        a_ = a_.encode("latin-1").decode("unicode_escape")
+        b_ = b_.encode("latin-1").decode("unicode_escape")
+        p.add("setVar $x " + chars(a_), "setVar $y " + chars(b_), "isEqual $e $x $y",
+              'write $f "eq%d " & $e' % i)
+    p.save()
+    p = Probe("p_sort", "sort of letters and digits, upperCase/lowerCase/replaceText on every byte")
+    p.add("setPrecision 0")
+    # letters and digits only (no punctuation, no high-bit bytes): where CompareString agrees with
+    # a case-insensitive compare, so only the sort algorithm decides the order of equal strings
+    rng = random.Random(9009)
+    alnum = ["1", "10", "2", "a", "Ab", "aB", "AB", "ab", "a1", "A1", "a10", "a2", "ba", "coop", "coOp",
+             "COOP", "d", "e", "E", "f", "m", "o", "O", "S", "ss", "SS", "th", "xy", "y", "Z", "z", "zz"]
+    for _ in range(120):
+        w = "".join(rng.choice("aAbBcC12") for _ in range(rng.randint(1, 4)))
+        if w != "0":
+            alnum.append(w)
+    sort_block("alnum", alnum)
+    # upperCase/lowerCase (ASCII only in the original) on every byte 128..255 and two ASCII
+    # letters; replaceText (case-sensitive in the original) of case pairs
+    for c in list(range(128, 256)) + [ord("a"), ord("Z")]:
+        p.add("setVar $x " + chars("<" + chr(c) + ">"),
+              "setVar $u $x", "upperCase $u", "setVar $l $x", "lowerCase $l",
+              "cutText $u $cu 2 1", "getCharCode $cu $cu",
+              "cutText $l $cl 2 1", "getCharCode $cl $cl",
+              'write $f "case%d up=" & $cu & " low=" & $cl' % c)
+    for a_, b_ in [("\xe9", "\xc9"), ("\xc9", "\xe9"), ("\xff", "\x9f"), ("\x9a", "\x8a"), ("\x9c", "\x8c"),
+                   ("\xdf", "SS"), ("\xe6", "\xc6"), ("\xb5", "M"), ("a", "A"), ("\xfe", "\xde"), ("\xf0", "\xd0")]:
+        a_ = a_.encode("latin-1").decode("unicode_escape")
+        b_ = b_.encode("latin-1").decode("unicode_escape")
+        p.add("setVar $x " + chars("x" + b_ + "y"), "replaceText $x " + chars(a_) + ' "##"',
+              "getLength $x $n", 'write $f "repl %d %d: len=" & $n' % (ord(a_[0]), ord(b_[0])))
+    return p.save()
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     made = [gen_parse(),
@@ -803,7 +890,8 @@ def main():
             gen_exc(),
             gen_date(),
             gen_text(),
-            gen_ini()]
+            gen_ini(),
+            gen_sort()]
     for m in made:
         print(m)
 

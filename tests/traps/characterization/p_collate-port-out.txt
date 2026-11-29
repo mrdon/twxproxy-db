@@ -1,0 +1,384 @@
+one 1: 1
+one 2: 2
+one 3: 3
+one 4: 4
+one 5: 5
+one 6: 6
+one 7: 7
+one 8: 8
+one 9: 9
+one 10: 10
+one 11: 11
+one 12: 12
+one 13: 13
+one 14: 14
+one 15: 15
+one 16: 16
+one 17: 17
+one 18: 18
+one 19: 19
+one 20: 20
+one 21: 21
+one 22: 22
+one 23: 23
+one 24: 24
+one 25: 25
+one 26: 26
+one 27: 27
+one 28: 28
+one 29: 29
+one 30: 30
+one 31: 31
+one 32: 32
+one 33: 33
+one 34: 34
+one 35: 35
+one 36: 36
+one 37: 37
+one 38: 38
+one 39: 39
+one 40: 40
+one 41: 41
+one 42: 42
+one 43: 43
+one 44: 44
+one 45: 45
+one 46: 46
+one 47: 47
+one 48: 49
+one 49: 50
+one 50: 51
+one 51: 52
+one 52: 53
+one 53: 54
+one 54: 55
+one 55: 56
+one 56: 57
+one 57: 58
+one 58: 59
+one 59: 60
+one 60: 61
+one 61: 62
+one 62: 63
+one 63: 64
+one 64: 91
+one 65: 92
+one 66: 93
+one 67: 94
+one 68: 95
+one 69: 96
+one 70: 97
+one 71: 65
+one 72: 66
+one 73: 98
+one 74: 67
+one 75: 99
+one 76: 100
+one 77: 68
+one 78: 69
+one 79: 101
+one 80: 70
+one 81: 102
+one 82: 103
+one 83: 71
+one 84: 72
+one 85: 104
+one 86: 73
+one 87: 105
+one 88: 106
+one 89: 74
+one 90: 75
+one 91: 107
+one 92: 108
+one 93: 76
+one 94: 109
+one 95: 77
+one 96: 78
+one 97: 110
+one 98: 111
+one 99: 79
+one 100: 112
+one 101: 80
+one 102: 81
+one 103: 113
+one 104: 114
+one 105: 82
+one 106: 115
+one 107: 83
+one 108: 84
+one 109: 116
+one 110: 117
+one 111: 85
+one 112: 118
+one 113: 86
+one 114: 119
+one 115: 87
+one 116: 120
+one 117: 88
+one 118: 121
+one 119: 89
+one 120: 122
+one 121: 90
+one 122: 123
+one 123: 124
+one 124: 125
+one 125: 126
+one 126: 127
+one 127: 128
+one 128: 129
+one 129: 130
+one 130: 131
+one 131: 132
+one 132: 133
+one 133: 134
+one 134: 135
+one 135: 136
+one 136: 137
+one 137: 138
+one 138: 139
+one 139: 140
+one 140: 141
+one 141: 142
+one 142: 143
+one 143: 144
+one 144: 145
+one 145: 146
+one 146: 147
+one 147: 148
+one 148: 149
+one 149: 150
+one 150: 151
+one 151: 152
+one 152: 153
+one 153: 154
+one 154: 155
+one 155: 156
+one 156: 157
+one 157: 158
+one 158: 159
+one 159: 160
+one 160: 161
+one 161: 162
+one 162: 163
+one 163: 164
+one 164: 165
+one 165: 166
+one 166: 167
+one 167: 168
+one 168: 169
+one 169: 170
+one 170: 171
+one 171: 172
+one 172: 173
+one 173: 174
+one 174: 175
+one 175: 176
+one 176: 177
+one 177: 178
+one 178: 179
+one 179: 180
+one 180: 181
+one 181: 182
+one 182: 183
+one 183: 184
+one 184: 185
+one 185: 186
+one 186: 187
+one 187: 188
+one 188: 189
+one 189: 190
+one 190: 191
+one 191: 215
+one 192: 223
+one 193: 224
+one 194: 192
+one 195: 193
+one 196: 225
+one 197: 194
+one 198: 226
+one 199: 195
+one 200: 227
+one 201: 196
+one 202: 228
+one 203: 197
+one 204: 229
+one 205: 198
+one 206: 230
+one 207: 199
+one 208: 231
+one 209: 200
+one 210: 232
+one 211: 201
+one 212: 233
+one 213: 202
+one 214: 234
+one 215: 203
+one 216: 235
+one 217: 204
+one 218: 236
+one 219: 205
+one 220: 237
+one 221: 206
+one 222: 238
+one 223: 207
+one 224: 239
+one 225: 208
+one 226: 240
+one 227: 241
+one 228: 209
+one 229: 210
+one 230: 242
+one 231: 243
+one 232: 211
+one 233: 244
+one 234: 212
+one 235: 213
+one 236: 245
+one 237: 214
+one 238: 246
+one 239: 247
+one 240: 216
+one 241: 248
+one 242: 249
+one 243: 217
+one 244: 218
+one 245: 250
+one 246: 219
+one 247: 251
+one 248: 220
+one 249: 252
+one 250: 253
+one 251: 221
+one 252: 254
+one 253: 222
+one 254: 255
+words 1: 32 97 98
+words 2: 33 97
+words 3: 35 49
+words 4: 36 49
+words 5: 37
+words 6: 38
+words 7: 39
+words 8: 39 39
+words 9: 39 97
+words 10: 40
+words 11: 41
+words 12: 43 49
+words 13: 45
+words 14: 45 39 45
+words 15: 45 45
+words 16: 45 49
+words 17: 45 97 98
+words 18: 47
+words 19: 49
+words 20: 49 48
+words 21: 50
+words 22: 58
+words 23: 59
+words 24: 60
+words 25: 61
+words 26: 62
+words 27: 63
+words 28: 64
+words 29: 91
+words 30: 92
+words 31: 93
+words 32: 94
+words 33: 95 97 98
+words 34: 95 120
+words 35: 96
+words 36: 97
+words 37: 97 32 98
+words 38: 97 33
+words 39: 97 39
+words 40: 97 39 39 98
+words 41: 97 39 98
+words 42: 97 44 98
+words 43: 97 45 45 98
+words 44: 97 45 98
+words 45: 97 46 98
+words 46: 65 49
+words 47: 97 49
+words 48: 97 49 48
+words 49: 97 50
+words 50: 97 95 98
+words 51: 97 98
+words 52: 97 66
+words 53: 65 66
+words 54: 65 98
+words 55: 97 98 32
+words 56: 97 98 95
+words 57: 97 101
+words 58: 97 126 98
+words 59: 98 45 97
+words 60: 98 97
+words 61: 99 111 32 111 112
+words 62: 67 111 45 111 112
+words 63: 99 111 45 111 112
+words 64: 99 111 79 112
+words 65: 99 111 111 112
+words 66: 100
+words 67: 69
+words 68: 101
+words 69: 102
+words 70: 109
+words 71: 79
+words 72: 111
+words 73: 111 101
+words 74: 83
+words 75: 83 83
+words 76: 115 115
+words 77: 116 104
+words 78: 120 1 121
+words 79: 120 121
+words 80: 120 173 121
+words 81: 121
+words 82: 90
+words 83: 122
+words 84: 122 122
+words 85: 123
+words 86: 124
+words 87: 125
+words 88: 126
+words 89: 128
+words 90: 138
+words 91: 156
+words 92: 158
+words 93: 159
+words 94: 163
+words 95: 170
+words 96: 178
+words 97: 181
+words 98: 185
+words 99: 186
+words 100: 189
+words 101: 223
+words 102: 198
+words 103: 230
+words 104: 201
+words 105: 233
+words 106: 240
+words 107: 248
+words 108: 216
+words 109: 254
+words 110: 255
+eq0 0
+eq1 0
+eq2 0
+eq3 0
+eq4 0
+eq5 0
+eq6 0
+eq7 0
+eq8 0
+eq9 0
+eq10 0
+eq11 0
+eq12 0
+eq13 0
+eq14 0
+eq15 0
+eq16 0
+eq17 0
+eq18 0
+done

@@ -67,3 +67,4 @@ corpus/** -text
 fixtures/** -text
 tests/traps/expected/** -text
 tests/traps/probes/** -text
+tests/traps/characterization/** -text
