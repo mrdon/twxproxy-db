@@ -59,7 +59,7 @@ RUN set -eux; \
     rm -f /opt/msi/*.msi
 
 COPY twx-lib.sh twx-bake-snapshot twx-oracle-entrypoint twx-provision twx-healthcheck twx-screenshot \
-     twx-copy-data twx-xdb-header twxc twx-tray \
+     twx-copy-data twx-xdb-header twx-login-header twx-bake-logins twxc twx-tray \
      twx-export-twx twx-import-twx twx-setup-logging twx-play-cap twx-reset-cwd twx-dismiss-errors /usr/local/bin/
 RUN chmod +x /usr/local/bin/twx-* /usr/local/bin/twxc
 
@@ -68,6 +68,10 @@ RUN chmod +x /usr/local/bin/twx-* /usr/local/bin/twxc
 # requested configuration equals the baked defaults. One snapshot per server host (stored in the .xdb header).
 # Fails the build if the settings file is missing or a restored copy does not come up. See twx-bake-snapshot.
 RUN twx-bake-snapshot
+
+# The same with a stored login (Login Name, Password, Game, Use login script), one variant per prepared TWGS player:
+# started with TWX_LOGIN_NAME=... (see twx-oracle-entrypoint). Also produced by the original itself.
+RUN twx-bake-logins
 
 # Scratch area for twxc output; mount a volume here to collect results.
 RUN mkdir -p /work/out

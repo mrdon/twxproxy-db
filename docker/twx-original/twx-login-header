@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""twx-login-header FILE.xdb : read-only dump of the stored-login fields of the TDataHeader (offsets as in
+Source/TWX27/Database.pas / tests/harness/xdb.py): login_script, password, login_name, game, use_rlogin, use_login."""
+import sys
+b = open(sys.argv[1], "rb").read(800)
+def ps(o, n): return b[o + 1:o + 1 + min(b[o], n)].decode("latin-1")
+print("login_name=%r password=%r game=%r login_script=%r use_rlogin=%d use_login=%d" % (
+    ps(405, 40), ps(364, 40), chr(b[446]) if b[446] else "", ps(108, 255), b[703], b[704]))

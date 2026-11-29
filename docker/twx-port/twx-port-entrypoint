@@ -19,6 +19,12 @@ for d in "${extra[@]}"; do
 done
 args=(--dir "$prog" --db "$TWX_DB" --create --server-host "$TWX_SERVER_HOST" --server-port "$TWX_SERVER_PORT"
       --listen-port "$TWX_LISTEN_PORT" --sectors "$TWX_SECTORS")
+# stored login, same env names as the oracle's (twx-oracle-entrypoint): Setup "Login Name", "Password", "Game", "Use login script", "Script"
+if [ -n "${TWX_LOGIN_NAME:-}" ]; then
+  args+=(--login-name "$TWX_LOGIN_NAME" --password "${TWX_LOGIN_PASSWORD:-}" --game "${TWX_LOGIN_GAME:-}")
+  [ "${TWX_USE_LOGIN:-0}" = 1 ] && args+=(--use-login)
+  [ -n "${TWX_LOGIN_SCRIPT:-}" ] && args+=(--login-script "$TWX_LOGIN_SCRIPT")
+fi
 [ "$TWX_ACCEPT_EXTERNAL" = 1 ] && args+=(--accept-external --external-address "$TWX_EXTERNAL_ADDRESS")
 cd "$prog"
 /opt/twxpd "${args[@]}" >/port/out/twxpd.stdout 2>/port/out/twxpd.stderr &

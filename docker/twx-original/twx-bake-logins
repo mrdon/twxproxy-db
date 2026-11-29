@@ -1,0 +1,80 @@
+#!/bin/bash
+# twx-bake-logins : IMAGE BUILD step, after twx-bake-snapshot. Same idea: the ORIGINAL itself produces program state
+# with a stored login (Setup form, Server tab: Login Name, Password, Game, "Use login script", Script) so that
+# starts with TWX_LOGIN_NAME=... restore it by file copy. One variant per (server host, login), kept next to the
+# plain snapshot as /opt/twx-snap/<host>/login-<slug>[-script]/ (+ login.env with the baked values). Nothing is
+# hand-written; the build fails when the original did not store the values (checked by reading the .xdb header back
+# with twx-xdb-header) or when a restored copy does not come up.
+#
+# Logins: the prepared players of the TWGS scenarios (docker/twgs/SCENARIOS.md), without the login script, and the
+# bot-base CEO also WITH it (Use login script ticked, script 1_Login.ts).
+set -u
+export DISPLAY=:99 WINEPREFIX=/wine WINEDEBUG=-all
+. /usr/local/bin/twx-lib.sh
+export TWX_BUILD=2.7.00a TWX_DB=test TWX_SERVER_PORT=23 TWX_LISTEN_PORT=2300 TWX_SECTORS=1000 TWX_ACCEPT_EXTERNAL=1 \
+       TWX_EXTERNAL_ADDRESS="172.* 10.* 192.168.*" TWX_AUTOCONNECT=0 TWX_KEEP_DATA=0 TWX_NO_SNAPSHOT=1
+dir="$(twx_build_dir "$TWX_BUILD")"
+snapbase=/opt/twx-snap
+HOSTS="${TWX_LOGIN_HOSTS:-twgs-tap twgs}"
+LOGINS="${TWX_LOGINS:-Trader One|tradepw|A|0|
+Raider One|raidpw|A|0|
+Planet Boss|planpw|A|0|
+Scout One|scoutpw|A|0|
+Botmaster|botpw|A|0|
+Botmaster|botpw|A|1|1_Login.ts
+Wingman|wingpw|A|0|}"
+die() { echo "twx-bake-logins: FAILED: $*" >&2; twx-screenshot /tmp/bake-logins-failure.png >&2 || true; exit 1; }
+mkdir -p /work/out
+stop_all() { kill "$ent" 2>/dev/null; wait "$ent" 2>/dev/null; wineserver -k 2>/dev/null; sleep 1; pkill Xvfb 2>/dev/null; sleep 0.5; }
+wait_ready() { for i in $(seq 1 400); do [ -f /work/out/.ready ] && return 0; kill -0 "$ent" 2>/dev/null || return 1; sleep 0.3; done; return 1; }
+
+for h in $HOSTS; do
+  export TWX_SERVER_HOST="$h"
+  printf '%s\n' "$LOGINS" | while IFS='|' read -r name pass game use script; do
+    [ -n "$name" ] || continue
+    slug="login-$(printf '%s' "$name" | tr 'A-Z ' 'a-z_')"; [ "$use" = 1 ] && slug="$slug-script"
+    echo "== bake $h $slug"
+    export TWX_LOGIN_NAME="$name" TWX_LOGIN_PASSWORD="$pass" TWX_LOGIN_GAME="$game" TWX_USE_LOGIN="$use" TWX_LOGIN_SCRIPT="$script"
+    ( cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat )
+    twx-oracle-entrypoint >/tmp/bakel-$h.log 2>&1 </dev/null & ent=$!
+    wait_ready || { cat /tmp/bakel-$h.log; die "provisioning for $h $slug"; }
+    twx-tray setup
+    twx_wait_window Setup 20 >/dev/null || die "Setup form did not reopen"
+    sleep 1.5
+    twx_click 709 394                                   # OK with the database open: the original saves TWX2401.dat
+    for i in $(seq 1 50); do [ -s "$dir/TWX2401.dat" ] && break; sleep 0.2; done
+    [ -s "$dir/TWX2401.dat" ] || die "the original did not write TWX2401.dat ($h $slug)"
+    twx_wait_port "$TWX_LISTEN_PORT" 20 || die "not listening after Setup OK"
+    twx-tray exit; sleep 3
+    kill -0 "$ent" 2>/dev/null && sleep 2
+    stop_all
+    [ -s "$dir/data/test.xdb" ] && [ -s "$dir/TWX2401.dat" ] && [ -s "$dir/twxp.cfg" ] || die "missing state files ($h $slug)"
+    v="$snapbase/$h/$slug"
+    rm -rf "$v"; mkdir -p "$v/data"
+    cp -a "$dir/data/test.xdb" "$v/data/"
+    cp -a "$dir/TWX2401.dat" "$dir/twxp.cfg" "$v/"
+    for f in "$dir"/data/*; do [ -e "$v/data/$(basename "$f")" ] || cp -a "$f" "$v/data/"; done
+    { echo "B_NAME='$name'"; echo "B_PASS='$pass'"; echo "B_GAME='$game'"; echo "B_USE='$use'"; echo "B_SCRIPT='${script:-Login.ts}'"; } > "$v/login.env"
+    rm -f /work/out/.ready
+    ( cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat )
+  done || exit 1
+done
+
+# verify: restore each variant through the entrypoint and read the stored header back (host twgs-tap only: fast)
+echo "== verify restores"
+h="${HOSTS%% *}"
+export TWX_SERVER_HOST="$h" TWX_NO_SNAPSHOT=0
+printf '%s\n' "$LOGINS" | while IFS='|' read -r name pass game use script; do
+  [ -n "$name" ] || continue
+  export TWX_LOGIN_NAME="$name" TWX_LOGIN_PASSWORD="$pass" TWX_LOGIN_GAME="$game" TWX_USE_LOGIN="$use" TWX_LOGIN_SCRIPT="$script"
+  ( cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat )
+  twx-oracle-entrypoint >/tmp/verifyl.log 2>&1 </dev/null & ent=$!
+  wait_ready || { cat /tmp/verifyl.log; die "restored start for $name did not come up"; }
+  grep -q "restored" /tmp/verifyl.log || die "entrypoint did not use the login snapshot for $name"
+  out="$(twx-login-header "$dir/data/test.xdb")"
+  echo "  $name: $out"
+  case "$out" in *"login_name='$name'"*"password='$pass'"*"game='$game'"*"use_login=$use"*) ;; *) die "stored login of $name not as requested: $out";; esac
+  stop_all; rm -f /work/out/.ready
+done || exit 1
+( cd "$snapbase" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS )
+echo "baked login variants done"

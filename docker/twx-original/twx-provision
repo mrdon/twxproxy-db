@@ -48,6 +48,13 @@ if [ "$mode" = A ]; then
   twx_settext 602 192 "$TWX_SERVER_PORT"    # Server Port
   twx_settext 602 213 "$TWX_LISTEN_PORT"    # Listening Port
   twx_settext 699 213 "$TWX_SECTORS"        # Sectors
+  if [ -n "${TWX_LOGIN_NAME:-}" ]; then      # stored login: Server tab, fields of the new-game form (in edit mode)
+    [ "${TWX_USE_LOGIN:-0}" = 1 ] && twx_click 496 236     # [x] Use login script
+    [ -n "${TWX_LOGIN_SCRIPT:-}" ] && twx_settext 658 258 "$TWX_LOGIN_SCRIPT"
+    twx_settext 638 279 "$TWX_LOGIN_NAME"
+    twx_settext 638 301 "${TWX_LOGIN_PASSWORD:-}"
+    twx_settext 602 322 "${TWX_LOGIN_GAME:-}"
+  fi
   twx_click 594 351                         # inner OK -> creates data\NAME.xdb
   sleep 1
   program_tab

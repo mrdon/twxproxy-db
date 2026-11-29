@@ -33,6 +33,15 @@ fi
 # --- restore the baked, original-written program state instead of provisioning through the Setup form,
 # when the requested configuration equals the baked defaults (twx-bake-snapshot) and no data is to be kept.
 snap="/opt/twx-snap/$TWX_SERVER_HOST"; use_snap=0
+# Stored login (Setup form, Server tab): TWX_LOGIN_NAME/TWX_LOGIN_PASSWORD/TWX_LOGIN_GAME, TWX_USE_LOGIN=1 with
+# TWX_LOGIN_SCRIPT (default Login.ts). Baked variants (twx-bake-logins) live in $snap/login-<slug>[-script];
+# without a baked one the Setup form is driven (twx-provision).
+login_slug=""
+if [ -n "${TWX_LOGIN_NAME:-}" ]; then
+  login_slug="login-$(printf '%s' "$TWX_LOGIN_NAME" | tr 'A-Z ' 'a-z_')"
+  [ "${TWX_USE_LOGIN:-0}" = 1 ] && login_slug="$login_slug-script"
+  snap="$snap/$login_slug"
+fi
 if [ "${TWX_NO_SNAPSHOT:-0}" != 1 ] && [ "$TWX_KEEP_DATA" != 1 ] && [ -f /opt/twx-snap/defaults.env ] && [ -d "$snap" ]; then
   ( B_BUILD=$TWX_BUILD B_DB=$TWX_DB B_SP=$TWX_SERVER_PORT B_LP=$TWX_LISTEN_PORT B_SEC=$TWX_SECTORS
     B_AE=${TWX_ACCEPT_EXTERNAL:-} B_EA=${TWX_EXTERNAL_ADDRESS:-}
@@ -40,6 +49,12 @@ if [ "${TWX_NO_SNAPSHOT:-0}" != 1 ] && [ "$TWX_KEEP_DATA" != 1 ] && [ -f /opt/tw
     [ "$TWX_BUILD" = "$B_BUILD" ] && [ "$TWX_DB" = "$B_DB" ] && [ "$TWX_SERVER_PORT" = "$B_SP" ] &&
     [ "$TWX_LISTEN_PORT" = "$B_LP" ] && [ "$TWX_SECTORS" = "$B_SEC" ] &&
     [ "$TWX_ACCEPT_EXTERNAL" = "$B_AE" ] && [ "$TWX_EXTERNAL_ADDRESS" = "$B_EA" ] ) 2>/dev/null && use_snap=1
+  # a login variant is only usable when its baked values equal the requested ones
+  if [ "$use_snap" = 1 ] && [ -n "$login_slug" ]; then
+    [ -f "$snap/login.env" ] && ( . "$snap/login.env"
+      [ "$B_NAME" = "$TWX_LOGIN_NAME" ] && [ "$B_PASS" = "${TWX_LOGIN_PASSWORD:-}" ] && [ "$B_GAME" = "${TWX_LOGIN_GAME:-}" ] &&
+      [ "$B_SCRIPT" = "${TWX_LOGIN_SCRIPT:-Login.ts}" ] ) 2>/dev/null || use_snap=0
+  fi
 fi
 if [ "$use_snap" = 1 ]; then
   cp -a "$snap"/data/. data/ && cp -a "$snap/TWX2401.dat" "$snap/twxp.cfg" . && log "restored baked program state ($TWX_SERVER_HOST)"
