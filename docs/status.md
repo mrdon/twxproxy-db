@@ -176,3 +176,13 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | macOS open items | open | font choice (Arial Narrow is the only face with 0 clipped captions), where the `.app` keeps its data, signing and notarisation, no Alt mnemonics on Cocoa |
 | T7 with the GUI | 220 of 220 through the Qt6 GUI under Xvfb, provisioned through the real Setup form | `make verify-gui` (orchestrator run on `4189ae1`; worker runs `test-results/phase4/gui-live-2`, `-3`); `make verify-gui-scripts` trader, explorer and hostile 15 of 15 (worker run `gui-live-scripts-3`); bot, planet and steal scenarios not yet run through the GUI |
 | Phase 4 verifier | not started | |
+
+## Fuzzer findings fixed (2026-11-29)
+
+| Item | Result | Evidence |
+|---|---|---|
+| Four findings (`tests/fuzz/regressions/`) | same on both sides, stable 3/3 | `python3 tests/fuzz/fuzz.py --run replay --jobs 2 --replay tests/fuzz/regressions/*.ts` |
+| Oracle probes behind the rules | INI (255 bytes, 40 cases), file names (271 scripts), paths (11), masks (36), huge counts (68) | generators and outputs in `out/probes/` (not committed); rules in `docs/decisions.md` 2026-11-29 |
+| Tier 2 | green | `make check-full` (JOBS=2): unit linux + win64 under Wine, 14/14 replay goldens, GUI replays identical, T4 GUI pass |
+| Fuzz seed 20261129, 3000 | 19 differ, 8 buckets: 2 class 2 (oracle AV on compile; oracle stall on huge `repeat`), 6 single scripts not reproduced | `test-results/fuzz/s20261129-n3000/`; the unreproduced ones follow an oracle-only restart after the `repeat` stall and match when rerun in order (`out/probes/cluster_run.py`) |
+| Fuzz seed 7340117, 3000 | 22 differ, 10 buckets: same 2 class 2, 8 single scripts not reproduced (same cause) | `test-results/fuzz/s7340117-n3000/` (machine under heavy load: 4.9 scripts/s) |
