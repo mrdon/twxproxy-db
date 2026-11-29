@@ -29,7 +29,11 @@ $ParkX = $VS.Right - 20; $ParkY = [int]($VS.Top + $VS.Height / 2)
 $PopX = 40; $PopY = 40        # the tray popup opens at the cursor: top-left, like Wine's tray stub
 [void][G]::AllowSetForegroundWindow(-1)
 
-function Fail([string]$m) { $script:Failures += $m; Log "FAILED: $m" }
+function Fail([string]$m) {
+  $script:Failures += $m; Log "FAILED: $m"
+  try { $n = $script:Failures.Count; [void](Full "fail-$n"); Log "  full/fail-$n.png"
+    if ($script:TwxPid) { Get-TwxTop $script:TwxPid | Where-Object { $_.Vis } | ForEach-Object { Log "  visible: $_" } } } catch { }
+}
 function Note([string]$m) { $script:Notes += $m; Log "NOTE: $m" }
 function Grab([string]$path) { [G]::Capture($path, $VS.Left, $VS.Top, $VS.Width, $VS.Height) }
 function Full([string]$id) { $f = Join-Path $FullDir "$id.png"; Grab $f; $f }
@@ -54,17 +58,23 @@ function WinShot([string]$id, [string]$title, [string]$how) {
   $w
 }
 function Base { Park; Grab $BaseFile }
-function MenuShot([string]$id, [string]$title, [string]$how) {
+function MenuShot([string]$id, [string]$title, [string]$how, [long]$withWin = 0) {
+  # crop = what changed against the base shot, looked for only around the popup menu windows (and
+  # the window that owns a menu bar): other windows on the runner desktop (its console) keep changing
   Start-Sleep -Milliseconds 900
   $f = Full $id
-  $tb = [G]::TaskbarRect()
-  if ($tb) { $tb = @(($tb[0] - $VS.Left), ($tb[1] - $VS.Top), ($tb[2] - $VS.Left), ($tb[3] - $VS.Top)) }
-  $box = [G]::DiffBox($BaseFile, $f, $tb)
-  $menus = Menu-Windows $script:TwxPid | ForEach-Object { "($($_.L),$($_.T),$($_.R),$($_.B))" }
+  $rs = @(Menu-Windows $script:TwxPid | ForEach-Object { , @($_.L, $_.T, $_.R, $_.B) })
+  if ($withWin) { $rs += , ([G]::Frame($withWin)) }
+  if (-not $rs.Count) { Fail "${id}: no popup menu visible"; Record $id $title $null $how $false; return }
+  $u = @(($rs | ForEach-Object { $_[0] } | Measure-Object -Minimum).Minimum, ($rs | ForEach-Object { $_[1] } | Measure-Object -Minimum).Minimum,
+         ($rs | ForEach-Object { $_[2] } | Measure-Object -Maximum).Maximum, ($rs | ForEach-Object { $_[3] } | Measure-Object -Maximum).Maximum)
+  $lim = [int[]]@(($u[0] - $VS.Left - 8), ($u[1] - $VS.Top - 8), ($u[2] - $VS.Left + 8), ($u[3] - $VS.Top + 8))
+  $box = [G]::DiffBox($BaseFile, $f, $lim)
+  $menus = ($rs | ForEach-Object { "($($_ -join ','))" }) -join ' '
   if (-not $box) { Fail "${id}: nothing changed against the base shot"; Record $id $title $null $how $false; return }
   [G]::Crop($f, (Join-Path $script:OutDir "$id.png"), $box[0], $box[1], $box[2], $box[3])
-  Record $id $title $box "$how; popup menu windows: $($menus -join ' ')"
-  Log "menushot $id $($box -join ',') menus: $($menus -join ' ')"
+  Record $id $title $box "$how; popup menu windows: $menus"
+  Log "menushot $id $($box -join ',') menus: $menus"
 }
 
 # ---------------------------------------------------------------- tray icon and its popup menu
@@ -92,7 +102,7 @@ function Tray-Open {
   [void][G]::PostMessage([IntPtr]$script:Tray.H, [uint32]$script:Tray.Msg, [IntPtr]$script:Tray.Id, [IntPtr]0x205)  # WM_RBUTTONUP
   $m = $null
   for ($i = 0; $i -lt 30 -and -not $m; $i++) { Start-Sleep -Milliseconds 100; $m = Menu-Windows $script:TwxPid | Select-Object -First 1 }
-  if (-not $m) { Fail 'tray popup did not open'; return $null }
+  if (-not $m) { Fail 'tray popup did not open'; Menu-Close; return $null }
   Park
   Start-Sleep -Milliseconds 400
   $m
@@ -122,7 +132,7 @@ function Tray-Item($m, [string]$key) {
 function Center($it) { @([int](($it.L + $it.R) / 2), [int](($it.T + $it.B) / 2)) }
 function Menu-Sub([string]$key) {       # open the tray popup and hover KEY's submenu; returns the submenu window
   $m = Tray-Open; if (-not $m) { return $null }
-  $it = Tray-Item $m $key; if (-not $it) { return $null }
+  $it = Tray-Item $m $key; if (-not $it) { Menu-Close; return $null }
   $before = @(Menu-Windows $script:TwxPid | ForEach-Object { $_.H })
   $c = Center $it; [void][G]::SetCursorPos(($it.L + 30), $c[1])
   $sub = $null
@@ -131,18 +141,18 @@ function Menu-Sub([string]$key) {       # open the tray popup and hover KEY's su
     $sub = Menu-Windows $script:TwxPid | Where-Object { $before -notcontains $_.H } | Select-Object -First 1
   }
   Start-Sleep -Milliseconds 800
-  if (-not $sub) { Fail "submenu of '$key' did not open" }
+  if (-not $sub) { Fail "submenu of '$key' did not open"; Menu-Close }
   $sub
 }
 function Menu-Click([string]$key) {
   $m = Tray-Open; if (-not $m) { return }
-  $it = Tray-Item $m $key; if (-not $it) { return }
+  $it = Tray-Item $m $key; if (-not $it) { Menu-Close; return }
   $c = Center $it; [G]::Click($c[0], $c[1], $false); Log "tray > $key"; Start-Sleep -Milliseconds 600
 }
 function Menu-SubClick([string]$key, [string]$text, [int]$fallbackIndex) {
   $sub = Menu-Sub $key; if (-not $sub) { return }
   $it = Menu-Find $sub $text { param($items) $r = @($items | Where-Object { -not $_.Sep }); if ($fallbackIndex -lt 0) { $r[$r.Count - 1] } else { $r[$fallbackIndex] } }
-  if (-not $it) { return }
+  if (-not $it) { Menu-Close; return }
   $c = Center $it; [void][G]::SetCursorPos($c[0], ($sub.T + 4)); Start-Sleep -Milliseconds 200
   [G]::Click($c[0], $c[1], $false); Log "tray > $key > $text"; Start-Sleep -Milliseconds 600
 }
@@ -204,6 +214,8 @@ function Save-ProgFiles([string]$label) {
 Log "mode=$Mode exe=$Exe progdir=$ProgDir"
 Log ("session: user={0} sessionId={1} interactive={2}" -f $env:USERNAME, (Get-Process -Id $PID).SessionId, [Environment]::UserInteractive)
 Log ("screen: {0}; os: {1}" -f $VS, [Environment]::OSVersion.VersionString)
+# the runner's own console window sits on the desktop: minimize everything before the program starts
+try { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1 } catch { Log "MinimizeAll failed: $_" }
 $dbg = New-Object DbgCapture (Join-Path $script:OutDir 'debugstring.txt'); $dbg.Start()
 if (Test-Path $ProgDir) { Remove-Item $ProgDir -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $ProgDir 'scripts') | Out-Null
@@ -303,7 +315,7 @@ if ($hw) {
   $bar = [G]::BarMenu($hw.H)
   $vi = @([G]::Items($bar, $hw.H)) | Select-Object -First 1
   Log "History menu bar item: $vi"
-  if ($vi) { $c = Center $vi; [G]::Click($c[0], $c[1], $false); MenuShot history-menu-view History 'History: main menu View dropped down'; Menu-Close }
+  if ($vi) { $c = Center $vi; [G]::Click($c[0], $c[1], $false); MenuShot history-menu-view History 'History: main menu View dropped down' $hw.H; Menu-Close }
   else { Fail 'History: no menu bar' }
   [void](Click-Button $hw.H '&Close' 'History close')
   if (Find-Title $script:TwxPid 'History') { Log 'History still open: WM_CLOSE'; [Win]::Close($hw.H) }

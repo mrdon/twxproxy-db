@@ -70,8 +70,9 @@ public static class G {
     for (int i = 0; i < n; i++) {
       MenuItemInfo2 it = new MenuItemInfo2(); it.Index = i;
       uint st = GetMenuState(m, (uint)i, 0x400);
-      it.Sep = (st & 0x800) != 0; it.OwnerDraw = (st & 0x100) != 0;
       it.Sub = GetSubMenu(m, i) != IntPtr.Zero;
+      // for a submenu the high byte of the state is its item count, so MF_SEPARATOR is only valid without one
+      it.Sep = !it.Sub && (st & 0x800) != 0; it.OwnerDraw = (st & 0x100) != 0;
       StringBuilder sb = new StringBuilder(256); GetMenuString(m, (uint)i, sb, 256, 0x400); it.Text = sb.ToString();
       RECT r; if (GetMenuItemRect((IntPtr)wnd, m, (uint)i, out r)) { it.L = r.L; it.T = r.T; it.R = r.R; it.B = r.B; }
       l.Add(it);
@@ -130,8 +131,8 @@ public static class G {
       using (Bitmap c = s.Clone(r, s.PixelFormat)) c.Save(outp, ImageFormat.Png);
     }
   }
-  // bounding box (x y w h) of the pixels that differ between two screenshots, ignoring one rectangle (the taskbar)
-  public static int[] DiffBox(string a, string b, int[] ignore) {
+  // bounding box (x y w h) of the pixels that differ between two screenshots, inside the rectangle `limit` (l t r b)
+  public static int[] DiffBox(string a, string b, int[] limit) {
     using (Bitmap x = new Bitmap(a)) using (Bitmap y = new Bitmap(b)) {
       int w = Math.Min(x.Width, y.Width), h = Math.Min(x.Height, y.Height);
       BitmapData dx = x.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
@@ -142,7 +143,7 @@ public static class G {
       int sx = dx.Stride / 4, sy = dy.Stride / 4;
       int x0 = w, y0 = h, x1 = -1, y1 = -1;
       for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-        if (ignore != null && i >= ignore[0] && i < ignore[2] && j >= ignore[1] && j < ignore[3]) continue;
+        if (limit != null && (i < limit[0] || i >= limit[2] || j < limit[1] || j >= limit[3])) continue;
         if (px[j * sx + i] != py[j * sy + i]) { if (i < x0) x0 = i; if (j < y0) y0 = j; if (i > x1) x1 = i; if (j > y1) y1 = j; }
       }
       if (x1 < 0) return null;
