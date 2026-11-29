@@ -160,9 +160,9 @@ end;
 
 // port-plan Phase 3: XDG (Linux) / Application Support (macOS) as an option (twxpd --user-data)
 procedure TTestTWXPlat.TestUserDataDir;
+{$IFDEF UNIX}
 var
   Dir: string;
-{$IFDEF UNIX}
   St: Stat;
 {$ENDIF}
 begin
