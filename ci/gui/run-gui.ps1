@@ -1,5 +1,5 @@
 # T8 GUI session on a native Windows desktop: the same steps and screenshot ids as
-# tests/gui/gui_session.sh (Linux/Wine harness), for the port's twxproxy.exe or the original twxp.exe.
+# tests/gui/gui_session.sh (Linux/Wine harness), for the port's twxp.exe or the original twxp.exe.
 #   phase 1: empty program dir -> welcome box -> Setup in new-game mode, create `test`
 #            (127.0.0.1:2002 = tests/gui/fake_server.py, listen 2300, 1000 sectors) -> terminal
 #            session through the proxy (banner, $, c, relay, latency) -> exit via the tray menu
