@@ -38,6 +38,8 @@ type
     procedure TestSetStringsTextDelphi;
     procedure TestLoadTextFileRawBytes;
     procedure TestLoadTextFileMissing;
+    procedure TestErrorTextsAsWindows;
+    procedure TestFindOrderAsNtfs;
     procedure TestResolvePathIsIdentityOnWindows;
   end;
 
@@ -45,6 +47,24 @@ implementation
 
 uses
   TWXFiles;
+
+// the message the RTL gives an EInOutError of this InOutRes code
+function EInOutErrorText(Code: Integer): string;
+var
+  F: File;
+begin
+  Result := '';
+  AssignFile(F, '');
+  try
+    InOutRes := Code;
+    {$I+}
+    Reset(F, 1); // raises the pending error before doing anything
+  except
+    on E: EInOutError do
+      Result := E.Message;
+  end;
+  InOutRes := 0;
+end;
 
 procedure DeleteTree(const Dir: string);
 var
@@ -262,6 +282,106 @@ begin
   finally
     L.Free;
   end;
+end;
+
+function OpenMsg(const FileName: string): string;
+var
+  L: TStringList;
+begin
+  Result := '';
+  L := TStringList.Create;
+  try
+    try
+      LoadTextFile(L, FileName);
+    except
+      on E: Exception do
+        Result := E.ClassName + ': ' + E.Message;
+    end;
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TTestTWXFiles.TestErrorTextsAsWindows;
+var
+  L: TStringList;
+  Msg, P: string;
+  F: File;
+begin
+  // the oracle: `Script compilation error: Cannot open file "C:\TWX27\NoSuchScript_xyz". File not found`
+  P := ResolvePath(FRoot + '\NoSuchScript_xyz');
+  AssertEquals('EFOpenError: Cannot open file "' + ExpandFileName(P) + '". File not found', OpenMsg(P));
+  P := ResolvePath(FRoot + '\nodir\x.ts');
+  AssertEquals('EFOpenError: Cannot open file "' + ExpandFileName(P) + '". Path not found', OpenMsg(P));
+  // a directory: CreateFile fails with ERROR_ACCESS_DENIED
+  P := ResolvePath(FRoot + '\scripts');
+  AssertEquals('EFOpenError: Cannot open file "' + ExpandFileName(P) + '". Access denied', OpenMsg(P));
+  // TStrings.SaveToFile into a missing directory
+  L := TStringList.Create;
+  try
+    L.Add('x');
+    Msg := '';
+    P := ResolvePath(FRoot + '\nodir\out.txt');
+    try
+      SaveTextFile(L, P);
+    except
+      on E: EFCreateError do
+        Msg := E.Message;
+    end;
+    AssertEquals('Cannot create file "' + P + '". Path not found', Msg);
+  finally
+    L.Free;
+  end;
+  // EInOutError ({$I+} Reset of a missing file): Delphi's InOutError text
+  Msg := '';
+  AssignFile(F, ResolvePath(FRoot + '\missing.bin'));
+  try
+    {$I+}
+    Reset(F, 1);
+    CloseFile(F);
+  except
+    on E: EInOutError do
+      Msg := E.Message;
+  end;
+  AssertEquals('File not found', Msg);
+  AssertEquals('Delphi''s SAccessDenied', 'File access denied', EInOutErrorText(5));
+  AssertEquals('Delphi''s SEndOfFile', 'Read beyond end of file', EInOutErrorText(100));
+  AssertEquals('File not found', WinErrorMessage(2));
+  AssertEquals('Path not found', WinErrorMessage(3));
+  AssertEquals('Too many open files', WinErrorMessage(4));
+  AssertEquals('Access denied', WinErrorMessage(5));
+  AssertEquals('Sharing violation', WinErrorMessage(32));
+  AssertEquals('Disk full', WinErrorMessage(112));
+end;
+
+procedure TTestTWXFiles.TestFindOrderAsNtfs;
+var
+  SR: TSearchRec;
+  Got: string;
+  Names: array of string;
+  I: Integer;
+begin
+  SkipOnWindows;
+  ForceDirectories(FRoot + '/order/Include');
+  Names := ['b.ts', 'A.ts', '_x.ts', '-y', '1z', 'ck_a', '.hid', 'zz', #$C3#$A9, 'f', 'Zed.cts', 'a~'];
+  for I := 0 to High(Names) do
+    MakeFile('order/' + Names[I], 'x');
+  Got := '';
+  if (TWXFiles.FindFirst(FRoot + '\order\*.*', faAnyFile, SR) = 0) then
+    repeat
+      Got := Got + SR.Name + '|';
+    until (TWXFiles.FindNext(SR) <> 0);
+  TWXFiles.FindClose(SR);
+  AssertEquals('.|..|-y|.hid|1z|A.ts|a~|b.ts|ck_a|f|Include|Zed.cts|zz|_x.ts|' + #$C3#$A9 + '|', Got);
+  // no directories asked for: no dot entries; the mask still applies
+  Got := '';
+  if (TWXFiles.FindFirst(FRoot + '\order\*.ts', faAnyFile and not faDirectory, SR) = 0) then
+    repeat
+      Got := Got + SR.Name + '|';
+    until (TWXFiles.FindNext(SR) <> 0);
+  TWXFiles.FindClose(SR);
+  AssertEquals('A.ts|b.ts|_x.ts|', Got);
+  AssertEquals(-1, TWXFiles.FindFirst(FRoot + '\order\*.none', faAnyFile, SR));
 end;
 
 procedure TTestTWXFiles.TestLoadTextFileMissing;

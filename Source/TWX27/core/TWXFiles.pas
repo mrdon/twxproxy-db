@@ -18,8 +18,11 @@ Shadows (list TWXFiles after SysUtils/Classes in `uses`):
   FileExists            Windows semantics on the resolved path (false for directories).
   FindFirst/FindNext/   Windows FindFirstFile semantics for a logical mask such as
   FindClose             'data\*.xdb': the directory part is resolved like ResolvePath and the
-                        name part ('*' and '?') matches case-insensitively (ASCII). Call them
-                        qualified (TWXFiles.FindFirst) so the raw-API lint can tell them apart.
+                        name part ('*' and '?') matches case-insensitively (ASCII). The entries
+                        come in FindFirstFile's order on NTFS: '.' and '..' first (when Attr has
+                        faDirectory), then case-insensitive upcase-table order ('_' after the
+                        letters), not readdir order. Call them qualified (TWXFiles.FindFirst) so
+                        the raw-API lint can tell them apart.
 
 Text loading with Delphi 2007 semantics (the original is an ANSI build):
   LoadTextFile          TStrings.LoadFromFile: raw bytes, no BOM/encoding detection, no
@@ -27,6 +30,21 @@ Text loading with Delphi 2007 semantics (the original is an ANSI build):
   SetStringsText        TStrings.SetTextStr: CR, LF and CRLF each end a line, a #0 ends the text.
   SaveTextFile          TStrings.SaveToFile on Windows: every line followed by CRLF, raw bytes,
                         fmCreate (an existing file of any case is overwritten).
+
+Error texts as the Windows original shows them (a failed open/create/read reaches the user or a
+script through E.Message):
+  OSErrorToWin          an OS error code (errno on Unix) as the Windows error code the same
+                        condition gives (ENOENT -> ERROR_FILE_NOT_FOUND, or ERROR_PATH_NOT_FOUND
+                        when a directory of the path is missing; EACCES -> ERROR_ACCESS_DENIED...)
+  WinErrorMessage       Delphi's SysErrorMessage of a Windows code (FormatMessage, trailing dots
+                        and blanks cut). Off Windows: the oracle's message table (Wine's texts:
+                        "File not found", "Path not found", "Access denied", ...)
+  OSErrorMessage        WinErrorMessage(OSErrorToWin(..)): use it wherever the original showed
+                        SysErrorMessage(GetLastError). LoadTextFile/SaveTextFile raise
+                        EFOpenError/EFCreateError with Delphi's texts ('Cannot open file "%s". %s',
+                        'Cannot create file "%s". %s'), and at start-up the RTL's EInOutError,
+                        EFOpenError and EFCreateError texts are set to Delphi 2007's ('File access
+                        denied', 'Read beyond end of file', 'Disk full', 'Invalid numeric input').
 
 Text files written with WriteLn, as on Windows (the original always writes CRLF):
   UseCRLF               after Append/Rewrite of a TextFile: WriteLn ends lines with CRLF. Nothing
@@ -66,6 +84,10 @@ procedure SaveTextFile(List: TStrings; const FileName: string);
 
 procedure UseCRLF(var F: Text);
 
+function OSErrorToWin(OSError: Integer; const RealPath: string = ''): Integer;
+function WinErrorMessage(WinCode: Integer): string;
+function OSErrorMessage(OSError: Integer; const RealPath: string = ''): string;
+
 type
   TIniFile = class(IniFiles.TIniFile)
   public
@@ -78,6 +100,112 @@ implementation
 uses
   BaseUnix;
 {$ENDIF}
+
+{$IFDEF UNIX}
+function OSErrorToWin(OSError: Integer; const RealPath: string): Integer;
+var
+  Dir: string;
+begin
+  case OSError of
+    0: Result := 0;
+    ESysENOENT:
+      begin
+        // Windows: a missing directory in the path is ERROR_PATH_NOT_FOUND
+        Result := 2;
+        if (RealPath <> '') then
+        begin
+          Dir := ExtractFileDir(ExcludeTrailingPathDelimiter(RealPath));
+          if (Dir <> '') and not DirectoryExists(Dir) then
+            Result := 3;
+        end;
+      end;
+    ESysENOTDIR: Result := 3;                         // ERROR_PATH_NOT_FOUND
+    ESysEMFILE, ESysENFILE: Result := 4;              // ERROR_TOO_MANY_OPEN_FILES
+    ESysEACCES, ESysEPERM, ESysEISDIR: Result := 5;   // ERROR_ACCESS_DENIED
+    ESysENOMEM: Result := 8;                          // ERROR_NOT_ENOUGH_MEMORY
+    ESysEROFS: Result := 19;                          // ERROR_WRITE_PROTECT
+    ESysEBUSY, ESysETXTBSY: Result := 32;             // ERROR_SHARING_VIOLATION
+    ESysEEXIST: Result := 80;                         // ERROR_FILE_EXISTS
+    ESysENOSPC, ESysEDQUOT: Result := 112;            // ERROR_DISK_FULL
+    ESysENAMETOOLONG: Result := 206;                  // ERROR_FILENAME_EXCED_RANGE
+    ESysENOTEMPTY: Result := 145;                     // ERROR_DIR_NOT_EMPTY
+    ESysEINVAL: Result := 87;                         // ERROR_INVALID_PARAMETER
+  else
+    Result := 1117;                                   // ERROR_IO_DEVICE
+  end;
+end;
+
+function WinErrorMessage(WinCode: Integer): string;
+begin
+  // FormatMessage texts of the oracle (Wine 10), as Delphi's SysErrorMessage returns them
+  case WinCode of
+    0: Result := 'Success';
+    1: Result := 'Invalid function';
+    2: Result := 'File not found';
+    3: Result := 'Path not found';
+    4: Result := 'Too many open files';
+    5: Result := 'Access denied';
+    8: Result := 'Not enough memory';
+    15: Result := 'Invalid drive';
+    19: Result := 'Write protected';
+    21: Result := 'Not ready';
+    32: Result := 'Sharing violation';
+    33: Result := 'Lock violation';
+    39: Result := 'Disk full';
+    80: Result := 'File exists';
+    82: Result := 'Cannot create';
+    87: Result := 'Invalid parameter';
+    112: Result := 'Disk full';
+    123: Result := 'Invalid name';
+    145: Result := 'Directory is not empty';
+    183: Result := 'File already exists';
+    206: Result := 'File name is too long';
+    267: Result := 'Directory name invalid';
+    1117: Result := 'I/O device error';
+  else
+    Result := '';
+  end;
+end;
+{$ELSE}
+function OSErrorToWin(OSError: Integer; const RealPath: string): Integer;
+begin
+  Result := OSError;
+end;
+
+function WinErrorMessage(WinCode: Integer): string;
+var
+  Len: Integer;
+begin
+  // Delphi 2007 SysErrorMessage: FormatMessage, then trailing #0..#32 and '.' are cut
+  Result := SysUtils.SysErrorMessage(WinCode);
+  Len := Length(Result);
+  while (Len > 0) and ((Result[Len] <= #32) or (Result[Len] = '.')) do
+    Dec(Len);
+  SetLength(Result, Len);
+end;
+{$ENDIF}
+
+function OSErrorMessage(OSError: Integer; const RealPath: string): string;
+begin
+  Result := WinErrorMessage(OSErrorToWin(OSError, RealPath));
+end;
+
+// Delphi 2007's texts for the RTL exceptions core lets reach the user (SysConst, RTLConsts)
+function DelphiResourceString(Name, Value: AnsiString; Hash: Longint; Arg: Pointer): AnsiString;
+var
+  N: string;
+begin
+  N := LowerCase(Name);
+  if (Pos('.', N) > 0) then
+    N := Copy(N, LastDelimiter('.', N) + 1, Length(N));
+  if (N = 'saccessdenied') then Result := 'File access denied'
+  else if (N = 'sendoffile') then Result := 'Read beyond end of file'
+  else if (N = 'sdiskfull') then Result := 'Disk full'
+  else if (N = 'sinvalidinput') then Result := 'Invalid numeric input'
+  else if (N = 'sfopenerrorex') then Result := 'Cannot open file "%s". %s'
+  else if (N = 'sfcreateerrorex') then Result := 'Cannot create file "%s". %s'
+  else Result := '';
+end;
 
 function IsSep(C: Char): Boolean; inline;
 begin
@@ -274,31 +402,99 @@ begin
 end;
 
 {$IFDEF UNIX}
+// The order FindFirstFile returns a directory in, on NTFS (and on the oracle's Wine): '.' and '..'
+// first, then the names in the volume's B-tree order: UTF-16 code units compared after mapping
+// through the upcase table ($UpCase), so case-insensitive and '_' after the letters. Names are
+// decoded from UTF-8 (a byte that is not valid UTF-8 counts as its Latin-1 character); the upcase
+// mapping covers ASCII and Latin-1 (others compare as they are).
+function UpcaseKey(const Name: string): UnicodeString;
+var
+  I, N, K: Integer;
+  C, B: Cardinal;
+begin
+  SetLength(Result, Length(Name));
+  N := 0;
+  I := 1;
+  while (I <= Length(Name)) do
+  begin
+    C := Ord(Name[I]);
+    K := 0;
+    if (C >= $C2) and (C <= $DF) then K := 1
+    else if (C >= $E0) and (C <= $EF) then K := 2;
+    if (K > 0) and (I + K <= Length(Name)) then
+    begin
+      C := C and ($3F shr K);
+      B := 1;
+      while (Integer(B) <= K) and ((Ord(Name[I + Integer(B)]) and $C0) = $80) do
+      begin
+        C := (C shl 6) or (Ord(Name[I + Integer(B)]) and $3F);
+        Inc(B);
+      end;
+      if (Integer(B) > K) then
+        Inc(I, K)
+      else
+        C := Ord(Name[I]);
+    end;
+    Inc(I);
+    // $UpCase for ASCII and Latin-1
+    if ((C >= Ord('a')) and (C <= Ord('z'))) or ((C >= $E0) and (C <= $FE) and (C <> $F7)) then
+      Dec(C, $20)
+    else if (C = $FF) then
+      C := $178
+    else if (C = $B5) then
+      C := $39C;
+    Inc(N);
+    Result[N] := WideChar(C);
+  end;
+  SetLength(Result, N);
+end;
+
+function CompareNtfs(const A, B: string): Integer;
+var
+  KA, KB: UnicodeString;
+  I, N: Integer;
+begin
+  KA := UpcaseKey(A);
+  KB := UpcaseKey(B);
+  N := Length(KA);
+  if (Length(KB) < N) then
+    N := Length(KB);
+  for I := 1 to N do
+    if (KA[I] <> KB[I]) then
+      Exit(Ord(KA[I]) - Ord(KB[I]));
+  Result := Length(KA) - Length(KB);
+  if (Result = 0) then
+    Result := CompareStr(A, B); // names equal but for case (not possible on NTFS): byte order
+end;
+
 type
+  // one open search: every matching entry, in Windows order; FindNext hands them out
   TFindState = class
-    Handle: PtrUInt; // TSearchRec.FindHandle of the search it belongs to
-    Mask: string;
+    Recs: array of TSearchRec;
+    Next: Integer;
   end;
 
 var
-  FindStates: TList; // open searches
+  FindStates: TList; // open searches (TSearchRec.FindHandle is the TFindState)
 
 function FindStateIndex(const Rslt: TSearchRec): Integer;
 begin
   if (FindStates <> nil) then
-    for Result := 0 to FindStates.Count - 1 do
-      if (TFindState(FindStates[Result]).Handle = PtrUInt(Rslt.FindHandle)) then
-        Exit;
-  Result := -1;
+    Result := FindStates.IndexOf(Rslt.FindHandle)
+  else
+    Result := -1;
 end;
+
 {$ENDIF}
 
 function FindFirst(const Path: string; Attr: LongInt; out Rslt: TSearchRec): LongInt;
 {$IFDEF UNIX}
 var
-  I: Integer;
+  I, J, N: Integer;
   Dir, Mask: string;
   State: TFindState;
+  R, T: TSearchRec;
+  Info: TSearchRec;
 begin
   I := Length(Path);
   while (I > 0) and not IsSep(Path[I]) do
@@ -311,21 +507,70 @@ begin
     Dir := Dir + '/';
   Mask := Copy(Path, I + 1, Length(Path));
 
-  Result := SysUtils.FindFirst(Dir + '*', Attr, Rslt);
-  while (Result = 0) and not MatchesMask(Rslt.Name, Mask) do
-    Result := SysUtils.FindNext(Rslt);
-
-  if (Result = 0) then
+  State := TFindState.Create;
+  N := 0;
+  // '.' and '..' first (FindFirstFile on any directory but a volume root)
+  if ((Attr and faDirectory) <> 0) and (ExpandFileName(Dir + '.') <> '/') then
   begin
-    State := TFindState.Create;
-    State.Handle := PtrUInt(Rslt.FindHandle);
-    State.Mask := Mask;
-    if (FindStates = nil) then
-      FindStates := TList.Create;
-    FindStates.Add(State);
-  end
-  else
-    SysUtils.FindClose(Rslt); // Windows: a failed FindFirst leaves nothing to close
+    FillChar(Info, SizeOf(Info), 0);
+    if (SysUtils.FindFirst(Dir + '.', faAnyFile or faDirectory, Info) = 0) then
+    begin
+      for J := 0 to 1 do
+      begin
+        R := Info;
+        R.FindHandle := nil;
+        if (J = 0) then R.Name := '.' else R.Name := '..';
+        R.Attr := faDirectory;
+        if MatchesMask(R.Name, Mask) then
+        begin
+          SetLength(State.Recs, N + 1);
+          State.Recs[N] := R;
+          Inc(N);
+        end;
+      end;
+    end;
+    SysUtils.FindClose(Info);
+  end;
+  J := N;
+  if (SysUtils.FindFirst(Dir + '*', Attr, R) = 0) then
+    repeat
+      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask) then
+      begin
+        SetLength(State.Recs, N + 1);
+        State.Recs[N] := R;
+        State.Recs[N].FindHandle := nil;
+        Inc(N);
+      end;
+    until (SysUtils.FindNext(R) <> 0);
+  SysUtils.FindClose(R);
+  // insertion sort of the names after the dot entries (directories are small)
+  for I := J + 1 to N - 1 do
+  begin
+    T := State.Recs[I];
+    J := I - 1;
+    while (J >= 0) and (State.Recs[J].Name <> '.') and (State.Recs[J].Name <> '..')
+      and (CompareNtfs(State.Recs[J].Name, T.Name) > 0) do
+    begin
+      State.Recs[J + 1] := State.Recs[J];
+      Dec(J);
+    end;
+    State.Recs[J + 1] := T;
+  end;
+
+  if (N = 0) then
+  begin
+    State.Free;
+    FillChar(Rslt, SizeOf(Rslt), 0);
+    Result := -1; // Windows: a failed FindFirst leaves nothing to close
+    Exit;
+  end;
+  if (FindStates = nil) then
+    FindStates := TList.Create;
+  FindStates.Add(State);
+  Rslt := State.Recs[0];
+  Rslt.FindHandle := State;
+  State.Next := 1;
+  Result := 0;
 end;
 {$ELSE}
 begin
@@ -337,16 +582,18 @@ function FindNext(var Rslt: TSearchRec): LongInt;
 {$IFDEF UNIX}
 var
   I: Integer;
-  Mask: string;
+  State: TFindState;
 begin
   I := FindStateIndex(Rslt);
   if (I < 0) then
-    Mask := '*'
-  else
-    Mask := TFindState(FindStates[I]).Mask;
-  repeat
-    Result := SysUtils.FindNext(Rslt);
-  until (Result <> 0) or MatchesMask(Rslt.Name, Mask);
+    Exit(-1);
+  State := TFindState(FindStates[I]);
+  if (State.Next >= Length(State.Recs)) then
+    Exit(-1);
+  Rslt := State.Recs[State.Next];
+  Rslt.FindHandle := State;
+  Inc(State.Next);
+  Result := 0;
 end;
 {$ELSE}
 begin
@@ -365,7 +612,7 @@ begin
     TFindState(FindStates[I]).Free;
     FindStates.Delete(I);
   end;
-  SysUtils.FindClose(F);
+  F.FindHandle := nil;
 end;
 {$ELSE}
 begin
@@ -446,7 +693,9 @@ begin
   if (H = THandle(-1)) then
   begin
     Err := GetLastOSError;
-    raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(Real), SysErrorMessage(Err)]);
+    if DirectoryExists(Real) then
+      Err := {$IFDEF UNIX}ESysEISDIR{$ELSE}5{$ENDIF}; // Windows: ERROR_ACCESS_DENIED
+    raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(Real), OSErrorMessage(Err, Real)]);
   end;
 
   try
@@ -464,20 +713,32 @@ end;
 
 procedure SaveTextFile(List: TStrings; const FileName: string);
 var
+  Real: string;
+  H: THandle;
+  Err: Integer;
   S: string;
   I: Integer;
-  Stream: TFileStream;
+  Stream: THandleStream;
 begin
   // Delphi 2007 TStrings.GetTextStr with sLineBreak = CRLF (the Windows original)
   S := '';
   for I := 0 to List.Count - 1 do
     S := S + List[I] + #13#10;
-  Stream := TFileStream.Create(ResolvePath(FileName), fmCreate);
+  // TFileStream.Create(fmCreate): EFCreateError with Delphi's text
+  Real := ResolvePath(FileName);
+  H := FileCreate(Real);
+  if (H = THandle(-1)) then
+  begin
+    Err := GetLastOSError;
+    raise EFCreateError.CreateFmt('Cannot create file "%s". %s', [Real, OSErrorMessage(Err, Real)]);
+  end;
+  Stream := THandleStream.Create(H);
   try
     if (Length(S) > 0) then
       Stream.WriteBuffer(Pointer(S)^, Length(S));
   finally
     Stream.Free;
+    FileClose(H);
   end;
 end;
 
@@ -526,5 +787,9 @@ begin
     FileClose(H);
   end;
 end;
+
+initialization
+  SetUnitResourceStrings('sysconst', @DelphiResourceString, nil);
+  SetUnitResourceStrings('rtlconsts', @DelphiResourceString, nil);
 
 end.
