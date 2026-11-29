@@ -37,6 +37,8 @@ type
     procedure FormCreate(Sender: TObject);
   private
     { Private declarations }
+  protected
+    procedure DoShow; override;
   public
     { Public declarations }
   end;
@@ -54,6 +56,17 @@ procedure TfrmLicense.FormCreate(Sender: TObject);
 begin
   Left := (Screen.Width div 2) - (Width div 2);
   Top := (Screen.Height div 2) - (Height div 2);
+end;
+
+procedure TfrmLicense.DoShow;
+begin
+  inherited;
+  // Port: the original opens with the text scrolled to its end ("END OF TERMS AND CONDITIONS",
+  // test-results/phase4/reference/license.png): the Windows edit control shows the caret, which
+  // the VCL leaves at the end of the streamed text. The LCL memos open at the top; put the caret
+  // at the end, which scrolls it into view.
+  memLicense.SelStart := Length(memLicense.Text);
+  memLicense.SelLength := 0;
 end;
 
 end.
