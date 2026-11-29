@@ -120,7 +120,7 @@ class Script:
 
 
 class RawScript(Script):
-    """A hand-written script (tests/fuzz/findings/*.ts): wREPRO and REPRO are the placeholders, and the
+    """A hand-written script (tests/fuzz/findings/*.ts, regressions/*.ts): wREPRO and REPRO are the placeholders, and the
     work directory gets sub\\in3.txt as the generated scripts' does."""
 
     def __init__(self, path):
@@ -543,7 +543,7 @@ def main(argv):
     ap.add_argument("--no-minimize", action="store_true")
     ap.add_argument("--max-buckets", type=int, default=40)
     ap.add_argument("--keep-work", action="store_true")
-    ap.add_argument("--replay", nargs="+", metavar="TS", help="run these reproducers (findings/*.ts) 3x on both sides")
+    ap.add_argument("--replay", nargs="+", metavar="TS", help="run these reproducers (findings/*.ts, regressions/*.ts) 3x on both sides")
     a = ap.parse_args(argv)
     jobs = max(1, min(a.jobs, 6))
     run = a.run or "s%s-n%d%s" % (a.seed, a.count, "-plant" if a.plant else "")

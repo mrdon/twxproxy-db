@@ -16,9 +16,12 @@ Results go to `test-results/fuzz/<run>/` (gitignored):
 
 Work files are kept in `out/fuzz/<run>/` with `FUZZ_ARGS=--keep-work`.
 
-`findings/*.ts` are the confirmed reproducers of port differences (class 1 below). In them, `wREPRO`
-is the script's work directory and `REPRO` is the per-copy key. To run them 3 times on both sides and print both outputs:
+`findings/*.ts` are the confirmed reproducers of port differences that are still open (class 1
+below); `regressions/*.ts` are those of fixed ones, kept to show they stay fixed (both sides must print
+the same). In them, `wREPRO` is the script's work directory and `REPRO` is the per-copy key. To run them
+3 times on both sides and print both outputs:
 
+    python3 tests/fuzz/fuzz.py --run replay --jobs 2 --replay tests/fuzz/regressions/*.ts
     python3 tests/fuzz/fuzz.py --run replay --jobs 2 --replay tests/fuzz/findings/*.ts
 
 ## How it works
