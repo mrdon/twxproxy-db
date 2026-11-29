@@ -98,7 +98,7 @@ def provision(target, out, external, name='test', host='gameserver', port='23', 
     """twx-provision mode A, through the port's Setup form.
     login (live tests, tests/gui/live_gui_proxy.py): dict name/password/game/use_login/script = the stored login of the
     prepared player, typed into the same Server-tab fields the oracle's twx-provision fills (tab order after Sectors:
-    Use login script, Script, Login Name, Password, Game)."""
+    Use login script, Script (only while that box is checked), Login Name, Password, Game)."""
     w = wait_win('Information', 3)       # welcome box (only when data\\ is missing)
     if w:
         xdo('windowactivate', '--sync', w)
@@ -120,9 +120,10 @@ def provision(target, out, external, name='test', host='gameserver', port='23', 
         key('Tab')                       # [ ] Use login script
         if login.get('use_login'):
             key('space')
-        key('Tab')                       # Script
-        if login.get('script'):
-            key('ctrl+a'); typ(login['script'])
+        if login.get('use_login'):       # the Script edit is disabled (skipped by Tab) until the box is checked
+            key('Tab')                   # Script
+            if login.get('script'):
+                key('ctrl+a'); typ(login['script'])
         key('Tab', 'ctrl+a'); typ(login['name'])
         key('Tab', 'ctrl+a')
         if login.get('password'):
