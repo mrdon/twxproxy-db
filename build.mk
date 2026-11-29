@@ -5,7 +5,8 @@
 #
 #   make -f build.mk all      twxc (the product: full core) and twxc-lite (shim cross-check), twxpd,
 #                             twxdump for linux-x86_64 and win64
-#   make -f build.mk test     core lint, FPCUnit tests (incl. T4), T1 (twxc and twxc-lite),
+#   make -f build.mk test     core lint, FPCUnit tests (incl. T4; TestGlobals also under heaptrc),
+#                             T1 (twxc and twxc-lite), port terminal probes (tests/traps),
 #                             twxpd selftest, T2 (linux-x86_64)
 #   make -f build.mk clean
 
@@ -146,6 +147,7 @@ check:
 	  "$(PY) tests/t4/check_manifest.py" \
 	  "$(TB)/twxpd$(TX) --version" \
 	  "$(TB)/twxpd$(TX) --selftest" \
+	  "$(PY) tests/traps/run_port_terminal.py --direct --bin $(TB) --out $(OUT)/traps/port-terminal" \
 	  "$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2 $(T2_STRICT_FLAG)"
 
 # T2_STRICT=1 make -f build.mk test: any skipped optional T2 input is a failure (see tests/t2/README.md)

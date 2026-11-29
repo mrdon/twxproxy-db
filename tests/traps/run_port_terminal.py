@@ -17,7 +17,7 @@ session B master probemasterb.cts (session_b.py) compiled by the port's twxc, pr
 program directory, data\\probe.xdb from `twxdump create ... 1000` (server port 2002, listen port 2300,
 game ' ', as run_probes.sh). Then `twxpd probe.xdb /script probemasterb.cts` (the original's command
 line) runs there on the real clock (no probe reads it) and term_client.py connects. Each probe has its
-own session, as each oracle capture came from its own run_probes.sh run; they run side by side, so
+own session (OUT/run/NAME/prog), as each oracle capture came from its own run_probes.sh run; they run side by side, so
 the i-th probe (i > 0) adds the original's `/p 2300+i` switch (run-time listen port only). The
 capture is split by session_b.py (as the original's) into OUT/NAME.term, result files are copied to
 OUT/NAME-*.txt, the whole capture and twxpd's stderr stay in OUT/run/NAME/. Exit status 1 when a
@@ -113,8 +113,10 @@ def run(cmd, **kw):
 
 
 def run_probe(name, bindir, outdir, port, idle):
-    d = os.path.join(outdir, "run", name)
-    shutil.rmtree(d, ignore_errors=True)
+    # the program dir is OUT/run/NAME/prog: a probe's `..\` (t_file2 C9 renames a file there) lands in
+    # the fresh OUT/run/NAME, as the oracle's lands in its fresh container's C:\
+    shutil.rmtree(os.path.join(outdir, "run", name), ignore_errors=True)
+    d = os.path.join(outdir, "run", name, "prog")
     scripts = os.path.join(d, "scripts")
     comp = os.path.join(d, "compile")
     for x in (scripts, comp, os.path.join(d, "data")):
