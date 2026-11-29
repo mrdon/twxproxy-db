@@ -50,7 +50,9 @@ class Case:
     db_exact: bool = False                               # compare the whole database (deterministic runs: the case visits the same sectors on
                                                          # both sides; set for every case except the five random walks 1_Scout, 1_Trade,
                                                          # 2_WorldTrade, 2_MassUpgrade, 2_WorldSSM, whose databases differ in 50-570 sectors
-                                                         # in honest runs; all set cases passed it in scripts-final, scripts-249789b,
+                                                         # in honest runs, 1_PortFast (its servers showed port 938 at 47% vs 46%
+                                                         # equipment in dbstrong-live-2: stock moves with game time) and
+                                                         # mombot_running (no recorded evidence yet); all set cases passed it in scripts-final, scripts-249789b,
                                                          # strong-1, strong-2 and verifier-2/scripts-out). Every case also gets the
                                                          # same-server-data rule and database-own (script_compare.check_database*)
     roam: bool = False                                   # structural, random roaming script: abstract descriptions, compare the recurring vocabulary only
@@ -218,7 +220,7 @@ def explorer_2probe(x: Ctx):
 # =====================================================================================================================
 # trader (Hauler One, 75 empty holds, 100k credits; 938 BSS <-> 394 SBB; start 124)
 # =====================================================================================================================
-@case('trader', '1_PortFast', db_exact=True, mode='structural', roam=True, timeout=600, title='Pack1 1_PortFast between 938 and 394, 3 trades, default offers (no haggling; prices drift with port regeneration: structural)')
+@case('trader', '1_PortFast', mode='structural', roam=True, timeout=600, title='Pack1 1_PortFast between 938 and 394, 3 trades, default offers (no haggling; prices drift with port regeneration: structural)')
 def trader_portfast(x: Ctx):
     x.login()
     g = game(x)
@@ -415,12 +417,89 @@ MOMBOT_END = rb'You were not found in the player database'
 
 
 @case('bot-base', 'mombot', db_exact=True, mode='structural', timeout=900, cut=(MOMBOT_END.decode(), 1),
-      title='Mombot 4.7 first start with the stored login: bot name, game settings, quit; its re-login then fails in TWGS 2.20b (it answers the name prompt with the game letter) on both proxies; run bounded at that point')
+      title='Mombot 4.7 first start after a login with ENTER at the TWGS name prompt (name typed at the game\'s own prompt): bot name, game settings, X; its re-enter only sends the game letter, so the game asks "What is your name?" and gets "A" (same on both proxies; mombot_running logs in as a TWGS user does); run bounded at that point')
 def bot_mombot(x: Ctx):
     x.login()
     x.s.run('load', x.load, 'mombot\\mombot')
     x.drive('startup', [A(rb"name of the bot\? \(one word, no spaces\)\s*> $", 'mombot\r')], until=MOMBOT_END, count=1, limit=300, stall=90)
     x.settle(4.0)
+    finish(x)
+
+
+def login_twgs_name(x: Ctx):
+    """Log in the way a TWGS user does: the name typed at TWGS's own "Please enter your name (ENTER for none):" prompt
+    (not ENTER there and the name at the game's "What is your name?"). TWGS then hands the name to the game, which no
+    longer asks for it; Mombot's exit/re-enter expects exactly that (after X it only sends the game letter, T and the
+    password)."""
+    import livelib as L
+    import twgame
+    s, c = x.s, x.c
+    who = x.scen['player']
+    s.run('menu_open', L.menu_open, c)
+
+    def connect():
+        c.send('c')
+        out = c.expect_plain(rb'Attempting to connect to: [^\n]*\n', 10)
+        c.expect_plain(rb'Connection accepted\.', 25)
+        c.expect_plain(rb'Telnet connection detected', 10)
+        return out
+    s.run('connect', connect)
+
+    def twgs_name():
+        out = c.expect_plain(rb'Please enter your name \(ENTER for none\): ', 20)
+        c.send(who['name'] + '\r')
+        return to_text(out)
+    s.run('twgs_name', twgs_name)
+    trace: list = []
+    start = s.run('login', lambda: twgame.login(c, trace=trace, name=who['name'], password=who['password']))
+    s.note(login_trace=trace, start_sector=start)
+    if start is None:
+        s.dead = True
+    return start
+
+
+# Mombot's help ends with one of 12 hints picked by getrnd (mombot50 source/commands/general/help.ts :get_hint_tips;
+# the 4.7 .cts shows different hints per run on either proxy)
+L_CMD = rb'Command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? : '
+MOMBOT_NORMS = [('MOMBOT_RANDOM_HINT', r'(?s)(Hints/Tips -+[^\n]*\n).*?(\n[ \t]*-{40,})', r'\1<HINT_TIP>\2')]
+MOMBOT_NORMS.append(('MOMBOT_TIME_KEYS', r'(Current system time - )\d{1,2}:\d{2}:\d{2} [AP]M', r'\1<CLOCK>'))
+ONE_SIDED_DOC['MOMBOT_TIME_KEYS'] = 'Mombot\'s time command sends the wall-clock time over sub-space ("Current system time - 6:19:53 PM"): the time in the keys is replaced by <CLOCK> (the two sessions run side by side, a second apart)'
+ONE_SIDED_DOC['MOMBOT_RANDOM_HINT'] ='Mombot\'s help ends with a hint it picks at random (getrnd over 12 hints, commands/general/help): the hint lines are replaced by <HINT_TIP>'
+
+
+@case('bot-base', 'mombot_running', mode='structural', timeout=900, norms=MOMBOT_NORMS,
+      title='Mombot 4.7 first start, logged in with the name at the TWGS prompt: sub-space channel 2002 set first, bot name, startup (exit and re-enter, "is ACTIVE"), then the self commands help, status, time, holo')
+def bot_mombot_running(x: Ctx):
+    login_twgs_name(x)
+    # a player who has no sub-space channel (0, as in the scenario) gets a random one from Mombot (getrnd, include/player
+    # :setsschn): tune to a fixed channel first, as a corp would (game Computer > N > 4)
+    c = x.c
+
+    def channel():
+        comp = rb'Computer command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? '
+        sett = rb'Settings command \(\?=Help\) \[Q\] '
+        c.send('C')
+        c.expect_plain(comp, 10)
+        c.send('N')
+        c.expect_plain(sett, 10)
+        c.send('4')
+        c.expect_plain(rb'Tune to which sub-space channel\? \[\d+\] ', 10)
+        c.send('2002\r')
+        out = c.expect_plain(sett, 10)
+        c.send('Q')
+        c.expect_plain(comp, 10)
+        c.send('Q')
+        c.expect_plain(L_CMD, 10)
+        return to_text(out)
+    x.s.run('subspace_channel', channel)
+    x.s.run('load', x.load, 'mombot\\mombot')
+    x.drive('startup', [A(rb"name of the bot\? \(one word, no spaces\)\s*> $", 'mombot\r')], limit=300, stall=90, quiet_end=30)
+    x.mark('commands')
+    for cmd in ('help', 'status', 'time', 'holo'):
+        x.c.send('>')
+        x.drive('prompt_%s' % cmd, [], until=rb'mombot>', limit=15, stall=15)
+        x.c.send(cmd + '\r')
+        x.drive('cmd_%s' % cmd, [], limit=40, quiet_end=8, stall=40)
     finish(x)
 
 

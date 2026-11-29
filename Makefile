@@ -23,7 +23,7 @@ UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
 .PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
-        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui golden shell \
+        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell \
         replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
@@ -106,8 +106,23 @@ verify-scripts: build ## scenario script tests, oracle vs port, one private stac
 	@for i in $(TWGS_IMAGE) $(TWX_PORT_IMAGE) $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
 	tests/harness/verify_scripts.sh $(SCRIPTS_ARGS)
 
-verify-gui: ## scripted live session through the Lazarus GUI (Phase 4)
-	@echo "verify-gui: not implemented until Phase 4"; exit 1
+# The same live comparison with the port side = the Lazarus GUI (Qt6) under Xvfb in the twxg/gui-test image, provisioned through
+# its real Setup form (tests/gui/live_gui_proxy.py, docker/compose.gui.yaml). Results: test-results/phase4/gui-live (LIVE_RESULTS=...).
+GUI_IMAGE ?= twxg/gui-test
+GUI_BUILD = $(RUN_TC) make -f build-gui.mk qt6
+GUI_PREP = @docker image inspect $(GUI_IMAGE) >/dev/null 2>&1 || docker build -t $(GUI_IMAGE) tests/gui/docker
+verify-gui: build ## T7 with the Lazarus GUI (Qt6, Xvfb) as the port: the verify-headless session and 220 checks
+	$(GUI_BUILD)
+	$(GUI_PREP)
+	@for i in $(TWGS_IMAGE) $(GUI_IMAGE) $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	PORT_KIND=gui LIVE_RESULTS=$${LIVE_RESULTS:-test-results/phase4/gui-live} tests/harness/verify_headless.sh
+
+# make verify-scripts with the GUI as the port (SCRIPTS_ARGS as there; results in test-results/phase4/gui-scripts unless VS_OUT is set)
+verify-gui-scripts: build ## scenario script tests, oracle vs the Lazarus GUI (Qt6, Xvfb)
+	$(GUI_BUILD)
+	$(GUI_PREP)
+	@for i in $(TWGS_IMAGE) $(GUI_IMAGE) $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	PORT_KIND=gui VS_OUT=$${VS_OUT:-test-results/phase4/gui-scripts} tests/harness/verify_scripts.sh $(SCRIPTS_ARGS)
 
 golden: image-twx-original ## regenerate goldens from the oracle (OWNER APPROVAL ONLY)
 	@test "$(OWNER_APPROVED)" = "yes" || { echo "Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }

@@ -7,23 +7,32 @@
 # network, volumes; no published ports) and the two sessions run CONCURRENTLY. Only the compare step needs both.
 # The shared `twx` project is never touched. JOBS=1 runs the sides one after the other (same stacks, serial).
 # Env: PAR_ID (run id; default random), JOBS, TWX_ORIG_IMAGE (oracle image), LIVE_RESULTS (default test-results/phase3/live).
+#      PORT_KIND=gui (make verify-gui): the port side is the Lazarus GUI (Qt6, out/bin/linux-x86_64/twxp-qt6) under Xvfb in
+#      the twxg/gui-test image, provisioned through its real Setup form (docker/compose.gui.yaml, tests/gui/live_gui_proxy.py);
+#      everything else, the session and the comparison, is unchanged.
 set -u
 cd "$(dirname "$0")/../.."
 . tests/harness/par.sh
 par_init verify-headless
 export HOST_UID=$(id -u) HOST_GID=$(id -g)
+PORT_KIND="${PORT_KIND:-headless}"
 LIVE="${LIVE_RESULTS:-test-results/phase3/live}"
+CF=(-f docker/compose.yaml); [ "$PORT_KIND" = gui ] && CF+=(-f docker/compose.gui.yaml)
 RUNDIR="$PWD/out/par/verify-headless/$PAR_RUN"
 mkdir -p "$RUNDIR/oracle" "$RUNDIR/port" "$LIVE/oracle" "$LIVE/port"
 # a private copy of the port binary: a concurrent `make build` replaces out/bin/... and a running twxpd then cannot execute
 # its own resolver helper ("cannot execute /opt/twxpd (deleted)" in twxpd.stderr: the formerly flaky health-port-process-output)
-cp -p out/bin/linux-x86_64/twxpd "$RUNDIR/twxpd" && export TWX_PORT_BIN="$RUNDIR/twxpd"
+if [ "$PORT_KIND" = gui ]; then
+  PORT_SRC=out/bin/linux-x86_64/twxp-qt6; cp -p "$PORT_SRC" "$RUNDIR/twxp" && export TWX_PORT_GUI_BIN="$RUNDIR/twxp"
+else
+  PORT_SRC=out/bin/linux-x86_64/twxpd; cp -p "$PORT_SRC" "$RUNDIR/twxpd" && export TWX_PORT_BIN="$RUNDIR/twxpd"
+fi
 tests/harness/stage_scripts.sh "$RUNDIR/oracle/stage-scripts" >/dev/null
 mkdir -p "$RUNDIR/port/stage-scripts" && cp -a "$RUNDIR/oracle/stage-scripts/." "$RUNDIR/port/stage-scripts/"      # each side mounts only its own dir
-{ echo "commit $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Source || echo '+dirty-Source')"; md5sum out/bin/linux-x86_64/twxpd; } > "$LIVE/port-build.txt"
+{ echo "port kind $PORT_KIND"; echo "commit $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Source || echo '+dirty-Source')"; md5sum "$PORT_SRC"; } > "$LIVE/port-build.txt"
 par_project oracle P_ORA; par_project port P_PRT
 dcs() { local proj="$1" side="$2"; shift 2; TWX_LIVE_DIR="$RUNDIR/$side" TWX_UPSTREAM=twgs-tap TWX_PORT_EXTRA_SCRIPTS=/live/stage-scripts \
-        docker compose -f docker/compose.yaml -p "$proj" "$@"; }
+        docker compose "${CF[@]}" -p "$proj" "$@"; }
 
 collect() {   # collect CONTAINER PROGDIR TMP DEST: the session ends with `$ x` (the proxy exits and saves its settings,
               # and its container stops): wait up to 30 s for that, then copy the state files out (docker cp works on a
@@ -60,6 +69,7 @@ side_port() {
     collect "$prt" /port/prog "$RUNDIR/port/prog" "$LIVE/port/data"
     docker cp "$prt":/port/out/twxpd.stdout "$LIVE/port/twxpd.stdout" 2>/dev/null
     docker cp "$prt":/port/out/twxpd.stderr "$LIVE/port/twxpd.stderr" 2>/dev/null
+    [ "$PORT_KIND" = gui ] && docker cp "$prt":/port/out/. "$LIVE/port/gui-out" 2>/dev/null   # provisioning screenshots, Xvfb/openbox log
   } >"$log" 2>&1
 }
 

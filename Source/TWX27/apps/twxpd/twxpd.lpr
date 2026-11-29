@@ -3,7 +3,7 @@ twxpd: headless TWX Proxy (port-plan §9 Phase 2/3).
 
 The program follows TWXP.dpr: InitProgram (directories, modules, settings file, the original
 command line switches), open the database, start the listener, run the start-up scripts, write
-twxp.cfg, run the event loop until the terminal menu's Exit ($ X) or SIGINT/SIGTERM, then
+twxp.cfg, run the event loop until the terminal menu's Exit ($ X) or SIGINT/SIGTERM/SIGHUP/SIGQUIT, then
 FinaliseProgram. The terminal `$` menu is the user interface; GUI actions report NotPorted.
 
   twxpd [options] [original TWXP switches]
@@ -19,7 +19,7 @@ Headless options (they stand in for the Setup form; everything else is the origi
                           name keeps its case)
   --create                if data\NAME.xdb does not exist, create it as the Setup form does
                           ("Add", then "OK": TWXDatabase.CreateDatabase with the form's header)
-  --sectors N             sectors for --create (Setup default 5000)
+  --sectors N             sectors for --create (Setup default 5000; 0..65535, the form's Word)
   --server-host HOST      server address for --create (required with --create)
   --server-port PORT      server port for --create (Setup default 2002)
   --listen-port PORT      listen port for --create (Setup default 2300), stored in the new database;
@@ -102,6 +102,7 @@ var
   OptDB: string = '';
   OptCreate: Boolean = FALSE;
   OptSectors: string = '5000';
+  OptSectorsGiven: Boolean = FALSE;
   OptServerHost: string = '';
   OptServerPort: string = '2002';
   OptListenPort: string = '2300';
@@ -584,9 +585,13 @@ end;
 
 // ----------------------------------------------------------------------- command line, signals
 
+procedure Usage; forward;
+
 function TakeOptions: Boolean;
 var
-  I: Integer;
+  I, ErrPos: Integer;
+  SectorsValue: Int64;
+  WantVersion, WantHelp: Boolean;
   A: string;
 
   function Next: string;
@@ -602,6 +607,8 @@ var
 
 begin
   Result := TRUE;
+  WantVersion := FALSE;
+  WantHelp := FALSE;
   Args := TStringList.Create;
   I := 1;
   while (I <= ParamCount) do
@@ -609,9 +616,15 @@ begin
     A := ParamStr(I);
     if (A = '--dir') then OptDir := Next
     else if (A = '--user-data') then OptUserData := TRUE
+    else if (A = '--version') then WantVersion := TRUE
+    else if (A = '--help') or (A = '-h') then WantHelp := TRUE
     else if (A = '--db') then OptDB := Next
     else if (A = '--create') then OptCreate := TRUE
-    else if (A = '--sectors') then OptSectors := Next
+    else if (A = '--sectors') then
+    begin
+      OptSectors := Next;
+      OptSectorsGiven := TRUE;
+    end
     else if (A = '--server-host') then OptServerHost := Next
     else if (A = '--server-port') then OptServerPort := Next
     else if (A = '--listen-port') then
@@ -639,6 +652,30 @@ begin
       Args.Add(A);
     Inc(I);
   end;
+  // --version and --help answer whatever else was given (--help first, as before: it needs no state)
+  if WantHelp then
+  begin
+    Usage;
+    Halt(0);
+  end;
+  if WantVersion then
+  begin
+    WriteLn('twxpd: ' + ProductIdentity + ', headless');
+    Halt(0);
+  end;
+  // FormSetup.btnSaveClick keeps the sector count in a Word (Val(tbSectors.Text, Sectors, I) with
+  // Sectors: Word; Delphi's Val refuses a value that does not fit): 0..65535. FPC's Val into a Word
+  // wraps instead, so the range is checked here, before anything is created.
+  if OptSectorsGiven then
+  begin
+    Val(OptSectors, SectorsValue, ErrPos);
+    if (ErrPos <> 0) or (SectorsValue < 0) or (SectorsValue > 65535) then
+    begin
+      WriteLn(StdErr, 'twxpd: --sectors ' + OptSectors + ': the number of sectors must be a whole ' +
+        'number from 0 to 65535 (the original''s Setup form keeps it in a Word)');
+      Halt(1);
+    end;
+  end;
   if OptCreate and (OptDB = '') then
   begin
     WriteLn(StdErr, 'twxpd: --create needs --db NAME');
@@ -665,6 +702,8 @@ begin
   Act.sa_flags := 0; // no SA_RESTART: the poll returns EINTR at once
   fpSigAction(SIGINT, @Act, nil);
   fpSigAction(SIGTERM, @Act, nil);
+  fpSigAction(SIGHUP, @Act, nil);  // terminal closed / daemon reload: a clean stop, as SIGTERM
+  fpSigAction(SIGQUIT, @Act, nil); // Ctrl+\: also a clean stop (no core dump)
   FillChar(Act, SizeOf(Act), 0);
   Act.sa_handler := SigActionHandler(SIG_IGN);
   fpSigAction(SIGPIPE, @Act, nil);
@@ -791,18 +830,8 @@ begin
   HandleResolverMode;
   PrevExitProc := ExitProc;
   ExitProc := @ReportExit;
-  if (ParamCount = 1) and (ParamStr(1) = '--version') then
-  begin
-    WriteLn('twxpd: ' + ProductIdentity + ', headless');
-    Halt(0);
-  end;
   if (ParamCount = 1) and (ParamStr(1) = '--selftest') then
     Halt(SelfTest);
-  if (ParamCount = 1) and ((ParamStr(1) = '--help') or (ParamStr(1) = '-h')) then
-  begin
-    Usage;
-    Halt(0);
-  end;
 
   TakeOptions;
   if OptUserData then
@@ -882,6 +911,16 @@ begin
       TWXGUI.ShowForm(gfSetup);
     end;
 
+  end;
+
+  // the Setup form is never run for a database that exists: say so for each option it would have used
+  if OptCreate and (TWXGUI.DatabaseName <> '') then
+  begin
+    WriteLn(StdErr, 'twxpd: --create ignored: database data\' + TWXGUI.DatabaseName +
+      '.xdb already exists (nothing is created or changed)');
+    if OptListenGiven then
+      WriteLn(StdErr, 'twxpd: --listen-port ignored: database data\' + TWXGUI.DatabaseName +
+        '.xdb already exists (use the original''s /p PORT to listen on another port)');
   end;
 
   // the Program-tab options for an existing database (Setup form opened later, then OK)

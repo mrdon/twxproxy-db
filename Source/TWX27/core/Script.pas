@@ -131,6 +131,8 @@ type
     function GetActiveBotTagLength : Integer;
     function GetActiveLoginDisabled : Boolean;
     function GetActiveLoginScript : String;
+    // port: TScript.SelfTerminate's posted notice (was TScript.NotifyTerminate)
+    procedure NotifyTerminate(Param: Pointer);
   protected
     { ITWXGlobals }
     function GetProgramDir: string;
@@ -205,6 +207,7 @@ type
     LibCmdName         : String;
     LibCmdLoaded       : TStringList;
     FSleepIndex        : Integer;
+    FTerminateID       : PtrUInt; // port: identifies the script to its posted termination notice
 
 
     function ReadByte(var CodeRef : Pointer) : Byte;
@@ -222,7 +225,6 @@ type
     function GetScriptName: string;
     procedure DelayTimerEvent(Sender : TObject);
     procedure FreeTrigger(Trigger : PTrigger);
-    procedure NotifyTerminate(Param: Pointer);
     procedure SelfTerminate;
 
   protected
@@ -293,6 +295,10 @@ uses
   TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos)
 
 {$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
+var
+  // port: the last TScript.FTerminateID handed out
+  LastTerminateID: PtrUInt = 0;
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
@@ -492,6 +498,23 @@ end;
 procedure TModInterpreter.StopByHandle(Script : TScript);
 begin
   Stop(ScriptList.IndexOf(Script));
+end;
+
+procedure TModInterpreter.NotifyTerminate(Param: Pointer);
+var
+  I : Integer;
+begin
+  // port: the original's notice was TScript.NotifyTerminate (StopByHandle(Self)), bound to the
+  // script object. When the script had been stopped (freed) before the notice ran, e.g. by Load
+  // reloading its file, it ran on the freed object: Stop(-1) (EListError; the original shows an
+  // error dialog and stalls), or it stopped a later script allocated at the same address. Owner
+  // decision 2026-11-29: the notice finds its script by ID and does nothing when it is gone.
+  for I := 0 to Count - 1 do
+    if (Scripts[I].FTerminateID = PtrUInt(Param)) then
+    begin
+      Stop(I);
+      Exit;
+    end;
 end;
 
 procedure TModInterpreter.StopAll(StopSysScripts : Boolean);
@@ -900,6 +923,8 @@ begin
   inherited Create(Owner);
 
   tscOwner := Owner;
+  Inc(LastTerminateID);
+  FTerminateID := LastTerminateID;
   FCmp := TScriptCmp.Create(tscOwner.ScriptRef);
   FWaitForActive := FALSE;
   SubStack := TStack.Create;
@@ -981,16 +1006,11 @@ begin
     end;
 end;
 
-procedure TScript.NotifyTerminate(Param: Pointer);
-begin
-  Controller.StopByHandle(Self);
-end;
-
 procedure TScript.SelfTerminate;
 begin
   // Send a notification message to self to start termination
   // Somehow, it seems that sometimes this notification isn't handled before TWX terminates
-  PostNotification(NotifyTerminate, nil);
+  PostNotification(Controller.NotifyTerminate, Pointer(FTerminateID));
 end;
 
 function TScript.GetProgramDir: string;

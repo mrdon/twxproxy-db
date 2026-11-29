@@ -11,6 +11,9 @@ uses
   fpcunit,
   testregistry,
   process,
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   TWXGUIIntf;
 
 type
@@ -22,6 +25,10 @@ type
     procedure TestWindowLinesAsTheFormPaintsThem;
     procedure TestScriptWindowTextGoesToTheLog;
     procedure TestUnreadableSettingsFileStopsCleanly;
+    procedure TestStopSignalsShutDownCleanly;
+    procedure TestSectorsOutOfRangeRefused;
+    procedure TestIgnoredCreateOptionsWarn;
+    procedure TestVersionAndHelpWithOtherOptions;
   end;
 
 implementation
@@ -174,6 +181,282 @@ begin
   RemoveDir(Dir + PathDelim + 'scripts');
   RemoveDir(Dir + PathDelim + 'logs');
   RemoveDir(Dir);
+end;
+
+{$IFDEF UNIX}
+// Runs twxpd in an empty program directory, waits until it is up (it says "no database to open" after
+// the signal handlers are installed), sends Sig, and returns the exit code and what it wrote.
+function RunAndSignal(const Sig: Integer; out Err: string; out SavedSettings: Boolean): Integer;
+var
+  Exe, Dir: string;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N: Integer;
+  Sent: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxsig-' + IntToStr(GetProcessID) + '-' + IntToStr(Sig);
+  ForceDirectories(Dir + PathDelim + 'data');
+  P := TProcess.Create(nil);
+  try
+    P.Executable := Exe;
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    Sent := FALSE;
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+      if not Sent and (Pos('no database to open', Err) > 0) then
+      begin
+        fpKill(P.ProcessID, Sig);
+        Sent := TRUE;
+      end;
+    until (N <= 0);
+    P.WaitOnExit;
+    Result := P.ExitStatus;
+    if not Sent then
+      Result := -1000;
+  finally
+    P.Free;
+  end;
+  SavedSettings := FileExists(Dir + PathDelim + 'TWX2401.dat');
+  DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+  DeleteFile(Dir + PathDelim + 'twxp.cfg');
+  RemoveDir(Dir + PathDelim + 'data');
+  RemoveDir(Dir + PathDelim + 'scripts');
+  RemoveDir(Dir + PathDelim + 'logs');
+  RemoveDir(Dir);
+end;
+{$ENDIF}
+
+// SIGINT and SIGTERM always ended the loop; SIGHUP killed the process (rc 129) and SIGQUIT was
+// ignored before they shared the handler.
+procedure TTestHeadless.TestStopSignalsShutDownCleanly;
+{$IFDEF UNIX}
+const
+  Sigs: array[0..3] of Integer = (SIGINT, SIGTERM, SIGHUP, SIGQUIT);
+var
+  Exe, Err: string;
+  I, Rc: Integer;
+  Saved: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: no up-to-date ', Exe);
+    Exit;
+  end;
+  for I := Low(Sigs) to High(Sigs) do
+  begin
+    Rc := RunAndSignal(Sigs[I], Err, Saved);
+    AssertEquals('exit code after signal ' + IntToStr(Sigs[I]) + '; output: ' + Err, 0, Rc);
+    AssertTrue('settings saved after signal ' + IntToStr(Sigs[I]), Saved);
+  end;
+end;
+{$ELSE}
+begin
+  WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: Unix signals only');
+end;
+{$ENDIF}
+
+// The Setup form keeps the sector count in a Word: 0..65535. 99999999 used to wrap to 57599.
+procedure TTestHeadless.TestSectorsOutOfRangeRefused;
+const
+  Bad: array[0..3] of string = ('99999999', '65536', '-1', 'abc');
+var
+  Exe, Dir, Err, Value: string;
+  I, N: Integer;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestSectorsOutOfRangeRefused: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxsect-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  for I := Low(Bad) to High(Bad) do
+  begin
+    Value := Bad[I];
+    P := TProcess.Create(nil);
+    try
+      P.Executable := Exe;
+      P.Parameters.Add('--dir');
+      P.Parameters.Add(Dir);
+      P.Parameters.Add('--db');
+      P.Parameters.Add('t');
+      P.Parameters.Add('--create');
+      P.Parameters.Add('--server-host');
+      P.Parameters.Add('localhost');
+      P.Parameters.Add('--sectors');
+      P.Parameters.Add(Value);
+      P.Options := [poUsePipes, poStderrToOutPut];
+      P.Execute;
+      Err := '';
+      repeat
+        N := P.Output.Read(Buf, SizeOf(Buf));
+        if (N > 0) then
+          Err := Err + Copy(Buf, 0, N);
+      until (N <= 0);
+      P.WaitOnExit;
+      AssertEquals('exit code for --sectors ' + Value + '; output: ' + Err, 1, P.ExitStatus);
+    finally
+      P.Free;
+    end;
+    AssertTrue(Err, Pos('twxpd: --sectors ' + Value + ': the number of sectors must be', Err) > 0);
+    AssertTrue(Err, Pos('0 to 65535', Err) > 0);
+    AssertFalse('nothing created for --sectors ' + Value, DirectoryExists(Dir + PathDelim + 'data'));
+    AssertFalse('no database for --sectors ' + Value, FileExists(Dir + PathDelim + 'TWX2401.dat'));
+  end;
+  RemoveDir(Dir);
+end;
+
+{$IFDEF UNIX}
+// Runs twxpd with Args in Dir; when `Wait` shows up on stderr, sends SIGTERM (Wait = '': waits for exit).
+function RunTwxpd(const Dir: string; Args: array of string; const Wait: string; out Err: string): Integer;
+var
+  Exe: string;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N, I: Integer;
+  Sent: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  P := TProcess.Create(nil);
+  try
+    P.Executable := Exe;
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    for I := Low(Args) to High(Args) do
+      P.Parameters.Add(Args[I]);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    Sent := (Wait = '');
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+      if not Sent and (Pos(Wait, Err) > 0) then
+      begin
+        fpKill(P.ProcessID, SIGTERM);
+        Sent := TRUE;
+      end;
+    until (N <= 0);
+    P.WaitOnExit;
+    Result := P.ExitStatus;
+    if not Sent then
+      Result := -1000;
+  finally
+    P.Free;
+  end;
+end;
+{$ENDIF}
+
+// --create and --listen-port do nothing for a database that exists; each says so on stderr.
+procedure TTestHeadless.TestIgnoredCreateOptionsWarn;
+{$IFDEF UNIX}
+var
+  Exe, Dir, Err: string;
+  Rc: Integer;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestIgnoredCreateOptionsWarn: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxwarn-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  try
+    // first run makes the database: no warning
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create', '--server-host', 'localhost', '--sectors', '20',
+      '--listen-port', '0'], 'tray icon', Err);
+    AssertEquals('first run exit code; output: ' + Err, 0, Rc);
+    AssertTrue('database made', FileExists(Dir + PathDelim + 'data' + PathDelim + 't.xdb'));
+    AssertEquals('no warning when the database is made: ' + Err, 0, Pos('ignored', Err));
+    // second run: both options are ignored
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create', '--listen-port', '5'], 'tray icon', Err);
+    AssertEquals('second run exit code; output: ' + Err, 0, Rc);
+    AssertTrue(Err, Pos('twxpd: --create ignored: database data\t.xdb already exists', Err) > 0);
+    AssertTrue(Err, Pos('twxpd: --listen-port ignored: database data\t.xdb already exists', Err) > 0);
+    // without --listen-port only the --create line
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create'], 'tray icon', Err);
+    AssertEquals('third run exit code; output: ' + Err, 0, Rc);
+    AssertTrue(Err, Pos('--create ignored', Err) > 0);
+    AssertEquals(Err, 0, Pos('--listen-port ignored', Err));
+  finally
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 't.xdb');
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 't.cfg');
+    DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+    DeleteFile(Dir + PathDelim + 'twxp.cfg');
+    RemoveDir(Dir + PathDelim + 'data');
+    RemoveDir(Dir + PathDelim + 'scripts');
+    RemoveDir(Dir + PathDelim + 'logs');
+    RemoveDir(Dir);
+  end;
+end;
+{$ELSE}
+begin
+  WriteLn('  SKIPPED: TestHeadless TestIgnoredCreateOptionsWarn: Unix signals only');
+end;
+{$ENDIF}
+
+// --version and --help work next to any valid option (they used to work only alone).
+procedure TTestHeadless.TestVersionAndHelpWithOtherOptions;
+const
+  Combos: array[0..3] of string = ('--user-data --version', '--version --db x --create --sectors 20',
+    '--dir . --help', '-h --accept-external');
+var
+  Exe, Out_: string;
+  I: Integer;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N: Integer;
+  Words: TStringList;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestVersionAndHelpWithOtherOptions: no up-to-date ', Exe);
+    Exit;
+  end;
+  for I := Low(Combos) to High(Combos) do
+  begin
+    Words := TStringList.Create;
+    P := TProcess.Create(nil);
+    try
+      Words.Delimiter := ' ';
+      Words.StrictDelimiter := TRUE;
+      Words.DelimitedText := Combos[I];
+      P.Executable := Exe;
+      P.Parameters.AddStrings(Words);
+      P.Options := [poUsePipes, poStderrToOutPut];
+      P.Execute;
+      Out_ := '';
+      repeat
+        N := P.Output.Read(Buf, SizeOf(Buf));
+        if (N > 0) then
+          Out_ := Out_ + Copy(Buf, 0, N);
+      until (N <= 0);
+      P.WaitOnExit;
+      AssertEquals(Combos[I] + ': exit code; output: ' + Out_, 0, P.ExitStatus);
+    finally
+      P.Free;
+      Words.Free;
+    end;
+    AssertTrue(Combos[I] + ': ' + Out_, Pos('twxpd: ', Out_) = 1);
+    if (Pos('help', Combos[I]) > 0) or (Pos('-h', Combos[I]) = 1) then
+      AssertTrue(Combos[I] + ': usage; ' + Out_, Pos('usage: twxpd', Out_) > 0)
+    else
+      AssertEquals(Combos[I] + ': version only; ' + Out_, 0, Pos('usage:', Out_));
+  end;
 end;
 
 initialization

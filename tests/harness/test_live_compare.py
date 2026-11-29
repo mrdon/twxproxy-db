@@ -79,6 +79,11 @@ def n_text(t, heap=True, raw=None, side=None):
 
 C.NORMS['HEAPDUMP'] = ('the data menu "total" report appends the Delphi memory-manager statistics (heap sizes, '
                        'script command counters): meaningless for the port, removed from both sides')
+C.NORMS['QT_TRAY_NOICON'] = ('GUI port only (port-build.txt "port kind gui"): Qt prints "QSystemTrayIcon::setVisible: No Icon set" on stderr '
+                             'once at start; the tray icon is shown only after a database is opened (docs/not-ported.md, macOS/Qt tray note; '
+                             'the original shows the exe icon from the start). A stderr line of the toolkit, no protocol or file behaviour; '
+                             'only that exact line is dropped from the GUI\'s stderr, anything else the GUI prints still fails the check')
+GUI_STDERR_BENIGN = ('QSystemTrayIcon::setVisible: No Icon set',)
 
 
 def shape(t, start, raw, side):
@@ -237,7 +242,16 @@ def _h_proc(o, p):
         if fp.exists():
             lines += [(f, ln) for ln in fp.read_text(errors='replace').splitlines() if ln.strip()]
     start_only = ('GUI form (main)', 'GUI tray')
-    bad = [(f, ln) for f, ln in lines if not any(k in ln for k in start_only)]
+    bk = LIVE / 'port-build.txt'
+    gui = bk.exists() and 'port kind gui' in bk.read_text(errors='replace')
+    bad = []
+    for f, ln in lines:
+        if any(k in ln for k in start_only):
+            continue
+        if gui and f == 'twxpd.stderr' and ln.strip() in GUI_STDERR_BENIGN:
+            C.hit('QT_TRAY_NOICON')
+            continue
+        bad.append((f, ln))
     if bad:
         raise Diff('twxpd printed:\n' + '\n'.join('%s: %s' % x for x in bad[:40]))
 

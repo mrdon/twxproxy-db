@@ -94,8 +94,11 @@ def shot(out, name):
     sh('import', '-window', 'root', str(out / ('provision-%s.png' % name)))
 
 
-def provision(target, out, external):
-    """twx-provision mode A, through the port's Setup form"""
+def provision(target, out, external, name='test', host='gameserver', port='23', listen='2300', sectors='1000', login=None):
+    """twx-provision mode A, through the port's Setup form.
+    login (live tests, tests/gui/live_gui_proxy.py): dict name/password/game/use_login/script = the stored login of the
+    prepared player, typed into the same Server-tab fields the oracle's twx-provision fills (tab order after Sectors:
+    Use login script, Script (only while that box is checked), Login Name, Password, Game)."""
     w = wait_win('Information', 3)       # welcome box (only when data\\ is missing)
     if w:
         xdo('windowactivate', '--sync', w)
@@ -108,11 +111,26 @@ def provision(target, out, external):
     xdo('windowactivate', '--sync', w) if target == 'linux' else None
     time.sleep(0.3)
     # Server tab, new-game mode, focus on Name (tab order: Name, address, port, RLogin, listen, sectors)
-    key('ctrl+a'); typ('test')
-    key('Tab', 'ctrl+a'); typ('gameserver')
-    key('Tab', 'ctrl+a'); typ('23')
-    key('Tab', 'Tab', 'ctrl+a'); typ('2300')
-    key('Tab', 'ctrl+a'); typ('1000')
+    key('ctrl+a'); typ(name)
+    key('Tab', 'ctrl+a'); typ(host)
+    key('Tab', 'ctrl+a'); typ(port)
+    key('Tab', 'Tab', 'ctrl+a'); typ(listen)
+    key('Tab', 'ctrl+a'); typ(sectors)
+    if login and login.get('name'):
+        key('Tab')                       # [ ] Use login script
+        if login.get('use_login'):
+            key('space')
+        if login.get('use_login'):       # the Script edit is disabled (skipped by Tab) until the box is checked
+            key('Tab')                   # Script
+            if login.get('script'):
+                key('ctrl+a'); typ(login['script'])
+        key('Tab', 'ctrl+a'); typ(login['name'])
+        key('Tab', 'ctrl+a')
+        if login.get('password'):
+            typ(login['password'])
+        key('Tab', 'ctrl+a')
+        if login.get('game'):
+            typ(login['game'])
     shot(out, 'server')
     key('alt+o')                         # inner OK: creates data/test.xdb
     time.sleep(1)

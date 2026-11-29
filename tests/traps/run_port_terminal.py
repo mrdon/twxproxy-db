@@ -69,9 +69,9 @@ KNOWN_DIVERGENCES = {
 # (free) the previous, already halted instance, whose posted NotifyTerminate later calls
 # StopByHandle(freed script) = Stop(-1): EListError "List index (-1) out of bounds", raised from the
 # message loop. The original (GUI, Xvfb) opens Application's error dialog, nobody closes it, and the
-# master never runs again; twxpd reports it on stderr and goes on (the master echoes ###END).
+# master never runs again; the port drops the stale notice and goes on (the master echoes ###END).
 ORACLE_STALL = ("original: error dialog (EListError from Stop(-1) in a posted NotifyTerminate) stops the "
-                "master before ###END; twxpd reports it on stderr and goes on")
+                "master before ###END; the port drops the stale notice and goes on")
 
 
 def esc(b):

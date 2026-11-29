@@ -87,6 +87,12 @@ SNORMS['HEADLESS_WINDOW_LOG'] = ('twxpd logs a script window to stderr instead o
                                  'TLogScriptWindow): exactly the lines "twxpd: script window "NAME" shown: "CAPTION", WxH", "... text (N lines):", '
                                  '"twxpd:   | <text line>", "... caption: "CAPTION"" and "... closed"; counted per line')
 HEADLESS_WINDOW_LOG_RX = re.compile(r'^twxpd: script window "[^"]*" (?:shown: ".*", \d+x\d+|text \(\d+ lines\):|caption: ".*"|closed)$|^twxpd:   \| ')
+# GUI port (PORT_KIND=gui, make verify-gui-scripts): Qt's one start-up warning on stderr (evidence: the same line in every GUI run, 0 in
+# headless; cause: the tray icon is shown before a database is open and has an icon, docs/not-ported.md "status item ... shown only once")
+SNORMS['QT_TRAY_NOICON'] = ('GUI port only: the toolkit prints exactly "QSystemTrayIcon::setVisible: No Icon set" on stderr once at start (the tray icon is shown only after '
+                            'a database is opened; the original shows the exe icon from the start; docs/not-ported.md). No protocol, file or terminal behaviour; only that exact line '
+                            'is tolerated, any other stderr line of the GUI still fails health-errors; counted per line')
+QT_TRAY_NOICON_RX = re.compile(r'^QSystemTrayIcon::setVisible: No Icon set$')
 
 
 class Side:
@@ -409,7 +415,9 @@ def check_health_errors(case, o: Side, p: Side):
             shit('HEADLESS_WINDOW', sum(1 for ln in lines if HEADLESS_OK.search(ln)))
             shit('HEADLESS_SOUND', sum(1 for ln in lines if HEADLESS_SOUND_RX.search(ln)))
             shit('HEADLESS_WINDOW_LOG', sum(1 for ln in lines if HEADLESS_WINDOW_LOG_RX.search(ln)))
-            bad = [ln for ln in lines if not HEADLESS_OK.search(ln) and not HEADLESS_SOUND_RX.search(ln) and not HEADLESS_WINDOW_LOG_RX.search(ln)]
+            shit('QT_TRAY_NOICON', sum(1 for ln in lines if QT_TRAY_NOICON_RX.search(ln.strip())))
+            bad = [ln for ln in lines if not HEADLESS_OK.search(ln) and not HEADLESS_SOUND_RX.search(ln) and not HEADLESS_WINDOW_LOG_RX.search(ln)
+                   and not QT_TRAY_NOICON_RX.search(ln.strip())]
             if bad:
                 msgs.append('twxpd %s printed:\n  %s' % (f, '\n  '.join(bad[:15])))
     for sd in (o, p):
