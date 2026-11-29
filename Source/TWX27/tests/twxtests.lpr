@@ -21,6 +21,7 @@ uses
   TestTWXNet,
   TestTWXPlat,
   TestDelphiIO,
+  TestTrace,
   TestHeadless,
   TestScriptReload
 {$IFDEF UNIX}
