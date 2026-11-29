@@ -236,6 +236,59 @@ def _strip_map(raw: bytes):
 # ---------------------------------------------------------------------------------------------------------------
 # normalisation and shapes
 # ---------------------------------------------------------------------------------------------------------------
+SNORMS['SCRIPT_ECHO_SPLIT'] = ('a script\'s echo line (e.g. Mombot\'s "{mombot} - No EP Haggle is running ...") reaches the '
+                              'terminal while the game server is in the middle of sending a command prompt: the echo then sits '
+                              'inside the prompt ("Command [TL=" + echo + "00:00:00]:[543] (?=Help)? : "); it is moved behind '
+                              'the prompt ONLY when that side\'s own recording tap shows the server sent that prompt in two '
+                              'pieces split exactly where the echo was inserted (a budget per prompt prefix, like DUP_PROMPT); '
+                              'server packetisation, not proxy behaviour (seen in mombot-main bot-base/mombot_running: the '
+                              'oracle\'s TWGS sent "Command [TL=" and the rest 10 ms apart, the port\'s in one piece); counted '
+                              'per side (SCRIPT_ECHO_SPLIT@oracle, SCRIPT_ECHO_SPLIT@port)')
+SNORMS['SCRIPT_ECHO_SPLIT@oracle'] = 'SCRIPT_ECHO_SPLIT moves on the oracle side'
+SNORMS['SCRIPT_ECHO_SPLIT@port'] = 'SCRIPT_ECHO_SPLIT moves on the port side'
+_PROMPT_RX = re.compile(C._GAME_PROMPT)
+
+
+def split_prompts(sd: Side) -> dict:
+    """{prompt prefix: n}: game prompts that this side's server sent in two (or more) tap events, keyed by the text of
+    the prompt before each event boundary inside it (SCRIPT_ECHO_SPLIT evidence)."""
+    if getattr(sd, '_split', None) is None:
+        out = {}
+        if list(sd.dir.glob('upstream-*.srv.jsonl')):
+            s = S.Stream(sd.dir, lambda x: x)
+            for m in _PROMPT_RX.finditer(s.text):
+                for k in range(m.start() + 1, m.end()):
+                    if s.cmap[k] != s.cmap[k - 1]:
+                        pre = s.text[m.start():k]
+                        out[pre] = out.get(pre, 0) + 1
+        sd._split = out
+    return sd._split
+
+
+def echo_split(t: str, sd: Side | None) -> str:
+    """SCRIPT_ECHO_SPLIT (see SNORMS): prompt prefix + echo line + rest of the prompt -> prompt + echo line, only as
+    often as the side's tap shows that prompt split after that prefix."""
+    if sd is None:
+        return t
+    budget = dict(split_prompts(sd))
+    if not budget:
+        return t
+
+    for pre in sorted(budget, key=len, reverse=True):
+        rx = re.compile(r'(?m)^' + re.escape(pre) + r'(\S[^\n]*\n)([^\n]*)')
+
+        def rep(m, pre=pre):
+            echo, rest = m.group(1), m.group(2)
+            if budget[pre] > 0 and _PROMPT_RX.fullmatch(pre + rest):
+                budget[pre] -= 1
+                shit('SCRIPT_ECHO_SPLIT')
+                shit('SCRIPT_ECHO_SPLIT@' + sd.name)
+                return pre + rest + echo
+            return m.group(0)
+        t = rx.sub(rep, t)
+    return t
+
+
 def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False) -> str:
     """Exact-mode normalisation. MENU_REDRAW evidence: `raw` (the bytes `t` was made from, e.g. a step's raw) or, for
     a text that starts at the side's post-login position (post_login=True), the side's whole terminal raw stream."""
@@ -247,7 +300,7 @@ def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False)
     else:
         C.redraw_context(None)
     try:
-        return case_norm(C.normalise(t))
+        return case_norm(C.normalise(echo_split(t, side)))
     finally:
         C.redraw_context(None)
 
@@ -268,11 +321,12 @@ _ROAM = [(re.compile(r'^Sector\s*:.*'), 'Sector : <D>'), (re.compile(r'^Ports\s*
          (re.compile(r'^Command \[TL=[^\]]*\]:\[#\] \(\?=Help\)\? : .+'), 'Command prompt + typed'), (re.compile(r'^Docking Log.*|^-=-=-.*|.* just left\.$|.* docked .* ago\.$|^No current ship docking log on file\.|^For finding this unused port.*'), 'Docking log')]
 
 
-def shape_tokens(t: str, roam=False) -> list[str]:
-    """Structural view of a text: lines with digits -> #, runs of blanks collapsed, repeats collapsed (RANDOM_GAME)."""
+def shape_tokens(t: str, roam=False, side: Side | None = None) -> list[str]:
+    """Structural view of a text: lines with digits -> #, runs of blanks collapsed, repeats collapsed (RANDOM_GAME).
+    `side`: the side the text is from (SCRIPT_ECHO_SPLIT evidence)."""
     lines = []
     after_offer = False
-    for ln in case_norm(C.normalise(t)).split('\n'):
+    for ln in case_norm(C.normalise(echo_split(t, side))).split('\n'):
         ln = re.sub(r'\d+(?:,\d{3})*', '#', ln.strip())
         ln = re.sub(r'\s+', ' ', ln)
         if not ln:
@@ -440,15 +494,15 @@ def check_terminal(case, o: Side, p: Side):
             raise Diff('terminal text differs after normalisation (%d vs %d chars):\n%s' % (len(a), len(b), udiff(a, b)))
     else:
         if getattr(case, 'roam', False):
-            sa, sb = shape_tokens(ta, True), shape_tokens(tb, True)
+            sa, sb = shape_tokens(ta, True, o), shape_tokens(tb, True, p)
             tail = (set(), set())
             if not case.cut:      # no cut: the text after the harness bounded the run (dumps, stop, quit) is in the window
-                tail = tuple(set(s_) - set(shape_tokens(pre, True)) for s_, pre in ((sa, o.text_before_mark('script_end')), (sb, p.text_before_mark('script_end'))))
+                tail = tuple(set(s_) - set(shape_tokens(pre, True, sd)) for s_, pre, sd in ((sa, o.text_before_mark('script_end'), o), (sb, p.text_before_mark('script_end'), p)))
             xa, xb = roam_equal(sa, sb, case=case, kind='terminal', tail=tail)
             if xa or xb:
                 raise Diff('terminal vocabulary differs (a line shape that recurs >= 3 times in one run never occurs in the other, or one that occurs in one run only and is no named random event of the case):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
             return
-        a, b = drop_one_sided(first_seen(shape_tokens(ta)), first_seen(shape_tokens(tb)), case, 'terminal')
+        a, b = drop_one_sided(first_seen(shape_tokens(ta, side=o)), first_seen(shape_tokens(tb, side=p)), case, 'terminal')
         if a != b:
             only_a = [x for x in a if x not in set(b)]
             only_b = [x for x in b if x not in set(a)]

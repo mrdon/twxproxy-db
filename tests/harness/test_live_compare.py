@@ -602,6 +602,13 @@ def _xdb_header(o, p):
     ho, hp = _xdb(o)['header'], _xdb(p)['header']
     diffs = {k: (ho[k], hp[k]) for k in ho if ho[k] != hp[k] and k != 'last_port_cim'}
     C.hit('CLOCK', 1 if ho['last_port_cim'] != hp['last_port_cim'] else 0)
+    mo, mp = _model(o), _model(p)
+    for k in ('stardock', 'alpha_centauri', 'rylos'):
+        # HEADER_OWN_SERVER: a special sector only one side's random walk reached (the two servers showed different
+        # things): that side's value is checked against its own server in xdb-own-server instead
+        if k in diffs and mo.header[k] != mp.header[k]:
+            C.hit('HEADER_OWN_SERVER')
+            del diffs[k]
     if diffs:
         raise Diff('header fields differ (oracle, port): %r' % diffs)
 
@@ -817,6 +824,10 @@ GAME_STEPS = ('login', 'display_', 'plot_', 'walk1_', 'walk2_', 'scan_', 'cim_',
               'ship_info', 'game_V', 'quit_game', 'relogin_after_zbot')
 PROXY_MSG = re.compile(r'^(Attempting to connect to: \S+ \(\d+\)|Connection accepted\. \(.*\)|Connection lost\. \(.*\)|'
                        r'Telnet connection detected\.|Script terminated: \S.*)$')
+C.NORMS['HEADER_OWN_SERVER'] = ('xdb-header: StarDock / Alpha Centauri / Rylos in the database header differ only where the '
+                                'two servers showed different things (only one side\'s random start walk reached that sector: '
+                                'xdbmodel of each side\'s own server bytes gives different values); each side\'s header is then '
+                                'checked against its own server in xdb-own-server; counted')
 C.NORMS['PROXY_MSG'] = ('game-text-from-own-server: lines the proxy itself prints into the game stream ("Attempting to '
                         'connect to", "Connection accepted/lost (time)", "Telnet connection detected.", "Script terminated: '
                         '<file>") are not server text; the line after such a message may be the rest of the server line it '
