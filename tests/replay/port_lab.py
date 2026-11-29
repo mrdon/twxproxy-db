@@ -101,6 +101,8 @@ def inner(a):
 
     fcmd = [sys.executable, '-u', str(HERE / 'fake_server.py'), '--listen', '0.0.0.0:23',
             '--recording', a.srv, '--out', str(out), '--policy', 'coalesce', '--once']
+    if a.hold_event is not None:     # the session's reply_hold (fixtures/golden/replay/replay.json)
+        fcmd += ['--hold-event', str(a.hold_event), '--hold-ms', str(a.hold_ms)]
     if a.fake_delay_ms:   # ordering experiments only (delay_fake_server.py)
         fcmd[2] = str(HERE / 'delay_fake_server.py')
         fcmd += ['--delay-ms', str(a.fake_delay_ms)] + sum((['--delay-seq', str(q)] for q in a.fake_delay_seq), [])
@@ -204,8 +206,9 @@ def find_sessions(a):
         scripts = []
         if (d / 'scripts.txt').exists():
             scripts = [l.strip() for l in (d / 'scripts.txt').read_text().splitlines() if l.strip()]
+        import sessions as S
         out.append((d.name, dict(srv=srv, term=term, inject=inj if inj.exists() else None, scripts=scripts,
-                                 expected_dir=d / 'expected')))
+                                 expected_dir=d / 'expected', hold=S.reply_hold(d.name, fx))))
     return out
 
 
@@ -213,7 +216,7 @@ def rel(p):
     return '/work/' + os.path.relpath(p, REPO)
 
 
-def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=0.0, fake_delay_seq=()):
+def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=None, fake_delay_seq=()):
     cname = 'twxp2-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
@@ -223,6 +226,8 @@ def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms
            '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]
     if s['inject']:
         cmd += ['--inject', rel(s['inject'])]
+    if s.get('hold') and fake_delay_ms is None:     # experiments with --fake-delay-ms replace the hold
+        cmd += ['--hold-event', str(s['hold']['event']), '--hold-ms', str(s['hold']['ms'])]
     if fake_delay_ms:
         cmd += ['--fake-delay-ms', str(fake_delay_ms)] + sum((['--fake-delay-seq', str(q)] for q in fake_delay_seq), [])
     for sc in s['scripts']:
@@ -294,6 +299,8 @@ def main():
     i.add_argument('--bin-root', default=str(REPO), help='tree whose out/bin holds twxpd')
     i.add_argument('--fake-delay-ms', type=float, default=0.0)
     i.add_argument('--fake-delay-seq', type=int, action='append', default=[])
+    i.add_argument('--hold-event', type=int)
+    i.add_argument('--hold-ms', type=float, default=0.0)
     r = sub.add_parser('run')
     r.add_argument('--target', action='append', choices=['linux', 'win64'])
     r.add_argument('--fixtures', default=str(REPO / 'fixtures' / 'golden' / 'replay'))
@@ -303,8 +310,9 @@ def main():
     r.add_argument('--key-timeout', type=float, default=60.0)
     r.add_argument('--out', default=str(REPO / 'out' / 'replay-port'))
     r.add_argument('--bin-root', default=str(REPO), help='tree (under the repo) whose out/bin holds twxpd')
-    r.add_argument('--fake-delay-ms', type=float, default=0.0,
-                   help='experiments only: delay server replies (delay_fake_server.py); never for the goldens')
+    r.add_argument('--fake-delay-ms', type=float, default=None,
+                   help='experiments only: delay server replies (delay_fake_server.py); never for the goldens. '
+                        'Giving it (even 0) switches the session reply_hold off')
     r.add_argument('--fake-delay-seq', type=int, action='append', default=[])
     r.add_argument('sessions', nargs='*')
     a = ap.parse_args()

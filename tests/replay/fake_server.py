@@ -20,7 +20,13 @@ OUT/p2s.raw always receives everything the proxy sent.
   fake_server.py --listen 0.0.0.0:23 --arm ARM.json        # daemon; arm file re-read per connection
   fake_server.py --listen 0.0.0.0:23 --recording R.srv.jsonl --out DIR [--policy coalesce] [--once]
 
-ARM.json: {"recording": "...srv.jsonl", "out": "DIR", "policy": "coalesce", "gap_ms": 0}
+REPLY HOLD (per-session setting, `reply_hold` in fixtures/golden/replay/replay.json). `--hold-event SEQ --hold-ms MS`
+(arm file: "hold": {"event": SEQ, "ms": MS}) delays the ONE send() that carries recorded server event SEQ: it leaves
+MS milliseconds after the moment its gate opened (the proxy has sent every byte that preceded it in the recording),
+instead of immediately. Everything else (causal gates, policy, divergence detection while holding) is unchanged.
+No hold configured = no delay anywhere.
+
+ARM.json: {"recording": "...srv.jsonl", "out": "DIR", "policy": "coalesce", "gap_ms": 0, "hold": {"event": 125, "ms": 20}}
 """
 from __future__ import annotations
 
@@ -39,6 +45,17 @@ import recfmt  # noqa: E402
 class Unit:
     def __init__(self, gate, data=b'', close=False, seqs=()):
         self.gate, self.data, self.close, self.seqs = gate, data, close, list(seqs)
+        self.hold = 0.0     # seconds to wait after the gate opened before sending (reply_hold)
+
+
+def apply_hold(units, hold):
+    """hold = {'event': recorded seq, 'ms': N} or None. Marks the unit that carries that s2p event."""
+    if not hold:
+        return
+    hit = [u for u in units if hold['event'] in u.seqs]
+    if len(hit) != 1:
+        raise ValueError('reply_hold event %r is not a server event of this recording' % (hold['event'],))
+    hit[0].hold = float(hold['ms']) / 1000.0
 
 
 def build_units(rec: recfmt.Recording, policy: str, max_chunk: int = 1 << 20) -> list:
@@ -71,9 +88,11 @@ def log(msg):
 
 
 def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str, gap: float,
-              stall: float, linger: float) -> dict:
+              stall: float, linger: float, hold=None) -> dict:
     os.makedirs(out, exist_ok=True)
     units = build_units(rec, policy)
+    apply_hold(units, hold)
+    held_since = None      # when the gate of the unit being held opened
     exp = rec.p2s_stream
     got = bytearray()
     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -83,6 +102,8 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
     last_progress = time.monotonic()
     result = {'status': None, 'policy': policy, 'gap_ms': gap * 1000, 'units_total': len(units),
               'expected_p2s_len': len(exp)}
+    if hold:
+        result['hold'] = dict(hold)
     proxy_closed = False
     sent_close = False
     f_raw = open(os.path.join(out, 'p2s.raw'), 'wb')
@@ -108,6 +129,12 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
         # ---- send everything whose gate is open --------------------------------------------
         while idx < len(units) and len(got) >= units[idx].gate and now >= next_ok:
             u = units[idx]
+            if u.hold:
+                if held_since is None:
+                    held_since = now
+                if now - held_since < u.hold:
+                    break
+                held_since = None
             try:
                 if u.close:
                     conn.shutdown(socket.SHUT_WR)
@@ -132,6 +159,8 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
         wait = 0.02
         if idx < len(units) and len(got) >= units[idx].gate and gap > 0:
             wait = max(0.0005, min(wait, next_ok - time.monotonic()))
+        if held_since is not None and idx < len(units):
+            wait = max(0.0005, min(wait, held_since + units[idx].hold - time.monotonic()))
         r, _, _ = select.select([conn], [], [], wait)
         if r:
             try:
@@ -199,6 +228,8 @@ def main():
     ap.add_argument('--gap-ms', type=float, default=0.0)
     ap.add_argument('--stall-timeout', type=float, default=30.0)
     ap.add_argument('--linger', type=float, default=1.5, help='idle seconds to wait for the proxy to close after the last chunk')
+    ap.add_argument('--hold-event', type=int, help='recorded server event seq whose send is held (see REPLY HOLD)')
+    ap.add_argument('--hold-ms', type=float, default=0.0)
     ap.add_argument('--once', action='store_true')
     a = ap.parse_args()
     srv = socket.socket()
@@ -208,17 +239,19 @@ def main():
     log('listening on %s' % a.listen)
     while True:
         conn, peer = srv.accept()
-        cfg = {'recording': a.recording, 'out': a.out, 'policy': a.policy, 'gap_ms': a.gap_ms}
+        cfg = {'recording': a.recording, 'out': a.out, 'policy': a.policy, 'gap_ms': a.gap_ms,
+               'hold': {'event': a.hold_event, 'ms': a.hold_ms} if a.hold_event is not None and a.hold_ms else None}
         if a.arm and os.path.exists(a.arm):
             cfg.update(json.load(open(a.arm)))
         if not cfg['recording'] or not cfg['out']:
             log('connection from %s but no recording armed; closing' % peer[0])
             conn.close()
             continue
-        log('connection from %s: replaying %s (policy %s, gap %.1f ms) -> %s' % (
-            peer[0], cfg['recording'], cfg['policy'], cfg['gap_ms'], cfg['out']))
+        log('connection from %s: replaying %s (policy %s, gap %.1f ms, hold %s) -> %s' % (
+            peer[0], cfg['recording'], cfg['policy'], cfg['gap_ms'], cfg.get('hold') or 'none', cfg['out']))
         rec = recfmt.load_server(cfg['recording'])
-        serve_one(conn, rec, cfg['out'], cfg['policy'], cfg['gap_ms'] / 1000.0, a.stall_timeout, a.linger)
+        serve_one(conn, rec, cfg['out'], cfg['policy'], cfg['gap_ms'] / 1000.0, a.stall_timeout, a.linger,
+                  hold=cfg.get('hold'))
         if a.once:
             return
 

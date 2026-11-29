@@ -96,6 +96,20 @@ or `--linger` seconds of silence.
 proxy->server byte between them into ONE `send()`; `recorded` sends each recorded chunk separately, `--gap-ms` apart.
 See the determinism study for why `coalesce` is the recommended policy.
 
+**Reply hold** (per-session, optional). `replay.json` may carry `"sessions": {NAME: {"reply_hold": {"event": SEQ, "ms": N,
+"data_sha256": H}}}`. The fake server then sends the one `send()` that carries recorded server event `SEQ` N milliseconds
+after the moment its gate opened (the proxy has sent every byte that preceded it); the wait is real time, the proxy's
+bytes are still compared while it waits, and nothing else changes (gates, `coalesce`, every other send). `sessions.reply_hold()`
+verifies that `SEQ` is a server data event whose bytes hash to `data_sha256`, so a re-recording cannot silently hold another
+reply. Both runners honour it: the oracle (`replay_tests.py oracle` -> `lab.replay_once(hold=...)` -> arm file key `hold`)
+and the port (`port_lab.py` -> `fake_server.py --hold-event SEQ --hold-ms N`). Only `script-dny_quicklogs` has one: event 125,
+20 ms (the server's reply `<Re-Display>` + command prompt to the script's final `send "*  "`; the script halts right
+after sending, and the original prints "Script terminated" before that reply unless the reply arrives within about 1 ms).
+Sessions without the key replay with no delay, exactly as before. `delay_fake_server.py` / `order_study.py` and
+`port_lab.py --fake-delay-ms` are the older study tools (they delay by sleeping in `send()` and are experiments only; giving
+`--fake-delay-ms` switches the session hold off). Re-capturing one session's expected files (owner approval only):
+`OWNER_APPROVED=yes python3 tests/replay/replay_tests.py regen [--n 10] SESSION` (writes nothing unless all runs are identical).
+
 **Terminal driver (terminal -> proxy).** A key is sent only after the terminal has received the output that preceded
 it in the recording. "That output" is identified by content: the key's `anchor` (tail of the output at send time) and
 `count` (how many times the anchor ENDS at or after the end of the previous key's anchor match, up to the send position,

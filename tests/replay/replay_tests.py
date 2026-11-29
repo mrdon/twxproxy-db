@@ -4,6 +4,7 @@
   replay_tests.py oracle   [--n 2] [--fixtures DIR] [--keep] [SESSION...]   T3/T5/T6 through the pinned oracle
   replay_tests.py validate [--n 5] [--rec-dir DIR] [SESSION...]            soundness check of fresh recordings
   replay_tests.py goldens  [--rec-dir DIR] [--n 5]                          write fixtures/golden/replay (OWNER APPROVAL)
+  replay_tests.py regen    [--n 10] SESSION                                 re-capture ONE session's expected/ (OWNER_APPROVED=yes)
   replay_tests.py manifest-check [--fixtures DIR]                          every file equals MANIFEST.tsv
   replay_tests.py port     ...                                             not implemented until Phase 2
 
@@ -42,6 +43,12 @@ def compare(runs_dir: Path, expected: Path | None):
     return r.returncode, r.stdout
 
 
+def table_hold(name):
+    """reply_hold of a session as declared in sessions.SESSIONS (recording-time source of replay.json's copy)."""
+    h = sessions.SESSIONS[name].get('reply_hold')
+    return {'event': h['event'], 'ms': h['ms']} if h else None
+
+
 def pick(fx_names, wanted):
     if not wanted:
         return list(fx_names)
@@ -51,13 +58,13 @@ def pick(fx_names, wanted):
     return [n for n in fx_names if n in wanted]
 
 
-def run_session(tag, srv, term, inject, scripts, n, runs_root):
+def run_session(tag, srv, term, inject, scripts, n, runs_root, hold=None):
     base = runs_root / tag
     if base.exists():
         shutil.rmtree(base)
     t0 = time.time()
     for i in range(n):
-        r = lab.replay_once(srv, term, base / ('run-%02d' % i), policy=sessions.POLICY, inject=inject, scripts=scripts)
+        r = lab.replay_once(srv, term, base / ('run-%02d' % i), policy=sessions.POLICY, inject=inject, scripts=scripts, hold=hold)
         print('  %s run %d/%d: fake=%s drive=%s recv=%s (%.0fs)' % (tag, i + 1, n, r['fake'].get('status'),
               r['drive'].get('status'), r['drive'].get('recv_bytes'), r['total_s']), flush=True)
     return base, time.time() - t0
@@ -82,7 +89,7 @@ def cmd_oracle(a):
             inj = d / 'inject.json'
             base, dt = run_session(name, d / 'server.srv.jsonl', d / 'terminal.term.jsonl',
                                    json.loads(inj.read_text()) if inj.exists() else None,
-                                   sessions.read_scripts(d), a.n, runs_root)
+                                   sessions.read_scripts(d), a.n, runs_root, hold=sessions.reply_hold(name, fx))
             rc, out = compare(base, d / 'expected')
             results[name] = (rc, dt, out)
             print('%s %s (%d runs, %.0fs)' % ('PASS' if rc == 0 else 'FAIL', name, a.n, dt), flush=True)
@@ -111,7 +118,7 @@ def cmd_validate(a):
         for name in names:
             s = sessions.SESSIONS[name]
             base, dt = run_session(name, rec / (s['rec'] + '.srv.jsonl'), rec / (s['rec'] + '.term.jsonl'),
-                                   sessions.inject_for(name), s['scripts'], a.n, runs_root)
+                                   sessions.inject_for(name), s['scripts'], a.n, runs_root, hold=table_hold(name))
             rc, out = compare(base, None)
             print('%s %s (%d runs)' % ('SOUND' if rc == 0 else 'UNSOUND', name, a.n), flush=True)
             if rc:
@@ -171,7 +178,7 @@ def cmd_goldens(a):
         for name in names:
             s = sessions.SESSIONS[name]
             base, _ = run_session(name, rec / (s['rec'] + '.srv.jsonl'), rec / (s['rec'] + '.term.jsonl'),
-                                  sessions.inject_for(name), s['scripts'], a.n, runs_root)
+                                  sessions.inject_for(name), s['scripts'], a.n, runs_root, hold=table_hold(name))
             rc, out = compare(base, None)
             if rc:
                 print(out)
@@ -195,9 +202,55 @@ def cmd_goldens(a):
                 shutil.copyfile(hits[0], d / 'expected' / exp)
     (fx / 'replay.json').write_text(json.dumps({
         'created': '2026-11-28', 'clock': sessions.CLOCK, 'policy': sessions.POLICY, 'oracle': 'TWXP 2.7.00a (Wine 10.0)',
-        'image': 'twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)'}, indent=1) + '\n')
+        'image': 'twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)',
+        **({'sessions': {n: {'reply_hold': dict(s['reply_hold'])} for n, s in sessions.SESSIONS.items() if s.get('reply_hold')}}
+           if any(s.get('reply_hold') for s in sessions.SESSIONS.values()) else {})}, indent=1) + '\n')
     write_manifest(fx)
     print('wrote %s' % fx)
+    return 0
+
+
+def cmd_regen(a):
+    """Re-capture the expected/ files of ONE committed session from the oracle (OWNER APPROVAL ONLY).
+
+    Inputs (server/terminal recordings, inject, scripts) and the session's reply_hold are read from the committed
+    fixtures; the session is replayed --n times (default 10) and nothing is written unless every stream of every run
+    is byte-identical and the fake server reports ok. Only <session>/expected/ and MANIFEST.tsv change."""
+    import os
+    if os.environ.get('OWNER_APPROVED') != 'yes':
+        print("Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)")
+        return 1
+    fx = sessions.FIXTURES
+    name = a.session
+    if name not in sessions.SESSIONS or not (fx / name).is_dir():
+        sys.exit('unknown session %s' % name)
+    d = fx / name
+    hold = sessions.reply_hold(name, fx)
+    inj = d / 'inject.json'
+    runs_root = lab.OUT / 'runs' / 'regen'
+    lab.down()
+    try:
+        lab.up('replay', env={'REPLAY_FAKETIME': json.loads((fx / 'replay.json').read_text())['clock']})
+        base, _ = run_session(name, d / 'server.srv.jsonl', d / 'terminal.term.jsonl',
+                              json.loads(inj.read_text()) if inj.exists() else None,
+                              sessions.read_scripts(d), a.n, runs_root, hold=hold)
+    finally:
+        lab.down()
+    rc, out = compare(base, None)
+    print(out)
+    if rc:
+        print('session %s is not reproducible in %d runs (hold %s): nothing written' % (name, a.n, hold))
+        return 1
+    run0 = base / 'run-00'
+    for exp, where in sessions.EXPECTED.items():
+        hits = sorted(run0.glob(where))
+        if hits:
+            shutil.copyfile(hits[0], d / 'expected' / exp)
+        elif (d / 'expected' / exp).exists():
+            print('run produced no %s but expected/ has one: nothing more written' % exp)
+            return 1
+    write_manifest(fx)
+    print('wrote %s/expected and MANIFEST.tsv (hold %s, %d identical runs)' % (name, hold, a.n))
     return 0
 
 
@@ -217,6 +270,9 @@ def main():
     p = sub.add_parser('goldens')
     p.add_argument('--n', type=int, default=5)
     p.add_argument('--rec-dir', default=str(lab.OUT / 'rec'))
+    p = sub.add_parser('regen', help='re-capture expected/ of ONE committed session (OWNER_APPROVED=yes)')
+    p.add_argument('--n', type=int, default=10)
+    p.add_argument('session')
     p = sub.add_parser('manifest-check')
     p.add_argument('--fixtures', default=str(sessions.FIXTURES))
     a = ap.parse_args()
@@ -226,6 +282,8 @@ def main():
         sys.exit(cmd_validate(a))
     if a.cmd == 'goldens':
         sys.exit(cmd_goldens(a))
+    if a.cmd == 'regen':
+        sys.exit(cmd_regen(a))
     if a.cmd == 'manifest-check':
         sys.exit(manifest_check(Path(a.fixtures).resolve()))
 

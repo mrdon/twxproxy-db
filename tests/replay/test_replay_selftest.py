@@ -22,7 +22,7 @@ def rec_of(*evs):
     return r.finish()
 
 
-def serve(rec, out, policy='coalesce', gap=0.0, stall=1.0, linger=0.3):
+def serve(rec, out, policy='coalesce', gap=0.0, stall=1.0, linger=0.3, hold=None):
     srv = socket.socket()
     srv.bind(('127.0.0.1', 0))
     srv.listen(1)
@@ -30,7 +30,7 @@ def serve(rec, out, policy='coalesce', gap=0.0, stall=1.0, linger=0.3):
 
     def run():
         conn, _ = srv.accept()
-        res['r'] = fake_server.serve_one(conn, rec, str(out), policy, gap, stall, linger)
+        res['r'] = fake_server.serve_one(conn, rec, str(out), policy, gap, stall, linger, hold=hold)
     t = threading.Thread(target=run, daemon=True)
     t.start()
     return srv.getsockname()[1], t, res
@@ -201,3 +201,105 @@ def test_compare_runs_detects_run_to_run_difference_and_bad_status(tmp_path):
     r = _compare(runs2)
     assert r.returncode == 1 and 'fake server status' in r.stdout
     assert _compare(tmp_path / 'nothing').returncode == 2
+
+
+# ---- reply hold (per-session setting: delay of ONE server send, relative to its gate opening) ----------------
+
+def test_reply_hold_delays_only_the_held_send(tmp_path):
+    # events: 0 s2p 'hello ' (gate 0), 1 p2s 'AB', 2 s2p 'world' (gate 2), 3 close
+    port, t, res = serve(rec_of(*REC), tmp_path, hold={'event': 2, 'ms': 300}, stall=3.0)
+    c = socket.create_connection(('127.0.0.1', port))
+    t0 = time.monotonic()
+    assert recv_all(c, 0.2) == b'hello '              # not held
+    assert time.monotonic() - t0 < 0.3
+    c.settimeout(3)
+    t1 = time.monotonic()
+    c.sendall(b'AB')                                   # opens the gate of 'world'
+    assert c.recv(100) == b'world'
+    waited = time.monotonic() - t1
+    assert 0.28 <= waited < 1.0, waited                # held ~300 ms after the gate opened, not before it
+    c.close()
+    t.join(5)
+    assert res['r']['status'] == 'ok' and res['r']['hold'] == {'event': 2, 'ms': 300}
+
+
+def test_reply_hold_counts_from_the_gate_not_from_the_start(tmp_path):
+    # the proxy answers late (400 ms): the 300 ms hold starts when AB arrives, so 'world' follows AB by ~300 ms
+    port, t, res = serve(rec_of(*REC), tmp_path, hold={'event': 2, 'ms': 300}, stall=3.0)
+    c = socket.create_connection(('127.0.0.1', port))
+    assert recv_all(c, 0.4) == b'hello '
+    c.settimeout(3)
+    t1 = time.monotonic()
+    c.sendall(b'AB')
+    assert c.recv(100) == b'world'
+    assert 0.28 <= time.monotonic() - t1 < 1.0
+    c.close()
+    t.join(5)
+
+
+def test_reply_hold_still_detects_divergence_while_holding(tmp_path):
+    port, t, res = serve(rec_of(*REC), tmp_path, hold={'event': 2, 'ms': 2000}, stall=5.0)
+    c = socket.create_connection(('127.0.0.1', port))
+    recv_all(c, 0.2)
+    c.sendall(b'AX')
+    t.join(1.5)
+    assert res['r']['status'] == 'diverged'
+
+
+def test_no_hold_is_immediate(tmp_path):
+    port, t, res = serve(rec_of(*REC), tmp_path)
+    c = socket.create_connection(('127.0.0.1', port))
+    recv_all(c, 0.2)
+    c.settimeout(3)
+    t1 = time.monotonic()
+    c.sendall(b'AB')
+    assert c.recv(100) == b'world'
+    assert time.monotonic() - t1 < 0.15
+    c.close()
+    t.join(5)
+    assert 'hold' not in res['r']
+
+
+def test_reply_hold_unknown_event_is_an_error():
+    units = fake_server.build_units(rec_of(*REC), 'coalesce')
+    for bad in (99, 1):                                # no such event / a proxy->server event
+        with pytest.raises(ValueError):
+            fake_server.apply_hold(units, {'event': bad, 'ms': 5})
+
+
+def test_committed_reply_hold_is_exactly_the_dny_quicklogs_reply():
+    import hashlib
+    import sessions
+    holds = {n: sessions.reply_hold(n) for n in sessions.SESSIONS}
+    assert {n for n, h in holds.items() if h} == {'script-dny_quicklogs'}      # every other session: no hold
+    h = holds['script-dny_quicklogs']
+    assert h == {'event': 125, 'ms': 20.0}
+    rec = recfmt.load_server(sessions.FIXTURES / 'script-dny_quicklogs' / 'server.srv.jsonl')
+    ev = rec.events[125]
+    assert ev.seq == 125 and ev.dir == 's2p' and b'<Re-Display>' in ev.data
+    # it is the reply to the script's final `send "*  "` (the last p2s bytes before it) ...
+    prev = [e for e in rec.events[:125] if e.dir == 'p2s'][-1]
+    assert prev.data == b'\r  '
+    # ... and it forms a send() of its own under the coalesce policy (the hold delays nothing else)
+    units = [u for u in fake_server.build_units(rec, 'coalesce') if 125 in u.seqs]
+    assert len(units) == 1 and units[0].seqs == [125]
+    assert hashlib.sha256(ev.data).hexdigest() == sessions.SESSIONS['script-dny_quicklogs']['reply_hold']['data_sha256']
+    # the table in sessions.py (recording time) and the committed replay.json agree
+    t = sessions.SESSIONS['script-dny_quicklogs']['reply_hold']
+    assert (t['event'], t['ms']) == (h['event'], h['ms'])
+
+
+def test_reply_hold_rejects_wrong_content(tmp_path):
+    import sessions
+    fx = tmp_path
+    (fx / 's').mkdir()
+    rec = rec_of(('s2p', b'a'), ('p2s', b'b'), ('s2p', b'c'))
+    recfmt.save_server(fx / 's' / 'server.srv.jsonl', rec)
+    import hashlib
+    cfg = {'sessions': {'s': {'reply_hold': {'event': 2, 'ms': 5, 'data_sha256': hashlib.sha256(b'c').hexdigest()}}}}
+    (fx / 'replay.json').write_text(json.dumps(cfg))
+    assert sessions.reply_hold('s', fx) == {'event': 2, 'ms': 5.0}
+    cfg['sessions']['s']['reply_hold']['data_sha256'] = hashlib.sha256(b'x').hexdigest()
+    (fx / 'replay.json').write_text(json.dumps(cfg))
+    with pytest.raises(ValueError):
+        sessions.reply_hold('s', fx)

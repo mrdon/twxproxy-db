@@ -130,8 +130,9 @@ def cpath(p) -> str:
 
 
 def replay_once(srv, term, outdir, policy='coalesce', gap_ms=0.0, inject=None, restart=True,
-                recreate=False, xdb=True, extra_drive=(), scripts=None):
-    """One full replay of the recording (srv = .srv.jsonl, term = .term.jsonl) through the oracle. Returns dict of results."""
+                recreate=False, xdb=True, extra_drive=(), scripts=None, hold=None):
+    """One full replay of the recording (srv = .srv.jsonl, term = .term.jsonl) through the oracle. Returns dict of results.
+    hold = {'event': seq, 'ms': N}: the session's reply_hold (sessions.reply_hold), handed to the fake server."""
     outdir = Path(outdir)
     if outdir.exists():
         shutil.rmtree(outdir, ignore_errors=True)
@@ -141,7 +142,7 @@ def replay_once(srv, term, outdir, policy='coalesce', gap_ms=0.0, inject=None, r
         oracle_restart(recreate=recreate)
     stage_scripts(scripts)
     t_ready = time.time() - t0
-    arm(recording=cpath(srv), out=cpath(outdir), policy=policy, gap_ms=gap_ms)
+    arm(recording=cpath(srv), out=cpath(outdir), policy=policy, gap_ms=gap_ms, **({'hold': hold} if hold else {}))
     cmd = ['python3', '-u', 'tests/replay/drive.py', '--keys', cpath(term),
            '--out', cpath(outdir), *extra_drive]
     if inject:

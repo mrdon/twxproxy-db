@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """fake_server.py with delayed server replies (ordering experiments; never used by the goldens).
 
+NOT the golden mechanism: the per-session `reply_hold` of the goldens is implemented in fake_server.py itself
+(--hold-event/--hold-ms, arm key "hold"); this wrapper is the study tool that sleeps in send() and is only
+reached through port_lab's experimental --fake-delay-ms or order_study.py.
+
 Same command line as fake_server.py plus:
   --delay-ms D        sleep D ms before every server send()
   --delay-seq N ...   only delay the send()s that carry recorded event seq N (default: all)
@@ -65,7 +69,7 @@ def main():
     base = {'delay_ms': float(d[0]) if d else 0.0, 'delay_seqs': [int(s) for s in seqs]}
     orig = fake_server.serve_one
 
-    def serve_one(conn, rec, out, policy, gap, stall, linger):
+    def serve_one(conn, rec, out, policy, gap, stall, linger, hold=None):
         cfg = dict(base)
         if arm_path and os.path.exists(arm_path):
             a = json.load(open(arm_path))
@@ -77,7 +81,7 @@ def main():
         fake_server.log('delay %.1f ms on %s' % (cfg['delay_ms'], 'seqs %s' % sorted(cfg['delay_seqs'])
                                                 if cfg['delay_seqs'] else 'every send'))
         wrapped = DelayConn(conn, cfg['delay_ms'] / 1000.0, payloads)
-        return orig(wrapped, rec, out, policy, gap, stall, linger)
+        return orig(wrapped, rec, out, policy, gap, stall, linger, hold=hold)
 
     fake_server.serve_one = serve_one
     sys.argv = [sys.argv[0]] + argv
