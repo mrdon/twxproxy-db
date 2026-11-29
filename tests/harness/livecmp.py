@@ -34,7 +34,7 @@ NORMS = {
     'LAG': 'the game prints its own timing statistics (interval lag) on every login',
     'TIP': 'the game rotates a promotional paragraph (EIS website / classictw forum) shown at login',
     'INTRO': 'the TWGS intro animation after "Use ANSI graphics?" is cursor-drawn and timing dependent',
-    'RELOGIN': 'after a bot logs the player out, the existing player re-enters at a (random) sector: replaced by <RELOGIN> in bot steps',
+    'RELOGIN': 'after a bot logs the player out, the existing player re-enters at a (random) sector: replaced by <RELOGIN> in bot steps; in xdb-visit-dependent-common-sectors the planets of a side\'s re-login sector (the new character\'s home planet) are not compared across sides (checked per side in xdb-own-server)',
     'VISITED_MARK': 'parentheses around a warp in "Warps to Sector(s)" mark sectors the player has not visited yet: depends on the random start walk, removed (the warp numbers stay)',
     'PORT_REGEN': 'port stock below 100% regenerates with game time: product amounts of ports that are not full differ by the ticks that passed between the two runs',
     'DUP_PROMPT': 'a game command prompt (Command / Computer command) that the game erased for a live event and printed again ("prompt CR ESC[K <NPC event> ... prompt": once LIVE_NPC has removed the event line the prompt appears twice): one copy is dropped ONLY as often as the raw terminal bytes of the text show that very prompt followed by CR ESC[K; without the raw bytes the rule does not fire; counted per side (DUP_PROMPT@oracle, DUP_PROMPT@port). Seen in live-run6/9/10 port_report_299 ("Captain Wilson warps out of the sector.")',

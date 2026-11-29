@@ -639,9 +639,16 @@ def _xdb_static(o, p):
 def _xdb_dyn(o, p):
     do, dp = _xdb(o), _xdb(p)
     msgs = []
+    relog = {o.facts.get('relogin_sector'), p.facts.get('relogin_sector')} - {None}
     for n in sorted(_common_sectors(o, p)):
         so, sp = do['sectors'][n - 1], dp['sectors'][n - 1]
         for f in ('explored', 'density', 'planets', 'traders', 'ships', 'figs'):
+            if f == 'planets' and n in relog and so[f] != sp[f]:
+                # RELOGIN: the bot's re-login made a new character whose home planet sits in that side's random
+                # re-login sector (dbhdr-live-2: port re-login sector 760, also visited by both walks); checked per side
+                # in xdb-own-server
+                C.hit('RELOGIN')
+                continue
             if so[f] != sp[f]:
                 msgs.append('sector %d %s: oracle %r port %r' % (n, f, so[f], sp[f]))
         if so['port']['product_percent'] != sp['port']['product_percent']:
