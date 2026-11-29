@@ -532,9 +532,15 @@ begin
     SysUtils.FindClose(Info);
   end;
   J := N;
-  if (SysUtils.FindFirst(Dir + '*', Attr, R) = 0) then
+  // every entry, filtered here as FindFirstFile + Delphi's ExcludeAttr do: FPC marks a name that
+  // starts with '.' hidden, Windows does not (nor does the oracle's Wine: it lists `.hid` for
+  // getDirList's faDirectory search)
+  if (SysUtils.FindFirst(Dir + '*', faAnyFile or faDirectory, R) = 0) then
     repeat
-      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask) then
+      if (Copy(R.Name, 1, 1) = '.') then
+        R.Attr := R.Attr and not faHidden;
+      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask)
+        and ((R.Attr and not Attr and (faHidden or faSysFile or faVolumeID or faDirectory)) = 0) then
       begin
         SetLength(State.Recs, N + 1);
         State.Recs[N] := R;

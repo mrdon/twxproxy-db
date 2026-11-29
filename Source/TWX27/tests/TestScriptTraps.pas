@@ -62,9 +62,6 @@ end;
 function KnownProbeDivergence(const FileName: string): string;
 begin
   Result := '';
-  if (FileName = 'h_dirdot-out.txt') then
-    Result := 'getDirList omits directories whose name starts with a dot (TWXFiles.FindFirst: FPC marks them hidden, '
-      + 'the original lists them)';
 end;
 
 // Probes for which the port raises an exception out of the interpreter where the original stops the
@@ -73,8 +70,16 @@ function KnownProbeCrash(const Name: string): string;
 begin
   Result := '';
   if (Name = 'h_globarr') then
-    Result := 'loadGlobal of a saved array: the port raises an access violation out of the interpreter; the '
-      + 'original stops the script with "Unknown script run-time error"';
+    // Both stop the script with the same "Unknown script run-time error 'H_GLOBARR.TS': , line 16"
+    // (twxpd, checked by hand). saveGlobal keeps a REFERENCE to the variable's array list and
+    // loadGlobal hands it to the loading script (CmdSaveGlobal/CmdLoadGlobal as in the original), so
+    // freeing those scripts frees one list twice: an access violation. Here FreeModules frees them
+    // inside RunProbe; in twxpd it happens in the posted terminations (reported on stderr, the loop
+    // goes on, the parent then prints "Script terminated"); in the original the first one opens
+    // Application's error dialog, during which the later notifications are not handled (no
+    // "Script terminated" in the oracle's terminal).
+    Result := 'loadGlobal of a saved array: the original''s double free of the shared array list (an access '
+      + 'violation when the scripts are freed); same script error text, the parent''s "Script terminated" differs';
 end;
 
 // On Windows each drive keeps a current directory: after a script ran in a temporary program
