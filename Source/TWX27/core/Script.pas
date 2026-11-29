@@ -875,8 +875,13 @@ begin
 end;
 
 function TModInterpreter.GetAutoRunText: string;
+var
+  I: Integer;
 begin
-  Result := AutoRun.Text;
+  // was AutoRun.Text: Delphi 2007 TStrings.GetTextStr, sLineBreak = CRLF on every platform (TWX2401.dat)
+  Result := '';
+  for I := 0 to AutoRun.Count - 1 do
+    Result := Result + AutoRun[I] + #13#10;
 end;
 
 procedure TModInterpreter.SetAutoRunText(Value: string);

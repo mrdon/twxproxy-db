@@ -48,6 +48,7 @@ type
     procedure TestEverySettingsFileInTheManifest;
     procedure TestChecksumZeroPadsTail;
     procedure TestWriteDistinctiveFileForOriginal;
+    procedure TestAutoRunTextIsCRLF;
   end;
 
 var
@@ -559,6 +560,21 @@ begin
     ForceDirectories(T4OutDir);
     WriteFileBytes(T4OutDir + PathDelim + 'port-distinctive-' + SetupFile, First);
   end;
+end;
+
+procedure TTestPersistence.TestAutoRunTextIsCRLF;
+var
+  Saved, Want: string;
+begin
+  // The original (2.7.00a under Wine) given AutoRunText 'C:\TWX27\Scripts\gone.cts'#13#10 saves it back
+  // with the CRLF (Delphi's TStrings.Text, sLineBreak = CRLF): 1B C:\TWX27\Scripts\gone.cts 0D 0A.
+  // Lines read with a bare LF or CR are saved with CRLF too.
+  StartProgram;
+  TWXInterpreter.AutoRunText := 'one.cts' + #10 + 'two.cts' + #13 + 'three.cts';
+  AssertEquals('AutoRunText', 'one.cts'#13#10'two.cts'#13#10'three.cts'#13#10, TWXInterpreter.AutoRunText);
+  Saved := SaveAndRead;
+  Want := #11'AutoRunText'#6#29'one.cts'#13#10'two.cts'#13#10'three.cts'#13#10;
+  AssertTrue('settings file holds AutoRunText with CRLF', Pos(Want, Saved) > 0);
 end;
 
 procedure TTestPersistence.TestChecksumZeroPadsTail;
