@@ -108,10 +108,10 @@ def inner(a):
     env = dict(os.environ, TWXP_FAKE_NOW=a.clock, TZ='UTC')
     if a.target == 'win64':
         args[1] = 'Z:' + str(prog).replace('/', '\\')
-        cmd = ['wine', str(REPO / 'out/bin/win64/twxpd.exe')] + args
+        cmd = ['wine', str(Path(a.bin_root) / 'out/bin/win64/twxpd.exe')] + args
     else:
         args[1] = str(prog)
-        cmd = [str(REPO / 'out/bin/linux-x86_64/twxpd')] + args
+        cmd = [str(Path(a.bin_root) / 'out/bin/linux-x86_64/twxpd')] + args
     perr = open(out / 'twxpd.stderr', 'w')
     pout = open(out / 'twxpd.stdout', 'w')
     t0 = time.time()
@@ -210,14 +210,14 @@ def rel(p):
     return '/work/' + os.path.relpath(p, REPO)
 
 
-def run_one(target, name, s, outdir, clock, key_timeout):
+def run_one(target, name, s, outdir, clock, key_timeout, bin_root):
     cname = 'twxp2-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
            '-e', 'HOME=/tmp/home', IMAGES[target],
            'python3', '-u', '/work/tests/replay/port_lab.py', 'inner', '--target', target,
            '--srv', rel(s['srv']), '--term', rel(s['term']), '--out', rel(outdir), '--clock', clock,
-           '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid())]
+           '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]
     if s['inject']:
         cmd += ['--inject', rel(s['inject'])]
     for sc in s['scripts']:
@@ -286,6 +286,7 @@ def main():
     i.add_argument('--key-timeout', type=float, default=60.0)
     i.add_argument('--start-timeout', type=float, default=60.0)
     i.add_argument('--chown')
+    i.add_argument('--bin-root', default=str(REPO), help='tree whose out/bin holds twxpd')
     r = sub.add_parser('run')
     r.add_argument('--target', action='append', choices=['linux', 'win64'])
     r.add_argument('--fixtures', default=str(REPO / 'fixtures' / 'golden' / 'replay'))
@@ -294,6 +295,7 @@ def main():
     r.add_argument('--clock', default=DEFAULT_CLOCK)
     r.add_argument('--key-timeout', type=float, default=60.0)
     r.add_argument('--out', default=str(REPO / 'out' / 'replay-port'))
+    r.add_argument('--bin-root', default=str(REPO), help='tree (under the repo) whose out/bin holds twxpd')
     r.add_argument('sessions', nargs='*')
     a = ap.parse_args()
     if a.cmd == 'inner':
@@ -309,7 +311,7 @@ def main():
     for t in targets:
         for name, s in found:
             outdir = Path(a.out) / t / name
-            res = run_one(t, name, s, outdir, a.clock, a.key_timeout)
+            res = run_one(t, name, s, outdir, a.clock, a.key_timeout, a.bin_root)
             rows = compare(s, outdir)
             st = 'fake=%s drive=%s rc=%s %.1fs' % (res.get('fake', {}).get('status'), res.get('drive', {}).get('status'),
                                                   res.get('proxy_rc'), res.get('wall_s', 0))
