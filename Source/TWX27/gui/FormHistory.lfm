@@ -36,11 +36,9 @@ object frmHistory: TfrmHistory
     00008000000080000000C0000001C0000001C0000001E0000003F0000007F000
     0007F800000FFC00001FFE00003FFF8000FFFFC001FFFFF80FFFFFFFFFFF}
   Menu = mnuHistory
-  OldCreateOrder = False
   OnResize = FormResize
   OnShow = FormShow
   PixelsPerInch = 96
-  TextHeight = 13
   object memMsgHistory: TMemo
     Left = 0
     Top = 0
@@ -131,7 +129,7 @@ object frmHistory: TfrmHistory
     TabOrder = 2
     Visible = False
   end
-  object memComHistory: TRichEdit
+  object memComHistory: TMemo
     Left = 0
     Top = 0
     Width = 532
@@ -176,7 +174,6 @@ object frmHistory: TfrmHistory
     Top = 61
   end
   object clrHistory: TColorDialog
-    Ctl3D = True
     Left = 480
     Top = 5
   end

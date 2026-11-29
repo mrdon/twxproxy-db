@@ -36,10 +36,8 @@ object frmAbout: TfrmAbout
     0003C0000001C0000001C0000001800000008000000080000000800000008000
     00008000000080000000C0000001C0000001C0000001E0000003F0000007F000
     0007F800000FFC00001FFE00003FFF8000FFFFC001FFFFF80FFFFFFFFFFF}
-  OldCreateOrder = False
   OnShow = FormShow
   PixelsPerInch = 96
-  TextHeight = 13
   object Image1: TImage
     Left = 0
     Top = 0
@@ -727,7 +725,7 @@ object frmAbout: TfrmAbout
     Top = 24
     Width = 177
     Height = 13
-    Caption = '© Remco Mulder ("Xide") 2002'
+    Caption = 'Â© Remco Mulder ("Xide") 2002'
     Color = clBlack
     Font.Charset = DEFAULT_CHARSET
     Font.Color = clMaroon
