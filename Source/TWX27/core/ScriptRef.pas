@@ -40,7 +40,7 @@ type
   TStringArray = array of string;
   TCmdAction = (caNone, caStop, caPause, caAuth);
   TScriptConstHandler = function(Indexes : TStringArray) : string;
-  TScriptCmdHandler = function(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+  TScriptCmdHandler = function(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
   TParamKind = (pkValue, pkVar);
   EScriptError = class(Exception);
 

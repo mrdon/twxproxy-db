@@ -233,7 +233,7 @@ end; }
 //                         SCRIPT COMMAND IMPLEMENTATION
 // *****************************************************************************
 
-function CmdAdd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdAdd(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F1,
   F2 : TX80;
@@ -248,7 +248,7 @@ begin
   Result := caNone;
 end;
 
-function CmdAddMenu(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdAddMenu(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   LabelName : string;
 begin
@@ -269,7 +269,7 @@ begin
   Result := caNone;
 end;
 
-function CmdAnd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdAnd(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   B1,
   B2 : Boolean;
@@ -283,7 +283,7 @@ begin
   Result := caNone;
 end;
 
-function CmdBranch(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdBranch(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: branch <value> <label>
   // goto <label> if <value> <> 1
@@ -299,14 +299,14 @@ begin
   Result := caNone;
 end;
 
-function CmdClearAllAvoids(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClearAllAvoids(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: clearAllAvoids
   TWXDatabase.UnsetAllVoids;
   Result := caNone;
 end;
 
-function CmdClearAvoid(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClearAvoid(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: clearAvoid <Sector>
   try
@@ -317,7 +317,7 @@ begin
   Result := caNone;
 end;
 
-function CmdClientMessage(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClientMessage(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: ClientMessage <value>
 
@@ -325,7 +325,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCloseMenu(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCloseMenu(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: closeMenu
 
@@ -334,7 +334,7 @@ begin
   Result := caNone;
 end;
 
-function CmdConnect(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdConnect(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: connect
 
@@ -344,7 +344,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCutLengths(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCutLengths(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Lengths,
   Strings : TStringList;
@@ -379,7 +379,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCutText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCutText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   V1,
   V2 : Integer;
@@ -411,7 +411,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDelete(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDelete(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 {$HINTS OFF} // display 'Value assigned to 'I' never used'
 var
   F : File;
@@ -433,7 +433,7 @@ begin
 {$HINTS ON}
 end;
 
-function CmdDisconnect(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDisconnect(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: disconnect {disable}
   // {disable} - Will disable reconnects if true
@@ -450,7 +450,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDivide(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDivide(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F1,
   F2 : TX80;
@@ -466,7 +466,7 @@ begin
 
   Result := caNone;
 end;
-function CmdEcho(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdEcho(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   EchoText : string;
   I        : Integer;
@@ -484,7 +484,7 @@ begin
   Result := caNone;
 end;
 
-function CmdEchoEx(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdEchoEx(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   EchoText : string;
   I        : Integer;
@@ -505,7 +505,7 @@ end;
 
 
 
-function CmdGetDateTime(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDateTime(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Hour : Integer;
   dt : tDateTime;
@@ -551,7 +551,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetDateOnly(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDateOnly(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: GetDateOnly {CurrentDate at Midnight}
 
@@ -576,7 +576,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDateTimeAdd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDateTimeAdd(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Hour : Integer;
   dt : tDateTime;
@@ -635,7 +635,7 @@ End;
 
 
 
-function CmdDateTimeDiff(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDateTimeDiff(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   s, e  : TDateTime;
   days, hours, mins, secs: Integer;
@@ -707,7 +707,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDateTimeToStr(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDateTimeToStr(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   t  : TDateTime;
 begin
@@ -725,7 +725,7 @@ begin
 end;
 
 
-function CmdTextVar (Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdTextVar (Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   F : Extended;
@@ -760,7 +760,7 @@ begin
   Result := caNone;
 end;
 
-function CmdFileExists(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdFileExists(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: fileExists var <filename>
 
@@ -772,7 +772,7 @@ begin
   Result := caNone;
 end;
 
-function CmdFormat(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdFormat(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   OutVar : TDateTime;
   //Float1 : Extended;
@@ -826,7 +826,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetAllCourses(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetAllCourses(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I,
   StartSect : Integer;
@@ -854,7 +854,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetCharCode(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetCharCode(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getCharCode <char> resultVar
 
@@ -866,7 +866,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetConsoleInput(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetConsoleInput(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getConsoleInput var [singleKey?]
 
@@ -875,7 +875,7 @@ begin
   Result := caPause;
 end;
 
-function CmdGetCourse(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetCourse(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Course   : TList;
   FromSect,
@@ -908,7 +908,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetDate(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDate(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getDate var
 
@@ -920,7 +920,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetDirList(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDirList(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   SearchRec : TSearchRec;
   Mask : String;
@@ -961,7 +961,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetDistance(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDistance(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Course   : TList;
   FromSect,
@@ -986,7 +986,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetFileList(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetFileList(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   SearchRec : TSearchRec;
   Mask : String;
@@ -1016,7 +1016,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetInput(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetInput(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getInput var <prompt>
 
@@ -1026,7 +1026,7 @@ begin
   Result := caPause;
 end;
 
-function CmdGetLength(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetLength(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getLength <text> var
 
@@ -1034,7 +1034,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetMenuValue(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetMenuValue(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getMenuValue <menuName> var
 
@@ -1048,7 +1048,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetNearestWarps(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetNearestWarps(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   StartSect : Integer;
   StrList : TStringList;
@@ -1074,7 +1074,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetOutText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetOutText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getOutText var
 
@@ -1082,7 +1082,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetRnd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetRnd(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   RndMin,
   RndMax : Integer;
@@ -1095,7 +1095,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetScriptVersion(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetScriptVersion(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 type
   ShortHdr = packed record // TScriptFileHeader's first 14 bytes, {$A8} padding written out
     ProgramName : string[10];
@@ -1140,7 +1140,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetSector(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetSector(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I,
   Index   : Integer;
@@ -1316,7 +1316,7 @@ begin
 end;
 
 
-function CmdSetSystemVar(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetSystemVar(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
 //  I,
   Index    : Integer;
@@ -1540,7 +1540,7 @@ end;
 
 
 
-function CmdGetSectorParameter(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetSectorParameter(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Index: Integer;
 begin
@@ -1584,7 +1584,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   S,
   Line,
@@ -1667,7 +1667,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetTime(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetTime(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getTime var [<format>]
 
@@ -1679,7 +1679,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetTimer(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetTimer(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   Params[0].Value := IntToStr(Utility.rdtsc);
   {
@@ -1689,7 +1689,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetWord(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetWord(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
 begin
@@ -1720,7 +1720,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetWordCount(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetWordCount(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I, WordCount : Integer;
   Line : String;
@@ -1762,7 +1762,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetWordPos(Script :TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetWordPos(Script :TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: getWordPos <text> storageVar <subString>
 
@@ -1773,7 +1773,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetWords(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetWords(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I, Word, Skip : Integer;
   Strings : TStringList;
@@ -1803,7 +1803,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGoto(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGoto(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: goto <label>
 
@@ -1811,7 +1811,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGosub(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGosub(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: gosub <label>
 
@@ -1819,14 +1819,14 @@ begin
   Result := caNone;
 end;
 
-function CmdHalt(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdHalt(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: halt
 
   Result := caStop;
 end;
 
-function CmdIsEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsEqual(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool: Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1855,7 +1855,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsGreater(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsGreater(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1871,7 +1871,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsGreaterEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsGreaterEqual(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1888,7 +1888,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsLesser(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsLesser(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1904,7 +1904,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsLesserEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsLesserEqual(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1923,7 +1923,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsNotEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsNotEqual(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
   F1, F2 : TX80; // port: operands read left to right, as Delphi does
@@ -1944,7 +1944,7 @@ begin
   Result := caNone;
 end;
 
-function CmdIsNumber(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdIsNumber(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 {$HINTS OFF} // Disable 'Value assigned to F is never used'
 var
   F : TX80;
@@ -1960,7 +1960,7 @@ begin
 end;
 {$HINTS ON}
 
-function CmdKillAllTriggers(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdKillAllTriggers(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: killAllTriggers
 
@@ -1968,7 +1968,7 @@ begin
   Result := caNone;
 end;
 
-function CmdKillTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdKillTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 VAR
   I : Integer;
 begin
@@ -1979,7 +1979,7 @@ begin
   Result := caNone;
 end;
 
-function CmdKillWindow(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdKillWindow(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
 begin
@@ -1992,7 +1992,7 @@ begin
   Result := caNone;
 end;
 
-function CmdListActiveScripts(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdListActiveScripts(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   Scripts : TStringList;
@@ -2011,7 +2011,7 @@ begin
   Result := caNone;
 end;
 
-function CmdListAvoids(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdListAvoids(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Avoids : TList;
 begin
@@ -2026,7 +2026,7 @@ begin
   Result := caNone;
 end;                                                
 
-function CmdListSectorParameters(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdListSectorParameters(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   ParamList : TStringList;
@@ -2043,7 +2043,7 @@ begin
   Result := caNone;
 end;
 
-function CmdLoad(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLoad(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
 begin
@@ -2108,7 +2108,7 @@ begin
   end;
 end;
 
-function CmdLoadGlobal(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLoadGlobal(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
 begin
@@ -2131,7 +2131,7 @@ begin
   Result := caNone;
 end;
 
-function CmdListGlobals(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdListGlobals(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   VarNames, Values : TStringList;
@@ -2160,7 +2160,7 @@ begin
 end;
 
 function CmdLoadVar
-(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   INI : TINIFile;
   Globals  : String;
@@ -2199,7 +2199,7 @@ begin
   Result := caNone;
 end;
 
-function CmdLogging(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLogging(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: logging <value>
 
@@ -2208,7 +2208,7 @@ begin
   Result := caNone;
 end;
 
-function CmdLowerCase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLowerCase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: lowerCase var
 
@@ -2216,7 +2216,7 @@ begin
   Result := caNone;
 end;
 
-function CmdMakeDir(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdMakeDir(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: MakeDir <directory name>
 
@@ -2228,7 +2228,7 @@ begin
   Result := caNone;
 end;
 
-function CmdMergeText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdMergeText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: mergeText <value1> <value2> var
   // Concatenate two values and store the result
@@ -2241,7 +2241,7 @@ begin
   Result := caNone;
 end;
 
-function CmdMultiply(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdMultiply(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F1,
   F2 : TX80;
@@ -2260,7 +2260,7 @@ begin
   Result := caNone;
 end;
 
-function CmdOpenMenu(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdOpenMenu(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: openMenu <name> [<pause>]
   // Eg: openMenu TWX_SHOWSPECIALPORT FALSE
@@ -2277,7 +2277,7 @@ begin
     Result := caPause;
 end;
 
-function CmdOr(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdOr(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   B1,
   B2 : Boolean;
@@ -2291,7 +2291,7 @@ begin
   Result := caNone;
 end;
 
-function CmdPadLeft(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdPadLeft(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I   : Integer;
   Pad : string;
@@ -2313,7 +2313,7 @@ begin
   Result := caNone;
 end;
 
-function CmdPadRight(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdPadRight(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I   : Integer;
   Pad : string;
@@ -2335,7 +2335,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCenter(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCenter(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I, j, k : Integer;
   Pad, S : string;
@@ -2369,7 +2369,7 @@ begin
 end;
 
 
-function CmdRepeat(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdRepeat(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I, C : Integer;
   L, R, S : string;
@@ -2413,14 +2413,14 @@ begin
 end;
 
 
-function CmdPause(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdPause(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: pause
 
   Result := caPause;
 end;
 
-function CmdProcessIn(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdProcessIn(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: processIn processType <text>
 
@@ -2440,7 +2440,7 @@ begin
   Result := caNone;
 end;
 
-function CmdProcessOut(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdProcessOut(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: processOut <text>
 
@@ -2450,7 +2450,7 @@ begin
   Result := caNone;
 end;
 {$HINTS OFF}
-function CmdRead(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdRead(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
 { Declared in Unit Var list:
   LastFileRead : String;
@@ -2491,7 +2491,7 @@ begin
 end;
 {$HINTS ON}
 
-function CmdReadToArray(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdReadToArray(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 // CMD: readToArray <file> <storageArray>
 var
   fileData: TStringList;
@@ -2525,7 +2525,7 @@ begin
   Result := caNone;
 end;
 
-function CmdRemoveDir(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdRemoveDir(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: RemoveDir <directory name>
 
@@ -2538,7 +2538,7 @@ begin
   Result := caNone;
 end;
 
-function CmdRename(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdRename(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: rename <oldfile> <newfile>
 
@@ -2548,7 +2548,7 @@ begin
   Result := caNone;
 end;
 
-function CmdReplaceText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdReplaceText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: replaceText var <oldText> <newText>
 
@@ -2557,7 +2557,7 @@ begin
   Result := caNone;
 end;
 
-function CmdReqRecording(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdReqRecording(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: reqRecording
 
@@ -2570,7 +2570,7 @@ begin
   end;
 end;
 
-function CmdReturn(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdReturn(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: return
 
@@ -2578,7 +2578,7 @@ begin
   Result := caNone;
 end;
 
-function CmdRound(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdRound(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F,
   Fraction,
@@ -2616,7 +2616,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSaveGlobal(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSaveGlobal(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Found : Boolean;
   I, J, Index, DataIndex : Integer;
@@ -2680,7 +2680,7 @@ begin
   Result := caNone;
 end;
 
-function CmdClearGlobals(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClearGlobals(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   i : Integer;
 begin
@@ -2692,7 +2692,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSaveVar(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSaveVar(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   INI : TINIFile;
   Globals : String;
@@ -2730,7 +2730,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSend(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSend(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   SendText : string;
   I        : Integer;
@@ -2745,7 +2745,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetArray(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetArray(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I,
   ValInt     : Integer;
@@ -2765,7 +2765,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetAvoid(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetAvoid(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: setAvoid <Sector>
   try
@@ -2776,7 +2776,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetDelayTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetDelayTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Value : Integer;
 begin
@@ -2787,7 +2787,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetEventTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetEventTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Param : string;
 begin
@@ -2803,7 +2803,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetMenuHelp(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetMenuHelp(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: setMenuHelp <menuName> <helpText>
 
@@ -2817,7 +2817,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetMenuKey(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetMenuKey(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   S : string;
 begin
@@ -2830,7 +2830,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetMenuValue(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetMenuValue(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: setMenuValue <menuName> <value>
 
@@ -2844,7 +2844,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetMenuOptions(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetMenuOptions(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   MenuItem : TTWXMenuItem;
 begin
@@ -2862,7 +2862,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetPrecision(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetPrecision(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   V1 : Integer;
 begin
@@ -2882,14 +2882,14 @@ begin
   Result := caNone;
 end;
 
-function CmdSetProgVar(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetProgVar(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: setProgVar <varName> <value>
 
   Result := caNone;
 end;
 
-function CmdSetSectorParameter(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetSectorParameter(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Index: Integer;
 begin
@@ -2908,7 +2908,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetTextLineTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetTextLineTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Value : string;
 begin
@@ -2923,7 +2923,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetTextOutTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetTextOutTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Value : string;
 begin
@@ -2938,7 +2938,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetTextTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetTextTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Value : string;
 begin
@@ -2954,7 +2954,7 @@ begin
 end;
 
 {$HINTS OFF}
-function CmdSetVar(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetVar(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   F : Extended;
@@ -2982,7 +2982,7 @@ begin
   Result := caNone;
 end;
 
-function CmdConcat(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdConcat(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   F : Extended;
@@ -3001,7 +3001,7 @@ end;
 
 {$HINTS ON}
 
-function CmdSetWindowContents(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetWindowContents(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
   I : Integer;
@@ -3021,7 +3021,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSound(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSound(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sound <filename>
 
@@ -3030,7 +3030,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSplitText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSplitText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Delims : string;
   Strings : TStringList;
@@ -3054,7 +3054,7 @@ begin
   Result := caNone;
 end;
 
-function CmdStop(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStop(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I    : Integer;
   Name : string;
@@ -3075,7 +3075,7 @@ begin
     end;
 end;
 
-function CmdStripText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStripText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I , J       : Integer;
   RemText,
@@ -3107,7 +3107,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSubtract(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSubtract(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F1,
   F2 : TX80;
@@ -3122,7 +3122,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSys_Check(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_Check(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   X : array of TCmdParam;
 begin
@@ -3133,7 +3133,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSys_Fail(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_Fail(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sys_fail
 
@@ -3142,13 +3142,13 @@ begin
   Result := caStop;
 end;
 
-function CmdSys_NoAuth(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_NoAuth(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sys_noAuth
    Result := caNone;
 end;
 
-function CmdSys_Kill(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_Kill(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sys_kill
 
@@ -3157,21 +3157,21 @@ begin
   Result := caStop;
 end;
 
-function CmdSys_Nop(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_Nop(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sys_nop
 
   Result := caNone;
 end;
 
-function CmdSys_ShowMsg(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSys_ShowMsg(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: sys_showMsg
 
   Result := caNone;
 end;
 
-function CmdSystemScript(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSystemScript(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: systemScript
 
@@ -3180,7 +3180,7 @@ begin
   Result := caNone;
 end;
 
-function CmdTrim(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdTrim(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD trim var
 
@@ -3189,7 +3189,7 @@ begin
   Result := caNone;
 end;
 
-function CmdTruncate(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdTruncate(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: truncate var
 
@@ -3198,7 +3198,7 @@ begin
   Result := caNone;
 end;
 
-function CmdUpperCase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdUpperCase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: upperCase var
 
@@ -3207,7 +3207,7 @@ begin
   Result := caNone;
 end;
 
-function CmdWaitFor(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdWaitFor(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: waitFor <value>
 
@@ -3217,7 +3217,7 @@ begin
   Result := caPause;
 end;
 
-function CmdWindow(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdWindow(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
   SizeX,
@@ -3266,7 +3266,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDefaultStyle(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDefaultStyle(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Command, FontStyle, Alignment, Margin : string;
   IniFile : TIniFile;
@@ -3344,7 +3344,7 @@ begin
   Result := caNone;
 end;
 
-function CmdWindowStyle(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdWindowStyle(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
   ForeGround, Background, FontName, FontStyle: string;
@@ -3392,7 +3392,7 @@ begin
   end;
 end;
 
-function CmdAppendWindow(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdAppendWindow(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
   Text : string;
@@ -3410,14 +3410,14 @@ begin
   Window.Append(Text);
 end;
 
-function CmdDrawOnWindow(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDrawOnWindow(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
 begin
   Result := caNone;
 end;
 
-function CmdClearWindow(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClearWindow(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Window : TScriptWindow;
 begin
@@ -3430,7 +3430,7 @@ begin
   Result := caNone;
 end;
 
-function CmdWrite(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdWrite(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   F : TextFile;
@@ -3472,7 +3472,7 @@ end;
 
 
 
-function CmdWriteEx(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdWriteEx(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   F : TextFile;
@@ -3520,7 +3520,7 @@ end;
 
 
 
-function CmdXor(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdXor(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   B1,
   B2 : Boolean;
@@ -3538,7 +3538,7 @@ end;
 //                      COMMANDS ADDED FOR 2.06
 // *****************************************************************************
 
-function CmdGetDeafClients(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetDeafClients(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I          : integer;
 begin
@@ -3554,7 +3554,7 @@ begin
 end;
 
 
-function CmdSetDeafClients(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetDeafClients(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
 begin
@@ -3584,7 +3584,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSwitchBot(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSwitchBot(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
    IniFile     : TIniFile;
    BotScript,
@@ -3681,7 +3681,7 @@ begin
   Result := caNone;
 end;
 
-function CmdGetBotList(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdGetBotList(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
    IniFile, INI : TIniFile;
    FileName,
@@ -3762,7 +3762,7 @@ begin
   Result := caNone;
 end;
 
-function CmdStripANSI(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStripANSI(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   S: String;
 begin
@@ -3776,7 +3776,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetAutoTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetAutoTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Response : string;
   I : Integer;
@@ -3791,7 +3791,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSetAutoLineTrigger(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSetAutoLineTrigger(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: setTextLineTrigger <name> <label> [<value>]
 
@@ -3805,7 +3805,7 @@ begin
   Result := caNone;
 end;
 
-function CmdReqVersion(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdReqVersion(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   CurrentVer,
   RequiredVer : Integer;
@@ -3822,7 +3822,7 @@ begin
   end;
 end;
 
-function CmdSort(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSort(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I     : Integer;
   S     : String;
@@ -3855,7 +3855,7 @@ begin
   Result := caNone;
 end;
 
-function CmdFind(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdFind(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I,
   Start : Integer;
@@ -3899,7 +3899,7 @@ begin
   Result := caNone;
 end;
 
-function CmdFindAll(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdFindAll(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I,
   Index   : Integer;
@@ -3933,7 +3933,7 @@ begin
 end;
 
 
-function CmdModulus(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdModulus(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   F1,
   F2 : integer;
@@ -3956,7 +3956,7 @@ end;
 
 
 
-function CmdAddQuickText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdAddQuickText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: CmdAddQuickText {search} {replace}
   // Sets user defined QuickTexts for use with echo, and getText.
@@ -3968,7 +3968,7 @@ begin
   Result := caNone;
 end;
 
-function CmdClearQuickText(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdClearQuickText(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   if Length(Params) > 0 then
     TWXServer.ClearQuickText(Params[0].Value)
@@ -3978,7 +3978,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDirExists(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDirExists(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: dirExists var <filename>
 
@@ -3990,7 +3990,7 @@ begin
   Result := caNone;
 end;
 
-function CmdLabelExists(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLabelExists(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: fileExists var <filename>
 
@@ -4001,7 +4001,7 @@ begin
   Result := caNone;
 end;
 
-function CmdOpenInstance(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdOpenInstance(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I   : Integer;
   P   : String;
@@ -4016,7 +4016,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCloseInstance(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCloseInstance(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 const
   WM_CLOSE = $0010;
   WM_QUIT = $0012;
@@ -4090,7 +4090,7 @@ begin
   Result := caNone;
 end;
 
-function GetDatabaseParams(Head : TDataHeader; Params : array of TCmdParam; Start : Integer) : TDataHeader;
+function GetDatabaseParams(Head : TDataHeader; const Params : array of TCmdParam; Start : Integer) : TDataHeader;
 var
   I : Integer;
   SplitParams : TStringList;
@@ -4171,7 +4171,7 @@ begin
     end;
 end;
 
-function CmdCopyDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCopyDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Source, Dest : String;
 begin
@@ -4186,7 +4186,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCreateDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCreateDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I        : Integer;
   Database : String;
@@ -4239,7 +4239,7 @@ begin
   Result := caNone;
 end;
 
-function CmdDeleteDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdDeleteDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   DB, Database : String;
 begin
@@ -4287,7 +4287,7 @@ begin
   Result := caNone;
 end;
 
-function CmdEditDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdEditDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   DB, Database : String;
   F            : File;
@@ -4322,7 +4322,7 @@ end;
 
 
 
-function CmdListDatabases(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdListDatabases(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   SearchRec : TSearchRec;
   Mask : String;
@@ -4347,7 +4347,7 @@ begin
   Result := caNone;
 end;
 
-function CmdOpenDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdOpenDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   Database : String;
 begin
@@ -4359,7 +4359,7 @@ begin
   Result := caNone;
 end;
 
-function CmdCloseDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdCloseDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: CloseDatabase
 
@@ -4367,7 +4367,7 @@ begin
   Result := caNone;
 end;
 
-function CmdResetDatabase(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdResetDatabase(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   DB, Database : String;
   F            : File;
@@ -4436,7 +4436,7 @@ begin
   Result := caNone;
 end;
 
-function CmdStartTimer(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStartTimer(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I     : Integer;
 begin
@@ -4458,7 +4458,7 @@ begin
   Result := caNone;
 end;
 
-function CmdStopTimer(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStopTimer(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   EndTime, Frequency : Int64;
@@ -4484,7 +4484,7 @@ begin
   Result := caNone;
 end;
 
-function CmdStopAll(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdStopAll(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   StopSystem : Boolean;
@@ -4512,7 +4512,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSaveHelp(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSaveHelp(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   S, Line,
   PARM1,
@@ -4590,7 +4590,7 @@ begin
 end;
 
 
-function CmdLibCmd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdLibCmd(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
   S : String;
@@ -4652,7 +4652,7 @@ begin
 end;
 
 //zzz
-function CmdSync(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSync(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   if (TWXClient.Connected) then
   begin
@@ -4668,7 +4668,7 @@ begin
   Result := caNone;
 end;
 
-function CmdUpdateQS(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdUpdateQS(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 begin
   if (TWXClient.Connected) then
   begin
@@ -4686,7 +4686,7 @@ begin
   Result := caNone;
 end;
 
-function CmdSleep(Script : TObject; Params : array of TCmdParam) : TCmdAction;
+function CmdSleep(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   P: TStringList;
   M: Integer;
