@@ -152,6 +152,9 @@ def inner(a):
     shutil.copy(REPO / BINS[a.target], exe)
     shutil.copy(REPO / 'Source/TWX27/TWXP.dll', prog / 'twxp.dll')
     PL.add_alias(PL.ALIAS_IP)
+    # a desktop session has it; Qt warns on stderr without it, and the resolver helper (this same
+    # program) must print nothing but its answer
+    os.makedirs('/tmp/xdg', mode=0o700, exist_ok=True)
     log = open(out / 'inner.log', 'w')
     res = {'target': a.target, 'program': 'twxp (GUI)'}
 
@@ -246,7 +249,7 @@ def run_one(target, name, s, outdir, clock, key_timeout):
     cname = 'twxg-replay-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % PL.ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
-           '-e', 'HOME=/tmp/home', IMAGES[target],
+           '-e', 'HOME=/tmp/home', '-e', 'XDG_RUNTIME_DIR=/tmp/xdg', IMAGES[target],
            'python3', '-u', '/work/tests/gui/replay_gui.py', 'inner', '--target', target,
            '--srv', PL.rel(s['srv']), '--term', PL.rel(s['term']), '--out', PL.rel(outdir), '--clock', clock,
            '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid())]

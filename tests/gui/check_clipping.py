@@ -230,7 +230,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="test-results/phase4/clipping")
     ap.add_argument("--no-run", action="store_true", help="analyse the existing raw/*.jsonl only")
+    ap.add_argument("--scenarios", help="comma-separated scenario names for --no-run (raw files made elsewhere, "
+                    "e.g. on macOS: chain,Helvetica,Arial); the first is the gate")
     a = ap.parse_args()
+    global SCENARIOS, GATE
+    if a.scenarios:
+        SCENARIOS = a.scenarios.split(",")
+        GATE = SCENARIOS[0]
     if not a.no_run:
         if not os.path.exists(BIN):
             sys.exit("missing %s: make -f build-gui.mk layoutcheck (in the toolchain image)" % BIN)

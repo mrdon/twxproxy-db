@@ -54,6 +54,10 @@ procedure OutputDebugString(Text: PChar);
 function FileWriteTime(const RealPath: string; out Time: Int64): Boolean;
 function FileOpenExclusive(const RealPath: string): Boolean;
 function TerminateProcessID(ProcessID: Cardinal): Boolean;
+// Windows: report every console control event (Ctrl+C, Ctrl+Break, close, logoff, shutdown) on
+// stderr as `Prefix: console control event NAME: the process ends`, then let the default action end
+// the process (a headless program must never end without saying why). Elsewhere: nothing.
+procedure ReportConsoleControlEvents(const Prefix: string);
 
 function htonl(HostLong: Longint): Longint;
 function ntohl(NetLong: Longint): Longint;
@@ -86,6 +90,43 @@ uses
   Linux,
 {$ENDIF}
   SysUtils;
+
+{$IFDEF MSWINDOWS}
+var
+  CtrlPrefix: string;
+
+function CtrlReporter(CtrlType: DWORD): BOOL; stdcall;
+var
+  N: string;
+begin
+  case CtrlType of
+    CTRL_C_EVENT: N := 'CTRL_C';
+    CTRL_BREAK_EVENT: N := 'CTRL_BREAK';
+    CTRL_CLOSE_EVENT: N := 'CTRL_CLOSE';
+    CTRL_LOGOFF_EVENT: N := 'CTRL_LOGOFF';
+    CTRL_SHUTDOWN_EVENT: N := 'CTRL_SHUTDOWN';
+  else
+    N := IntToStr(CtrlType);
+  end;
+  try
+    WriteLn(StdErr, CtrlPrefix + ': console control event ' + N + ': the process ends');
+    Flush(StdErr);
+    IOResult;
+  except
+  end;
+  Result := FALSE; // the default handler ends the process
+end;
+
+procedure ReportConsoleControlEvents(const Prefix: string);
+begin
+  CtrlPrefix := Prefix;
+  SetConsoleCtrlHandler(@CtrlReporter, TRUE);
+end;
+{$ELSE}
+procedure ReportConsoleControlEvents(const Prefix: string);
+begin
+end;
+{$ENDIF}
 
 procedure NotPorted(const Name: string);
 begin

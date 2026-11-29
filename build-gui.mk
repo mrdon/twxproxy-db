@@ -110,18 +110,20 @@ DARWIN_CPU = $(shell $(FPC) -iTP)
 DARWIN_BIN = $(OUT)/bin/darwin-$(DARWIN_CPU)
 DARWIN_LIB = $(OUT)/lib/$(DARWIN_CPU)-darwin-cocoa
 DARWIN_APP = $(DARWIN_BIN)/TWX Proxy DB.app
+# the LCL's Cocoa tray icon (TTrayIcon balloons) uses UserNotifications, which the units do not link
+DARWIN_LD = -k-framework -kUserNotifications
 .PHONY: macos macos-layoutcheck macos-app
 macos: FORCE
 	@$(MAKE) --no-print-directory -s -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' $(BRAND_INC)
 	@mkdir -p $(DARWIN_BIN) $(DARWIN_LIB)/twxproxy
 	$(FPC) $(FPCCFG) $(FPCOPT) -FU$(DARWIN_LIB)/twxproxy $(CORE_PATHS) $(BRAND_PATHS) $(GUI_PATHS) \
-	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) \
+	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) $(DARWIN_LD) \
 	  -o$(DARWIN_BIN)/twxp $(SRC)/apps/twxproxy/twxproxy.lpr
 macos-layoutcheck: FORCE
 	@$(MAKE) --no-print-directory -s -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' $(BRAND_INC)
 	@mkdir -p $(DARWIN_BIN) $(DARWIN_LIB)-layoutcheck/twxproxy
 	$(FPC) $(FPCCFG) $(FPCOPT) -dTWXP_LAYOUTCHECK -FU$(DARWIN_LIB)-layoutcheck/twxproxy $(CORE_PATHS) $(BRAND_PATHS) $(GUI_PATHS) \
-	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) \
+	  $(call lcl_paths,$(DARWIN_CPU)-darwin,cocoa) $(DARWIN_LD) \
 	  -o$(DARWIN_BIN)/twxp-layoutcheck $(SRC)/apps/twxproxy/twxproxy.lpr
 macos-app: macos
 	sh $(SRC)/gui/macos/make-app.sh "$(DARWIN_BIN)/twxp" "$(DARWIN_APP)" "$(SRC)"
