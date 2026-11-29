@@ -91,13 +91,32 @@ TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests
 
 TB := $(OUT)/bin/$(TEST_T)
 
-test: lint $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd $(TB)/twxdump
+test: lint lnet-check $(TEST_BIN) $(TB)/twxc $(TB)/twxc-full $(TB)/twxpd $(TB)/twxdump
 	$(TEST_BIN)
 	python3 tests/t1/compare.py --twxc $(TB)/twxc --out $(OUT)/t1
 	python3 tests/t1/compare.py --twxc $(TB)/twxc-full --out $(OUT)/t1-full
 	$(TB)/twxpd --version
 	$(TB)/twxpd --selftest
 	python3 tests/t2/run_t2.py --twxdump $(TB)/twxdump --out $(OUT)/t2
+
+# lNet (Source/TWX27/third_party/lnet, pinned in its UPSTREAM file): offline checksum of the
+# vendored files; lnet-verify-upstream also byte-compares them with a fresh clone of the pinned
+# upstream commit (needs network and git)
+LNET := $(SRC)/third_party/lnet
+.PHONY: lnet-check lnet-verify-upstream test-replay-port
+lnet-check:
+	cd $(LNET) && sha256sum --quiet -c SHA256SUMS
+
+lnet-verify-upstream: lnet-check
+	git clone -q https://github.com/almindor/lnet out/lnet-upstream-$$$$ && \
+	  git -C out/lnet-upstream-$$$$ checkout -q $$(sed -n 's/^commit=//p' $(LNET)/UPSTREAM) && \
+	  for f in $$(sed -n 's/^files=//p' $(LNET)/UPSTREAM); do cmp $(LNET)/$$f out/lnet-upstream-$$$$/lib/$$f || exit 1; done && \
+	  echo "lnet: vendored files equal the pinned upstream commit (clone left in out/lnet-upstream-$$$$)"
+
+# T3/T5/T6 through the port (twxpd) against fixtures/golden/replay. HOST side: it needs the docker
+# CLI (one twx/toolchain or twx/wine-base container per replay); run after `make build`.
+test-replay-port:
+	python3 tests/replay/port_lab.py run --target linux --target win64
 
 lint:
 	python3 tests/lint/lint_core.py --baseline tests/lint/baseline.json
