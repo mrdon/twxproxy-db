@@ -2542,7 +2542,7 @@ function CmdRename(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: rename <oldfile> <newfile>
 
-  if not (RenameFile(ResolvePath(Params[0].Value), ResolvePath(Params[1].Value))) then
+  if not (TWXFiles.RenameFile(Params[0].Value, Params[1].Value)) then // MoveFile semantics
     EScriptError.Create('Cannot rename file ''' + Params[0].Value + '''');
 
   Result := caNone;

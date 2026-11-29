@@ -35,6 +35,7 @@ type
     procedure TestDotSegmentsAndSeparators;
     procedure TestCreatePathKeepsFinalComponent;
     procedure TestFileExists;
+    procedure TestRenameLikeMoveFile;
     procedure TestSetStringsTextDelphi;
     procedure TestLoadTextFileRawBytes;
     procedure TestLoadTextFileMissing;
@@ -228,6 +229,42 @@ begin
   AssertTrue(TWXFiles.FileExists(FRoot + '\scripts\include\PLAYERINFO.ts'));
   AssertFalse('directory is not a file', TWXFiles.FileExists(FRoot + '\scripts\include'));
   AssertFalse(TWXFiles.FileExists(FRoot + '\scripts\include\nope.ts'));
+end;
+
+function ReadFileText(const RealPath: string): string;
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(RealPath, fmOpenRead);
+  try
+    SetLength(Result, F.Size);
+    if (F.Size > 0) then
+      F.ReadBuffer(Result[1], F.Size);
+  finally
+    F.Free;
+  end;
+end;
+
+procedure TTestTWXFiles.TestRenameLikeMoveFile;
+begin
+  // Delphi RenameFile is MoveFile: an existing destination makes it fail (rename(2) would replace it)
+  MakeFile('ren/a.txt', 'A');
+  MakeFile('ren/b.txt', 'B');
+  AssertFalse('onto an existing file', TWXFiles.RenameFile(FRoot + '\ren\a.txt', FRoot + '\ren\B.TXT'));
+  AssertEquals('destination kept', 'B', ReadFileText(FRoot + '/ren/b.txt'));
+  AssertTrue('source kept', SysUtils.FileExists(FRoot + '/ren/a.txt'));
+  AssertTrue('to a new name', TWXFiles.RenameFile(FRoot + '\ren\A.TXT', FRoot + '\ren\c.txt'));
+  AssertEquals('renamed', 'A', ReadFileText(FRoot + '/ren/c.txt'));
+  AssertFalse('missing source', TWXFiles.RenameFile(FRoot + '\ren\nope.txt', FRoot + '\ren\d.txt'));
+{$IFNDEF MSWINDOWS}
+  if not FCaseInsensitive then
+  begin
+    // the same file under another case: renamed to the new case, as MoveFile does
+    AssertTrue('case change', TWXFiles.RenameFile(FRoot + '\ren\c.txt', FRoot + '\ren\C.txt'));
+    AssertTrue('new case on disk', SysUtils.FileExists(FRoot + '/ren/C.txt'));
+    AssertFalse('old case gone', SysUtils.FileExists(FRoot + '/ren/c.txt'));
+  end;
+{$ENDIF}
 end;
 
 procedure TTestTWXFiles.TestSetStringsTextDelphi;
