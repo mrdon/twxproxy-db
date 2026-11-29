@@ -144,6 +144,7 @@ check:
 	  "$(PY) -m unittest discover -s tests/lint" \
 	  "$(PY) tests/lint/check_not_ported.py" \
 	  "$(PY) tests/traps/collation/gen_tables.py --check" \
+	  "$(PY) tests/traps/filenames/gen_tables.py --check" \
 	  "$(PY) tests/traps/collation/check_routing.py" \
 	  "$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)" \
 	  "$(PY) tests/t4/check_manifest.py" \

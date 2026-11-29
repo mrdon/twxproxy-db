@@ -1,0 +1,32 @@
+E0 e-acute exists=1
+E1 y-diaeresis exists=1
+E2 euro exists=1
+E3 hole81 exists=1
+E4 upper-E-acute (CAFE2 on disk) exists=1
+E5 case CAFÉ exists=1
+E6 raw-cp1252 on disk exists=0
+E7 zhe as ? exists=0
+E8 zhe as ??? exists=0
+E9 nfd exists=0
+E10 wild caf exists=0
+E11 wild café. exists=0
+E12 wild ?uk.txt exists=0
+R0 read=[e-acute]
+R1 read=[y]
+R2 read=[euro]
+R3 read=[hole]
+R4 read=[upper]
+R5 read=[e-acute]
+R6 read=[EOF]
+D count=6
+D1 [draw?] in.txt=0
+D2 [d] in.txt=1
+D3 [dé] in.txt=1
+D4 [dÿ] in.txt=1
+D5 [d?] in.txt=0
+D6 [d€] in.txt=1
+M count=1 [dé]
+MC count=1 [dé]
+SUB count=1 [sub]
+I inc body
+I included

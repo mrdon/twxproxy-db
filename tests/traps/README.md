@@ -106,6 +106,44 @@ compared up to the crash point).
 
 Known divergences of the port (reported by the test as `KNOWN DIVERGENCE`, listed in `TestScriptTraps.pas`): none at present.
 
+## File names with high-bit bytes (`filenames/`)
+
+Scripts and settings carry file names as the original's ANSI bytes (code page 1252). On Windows the ANSI
+API maps them to Unicode; the Unix file system holds UTF-8. `filenames/run.sh oracle|port` runs the same
+experiment in the original under Wine (`LANG=C.UTF-8`; Wine maps the Unix UTF-8 names to cp1252 for the
+ANSI API) and in `twxpd`; `filenames/compare.py` diffs the port's output with the original's
+(`filenames/oracle/`, committed; regenerate with `run.sh oracle` and copy `fn-out.txt`, `new-files.txt`,
+`listing.term` from `out/traps/filenames/oracle/`). On disk (`setup.sh`): `café.txt`, `ÿes.txt`,
+`€uro.txt`, `x`+U+0081, `CAFÉ2.txt`, a raw cp1252 name `raw\xE9.txt` (not UTF-8), `жuk.txt`, a decomposed
+`nfde`+U+0301; directories `dé dÿ d€ dж d`+U+0081 `draw\xE9`; scripts `incé.ts é.ts ÿ.ts ж.ts €.ts r\xE9.ts`.
+What the original does (`filenames/oracle/fn-out.txt`), and the port with it (`core/TWXFiles.pas`):
+
+* `fileExists`, `read`, `include`, `getDirList`'s path: a cp1252 name finds the UTF-8 name: é, ÿ, €, the
+  undefined byte 0x81 (Windows maps it to U+0081), case-insensitively with Windows' cp1252 upper-casing
+  (`CAF\xC9.txt` finds `café.txt`, `caf\xE92.txt` finds `CAFÉ2.txt`).
+* A name with a character outside cp1252 (ж) is listed with `?` (`getDirList`, `$ s d`), and the listed
+  name cannot be opened (`fileExists` 0); `fileExists "?uk.txt"` is 0 (no wildcard).
+* `write` creates new names in UTF-8 (`new\xE9.txt` -> `newé.txt`, 0x80 -> €, 0x81 -> U+0081,
+  0x9A 0x8A -> šŠ), and `NEW\xC9.txt` appends to the same file.
+* Listings (`getDirList`, the `$ s d` script directory) return cp1252 bytes, in the NTFS order of the
+  Unicode names; masks with high-bit bytes match case-insensitively (`d\xE9*`, `D\xC9*`). The menu shows
+  ÿ (0xFF) as `~` (the original replaces 0xFF in everything it broadcasts).
+* The decomposed `nfde`+U+0301 is not found as `nfd\xE9.txt` (Wine does not compose).
+* KNOWN difference (`compare.py` tolerates exactly these lines): a name that is not valid UTF-8
+  (`raw\xE9.txt`) is invisible to the original (listed as `?`, not openable); the port finds it by its
+  exact bytes first and lists it with them, so files written by other tools in cp1252 stay usable.
+
+macOS (CI or the owner's Mac must check, the Linux tests cannot): the file system is case-insensitive and
+normalising (APFS: normalisation-insensitive lookups; HFS+ stores decomposed names), so the port composes
+decomposed accents there (`TWXFiles.FileNameNFD`, TRUE on Darwin): run `TestTWXFiles` (its NFD cases run
+on Linux with the flag forced), then on macOS check that a file created by `write "caf\xE9.txt"` is found
+by Finder/`ls` as `café.txt`, that `getDirList`/`$ s d` show `caf\xE9` (one byte) for a file made in
+Finder (decomposed on HFS+), that `fileExists "CAF\xC9.TXT"` is 1, and that a raw cp1252 name cannot be
+created on APFS (it requires UTF-8: the port never creates one, since new names are transcoded).
+
+Not covered: error texts that show a path (`Cannot open file "..."`) show the native path in UTF-8, where
+the original shows its ANSI path.
+
 ## Port-defined expectations (`port-defined/`): NOT the original's behaviour
 
 `port-defined/NAME-out.txt` are expectations the PORT defines where the original cannot produce a
