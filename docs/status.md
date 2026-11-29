@@ -2,55 +2,70 @@
 
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
-| 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28: gate NOT met (first run, `test-results/verify-phase0-20261128-142450/`); second run started after the replay goldens landed | `.TWX` export is GUI-only and not automated |
-| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | macOS and native Windows CI in progress; no verifier run yet |
-| 2 Event loop + networking | in progress | T3, T5, T6 | - | started in parallel (owner approved); depends on replay goldens |
+| 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28 run 2: gate NOT met (`test-results/verify-phase0b-20261128-172708/`): 7 replay log goldens were missing from git; fixed in `66b4509`; run 3 started | `.TWX` export GUI-only; no Pack1 script in the oracle test; no `.cap` replay |
+| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | macOS arm64 does not build (record layout); no verifier run yet |
+| 2 Event loop + networking | in progress | T3, T5, T6 | - | replay through the port: 13 of 14 runs identical; linux `script-dny_quicklogs` differs; no verifier run yet |
 | 3 Headless twxpd | not started | T7 vs TWGS | - | - |
 | 4 Lazarus GUI | not started | T1-T7 + T8 screenshots | - | - |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
 ## Phase 0 evidence (2026-11-28)
 
-Not done. The first verifier run (2026-11-28) found the gate not met.
-
-Verifier passed: clean-checkout no-cache image builds and version pins, `make up`, `make test-oracle` (5 runs, including cold and under CPU load; a proxy-bypass attempt fails as it should), an independent oracle session with a different script, `make reset-twgs`, T1 golden regeneration identical, CLAUDE.md rules.
-
-Verifier findings still open:
-1. (Addressed, awaiting the second verifier) T3/T5/T6 goldens: recorded through the oracle against TWGS and committed under `fixtures/golden/replay`.
-2. (Addressed, awaiting the second verifier) `make build` and `make test` now run via `build.mk`.
-3. `.TWX` export is GUI-only in the original and is not automated.
-4. `test-oracle` runs `pro_ZTM4` from the 2.7 installer's scripts, not a `pro211-dist/Pack1` script (those are not installed in the oracle), and depends on the script's 10-second start window.
-5. Health checks test listening state, not a real login (by design for TWGS: one connection at a time).
-
-Fixed after the run: the wrong "only `twcfig.dat` differs" claim in `docker/twgs/README.md`; `test-oracle` now clears the old `.xdb` copy first.
+Not done: waiting for a passing verifier.
 
 | Item | State | Evidence |
 |---|---|---|
-| Images build | built | `make images`; FPC 3.2.2, Lazarus 4.8, Wine 10.0 |
+| Images build | built | `make images`; FPC 3.2.2, Lazarus 4.8, Wine 10.0; rebuilt without cache by verifier runs 1 and 2 |
 | Oracle versions | confirmed | banners `v2.7.00a (Beta)` and `v2.6.21a (Beta)`; see `docs/decisions.md` |
-| TWGS test game | running | slot A, seed 2002, 1000 sectors; `make reset-twgs` restores the snapshot; limits in `docker/twgs/README.md` |
-| Oracle path end to end | orchestrator run passes | `make test-oracle`: 2 tests passed in 32 s; artifacts in `test-results/phase0/oracle/` |
-| DB export | partly | the oracle-written `.xdb` is copied out and checked against `docs/file-formats.md`; `.TWX` export exists only in the GUI menu (`FormMain.pas:884`) |
-| File formats | written from source | `docs/file-formats.md`; V1, V3, V5, V8 confirmed on a real oracle `.xdb`, V2, V6, V18 partly, the rest open |
-| Corpus | extracted | 5 packs under `corpus/scripts/`, `corpus/MANIFEST.md` |
-| T1 goldens | committed (owner approved) | `fixtures/golden/t1`: 384 `.cts`, 20 recorded rejections; two generator runs byte-identical |
-| T3/T5/T6 goldens | committed (owner approved) | `fixtures/golden/replay`: 7 sessions from the pinned-clock oracle; `make test-replay-oracle` passes 7/7, 2 runs each (orchestrator run, 268 s) |
+| TWGS test game | running | slot A, seed 2002, 1000 sectors; `make reset-twgs` restores the snapshot (verifier runs 1 and 2) |
+| Oracle path end to end | passes | `make test-oracle`: passed in every orchestrator and verifier run |
+| DB export | partly | the oracle-written `.xdb` is copied out and checked; `.TWX` export exists only in the GUI menu and is not automated |
+| File formats | written and partly confirmed | `docs/file-formats.md`; `.xdb` and settings sections checked against original-written files |
+| Corpus | extracted | 5 packs under `corpus/scripts/`; re-extraction identical (verifier run 2) |
+| T1 goldens | committed (owner approved) | `fixtures/golden/t1`: 384 `.cts`, 20 recorded rejections; regeneration identical (verifier runs 1 and 2); native Windows `twxc` agrees on all 404 rows |
+| T4 goldens | committed (owner approved) | `fixtures/golden/t4`: 23 settings files; Windows files match the CI run's artifacts (verifier run 2) |
+| T3/T5/T6 goldens | committed (owner approved) | `fixtures/golden/replay`: 7 sessions from the pinned-clock oracle; `make test-replay-oracle` 7/7; 27 single-bit corruptions all detected (verifier run 2, with the logs supplied) |
+
+Verifier history:
+- Run 1 (`6cca242`): gate not met. No replay goldens; `make build`/`make test` broken. Both fixed since.
+- Run 2 (`75da844`): gate not met. The 7 `expected/proxy.log` goldens were excluded by a `*.log` ignore rule, so a clean clone failed `make test-replay-oracle`. Fixed in `66b4509`.
+- Run 3: started after that fix.
+
+Known gaps against the plan's Phase 0 bullets (not named by the gate sentence):
+1. `.TWX` export is GUI-only in the original and is not automated.
+2. `test-oracle` runs `pro_ZTM4` from the 2.7 installer, not a `pro211-dist/Pack1` script, and depends on that script's 10-second start window.
+3. T3 as the plan words it ("replay a `.cap`") is covered by replay through a fake server instead; `.cap` playback is untested.
+4. Replay coverage is narrow: one terminal, one connection, small scripts from one pack, one universe.
+5. Health checks test listening state, not a login (by design: TWGS allows one connection).
 
 ## Phase 1 evidence (2026-11-28)
 
-Not done: macOS, native Windows and the verifier run are open.
+Not done: macOS arm64 and the verifier run are open.
 
 | Item | State | Evidence |
 |---|---|---|
 | Layout | moved | `core/`, `gui/`, `apps/` (rename-only commits `c1b6682`, `5acac01`, `fef2e3e`) |
-| Core compiles without LCL/VCL/Windows units | linux-x86_64 and win64 | `make build` links `twxc`, `twxc-full`, `twxpd`, `twxdump`, `twxtests` (orchestrator run) |
-| Core lint | 0 findings | `tests/lint/lint_core.py`, run by `make test` |
+| Core compiles without LCL/VCL/Windows units | linux, win64, macOS x86_64 | `make build`; CI run 46208810858 |
+| Core lint | 0 findings | run by `make test` |
 | Layout asserts | in place | compile-time size and offset checks for every persisted record |
-| T1 linux | 404/404, lite and full `twxc` | `make test` (orchestrator run) |
-| T1 win64 under Wine | 404/404 (worker runs only) | no make target yet |
-| T2 | pass | `twxdump` vs the independent Python reader on 4 databases; a port-created fresh database is byte-identical to the oracle's |
-| T4 | pass | 14 original-written 2.7.00a settings files load and save back byte-identically (`fixtures/golden/t4`) |
-| FPCUnit | 31 tests pass on linux | does not yet run on Windows |
-| Known divergences | open | script decimal arithmetic and sort collation (work in progress, see `docs/decisions.md`) |
-| macOS, native Windows | in progress | CI branch `ci/ports` |
+| T1 | 404/404, lite and full `twxc` | linux (orchestrator), Windows native and cross-built, macOS x86_64 (CI) |
+| T2 | pass | `twxdump` vs the independent Python reader; a port-created fresh database is byte-identical to the oracle's (needs the oracle file from `tests/t2/make_oracle_xdb.sh`; skipped in CI) |
+| T4 | pass | 14 original-written 2.7.00a settings files round-trip byte-identically (linux, Windows, macOS x86_64) |
+| FPCUnit | 68 tests pass on linux | 60 run on Windows (7 ignored), 69 on macOS x86_64 |
+| Script arithmetic | exact | software x87; 48,450 probe lines identical to the original |
+| macOS arm64 | FAILS | FPC aligns ShortString fields differently on aarch64, so the layout asserts stop the build (work in progress) |
+| Known divergences | open | `sort` and string-equality collation for punctuation and high-bit characters |
+| Verifier | not run | |
+
+## Phase 2 evidence (2026-11-28)
+
+Not done.
+
+| Item | State | Evidence |
+|---|---|---|
+| Event loop, timers | implemented | FIFO posts, VCL-style timers, single thread (`core/TWXEvents.pas`) |
+| Networking | implemented | ScktComp-shaped sockets on lNet's event layer (`core/TWXNet.pas`); lNet subset pinned under `third_party/lnet` |
+| `twxpd` | runs headless | creates or opens a database, listens, connects, `$` menu, clean exit, test clock pin `TWXP_FAKE_NOW` |
+| T3/T5/T6 via replay, linux | 6 of 7 sessions identical | `make test-replay-port` (orchestrator run): `script-dny_quicklogs` terminal output differs in the order of two messages |
+| T3/T5/T6 via replay, win64 under Wine | 7 of 7 identical | same run |
 | Verifier | not run | |
