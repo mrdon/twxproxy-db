@@ -71,7 +71,8 @@ uses
   TWXPlat,
   TWXFiles,
   LclEventLoop,
-  LclGUI
+  LclGUI,
+  UILook
 {$IFDEF TWXP_LAYOUTCHECK}
   // test builds only (build-gui.mk layoutcheck, tests/gui/check_clipping.py)
   , LayoutCheck
@@ -499,6 +500,8 @@ begin
 {$ENDIF}
   Application.Initialize;
   Application.Title := 'TWX Proxy';
+  // Port: fonts and dialog look where the widgetset is not Windows (gui/UILook.pas)
+  InitUILook;
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
   SetCurrentDir(ExtractFilePath(Application.ExeName)); // lint:file-ok the executable's directory
 

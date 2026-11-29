@@ -24,6 +24,12 @@ Qt's Fusion style uses a 14 px box and a wider gap (caption at 25 px instead of 
 alone clips captions that fit in the original. On Qt the application style sheet sets the
 Windows metrics (box 13 px, gap 4 px); the style still draws the box.
 
+Menus, message boxes and hints are not the program's forms: Windows draws them in its UI font
+(MS Sans Serif on classic Windows, Tahoma 8 pt in the Wine reference shots) and its buttons carry
+no glyphs. InitUILook turns the LCL's button glyphs off, and on Qt sets the application font to
+the face picked for the forms at 11 px. (Wine's regular tahoma.ttf is not used: registered next
+to tahomabd.ttf, Qt 6.4 draws bold requests with the regular file.)
+
 Default menu items (TMenuItem.Default: the tray menu's Connect or Load Script) are bold on Windows;
 the Qt widgetset ignores Default, so ShowMenuDefault makes the item its menu's Qt default action
 (QMenu::setDefaultAction), which the Qt styles draw bold.
@@ -53,6 +59,10 @@ procedure ApplyUIFont(Root: TComponent);
 function UIFontSource: string;
 // show Item.Default as Windows does (bold), where the widgetset does not (Qt)
 procedure ShowMenuDefault(Item: TMenuItem);
+// once, right after Application.Initialize (before the first dialog): picks the face, and off
+// Windows sets what the original got from Windows for everything that is not a form of its own
+// (menus, message boxes, hints): no glyphs on dialog buttons, and on Qt the application font
+procedure InitUILook;
 
 implementation
 
@@ -247,6 +257,8 @@ procedure ShowMenuDefault(Item: TMenuItem);
 var
   Menu: QMenuH;
   Action: QActionH;
+  F: QFontH;
+  W: WideString;
 begin
   // Qt's own notion of it: the menu's default action, which the styles draw bold
   if (Item.Parent = nil) then
@@ -260,11 +272,61 @@ begin
     QMenu_setDefaultAction(Menu, Action)
   else if (QMenu_defaultAction(Menu) = Action) then
     QMenu_setDefaultAction(Menu, nil);
+  // the style emboldens the application font, which may have no bold (Wine's MS Sans Serif
+  // clone): name the bold face on the action itself
+  if (PickedBoldFace <> '') then
+  begin
+    F := QFont_Create();
+    try
+      QAction_font(Action, F);
+      if Item.Default then
+      begin
+        W := WideString(PickedBoldFace);
+        QFont_setFamily(F, @W);
+      end
+      else
+      begin
+        W := WideString(PickedFace);
+        QFont_setFamily(F, @W);
+      end;
+      QFont_setBold(F, Item.Default);
+      QAction_setFont(Action, F);
+    finally
+      QFont_Destroy(F);
+    end;
+  end;
 end;
 {$ELSE}
 begin
   // win32 draws Default items bold itself
 end;
 {$ENDIF}
+
+procedure InitUILook;
+{$IFDEF LCLqt6}
+var
+  F: QFontH;
+  W: WideString;
+{$ENDIF}
+begin
+  UIFontFace;
+{$IFNDEF LCLwin32}
+  Application.ShowButtonGlyphs := sbgNever;
+{$ENDIF}
+{$IFDEF LCLqt6}
+  if (PickedFace <> '') then
+    W := WideString(PickedFace)
+  else
+    Exit;
+  F := QFont_Create();
+  try
+    QFont_setFamily(F, @W);
+    QFont_setPixelSize(F, 11);
+    QApplication_setFont(F);
+  finally
+    QFont_Destroy(F);
+  end;
+{$ENDIF}
+end;
 
 end.
