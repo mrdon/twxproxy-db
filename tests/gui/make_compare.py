@@ -17,7 +17,8 @@ import os
 
 COLS = [("reference", "Original 2.7.00a (Wine)"), ("qt6", "Port qt6 (Linux product)"),
         ("win32", "Port win32 (Wine)"), ("windows-native/original", "Original 2.7.00a (native Windows)"),
-        ("windows-native/port", "Port win32 (native Windows)"), ("gtk2", "Port gtk2 (secondary)")]
+        ("windows-native/port", "Port win32 (native Windows)"), ("macos-arm64", "Port Cocoa (macOS arm64, CI)"),
+        ("macos-x86_64", "Port Cocoa (macOS x86_64, CI)"), ("gtk2", "Port gtk2 (secondary)")]
 EXTRA = ["setup-server-filled"]
 
 

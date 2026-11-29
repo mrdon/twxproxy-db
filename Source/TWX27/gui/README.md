@@ -42,3 +42,42 @@ DejaVu Sans Condensed, in that order. `tests/gui/check_clipping.py` measures eve
 | `UILook` | run-time font choice, Qt check box metrics, bold default menu items |
 | `PEIcons` | reads icons from `twxp.dll` on every OS |
 | `LayoutCheck` | test builds only (`-dTWXP_LAYOUTCHECK`): caption measurements for `tests/gui/check_clipping.py` |
+
+## macOS (Cocoa)
+
+First build (Phase 4, `ci/gui-macos` workflow; nothing here runs in Docker, rule 8). Widgetset `cocoa`,
+Lazarus 4.8 sources (SourceForge `lazarus-4.8-0.tar.gz`, sha256 `6b4c9ec9...a99`, same release as the
+other platforms), FPC 3.2.4 RC2 on Apple Silicon and 3.2.2 on Intel (docs/decisions.md).
+
+- Build (on a Mac): LazUtils, FreeType and the LCL are built with the Lazarus makefiles
+  (`make -C components/lazutils`, `components/freetype`, `make -C lcl LCL_PLATFORM=cocoa`; no lazbuild,
+  no IDE; `ci/gui-mac/build-lcl.sh`), then `make -f build-gui.mk macos LAZ=<lazarus dir>` gives
+  `out/bin/darwin-<cpu>/twxp`, `macos-layoutcheck` the layout-check build and `macos-app` the bundle
+  `TWX Proxy DB.app` (`gui/macos/make-app.sh`: Info.plist, `LSUIElement`, icon from
+  `TWXProxy_Icon.ico` with sips and iconutil, ad-hoc `codesign -s -`). The link needs the
+  UserNotifications framework (`-k-framework -kUserNotifications`: the LCL's Cocoa tray code).
+- Run time: macOS 11 or newer, nothing else. The bare binary can be started from a folder (the program
+  directory is the binary's folder, as on Linux); the bundle uses the folder that CONTAINS the `.app`
+  (`twxp.dll` for the icons, `data/`, `scripts/`, `logs/` and `TWX2401.dat` live there).
+- No `NSPrincipalClass` in Info.plist: with it AppKit creates a plain NSApplication before the LCL
+  creates its own subclass, and the program dies in `AppRunMessages`.
+- The status item (the tray) opens its menu on any click; there is no main menu and no Dock icon
+  (`LSUIElement`), so About, Setup and Exit are reached through the status item as in the original's tray.
+- Fonts: `UILook` chain on macOS `Arial Narrow, Tahoma, Helvetica, Arial, Geneva` (Arial Narrow: 0 clipped
+  captions at 11 px, Tahoma 6, Helvetica 8; the table is in the CI artifact `out/clipping/table.md`).
+- Event loop: the kqueue descriptor of `NetWaitHandle` is watched with `AddEventHandler`; the replay
+  goldens pass through it (no polling). `Application.Terminate` does not wake the Cocoa loop, so
+  `TLclEventLoop.Terminate` queues a wake-up and the Exit menu item goes through it.
+- The resolver helper (`twxp --resolve NAME`) runs `HandleResolverMode` first in the main block; on
+  Cocoa it prints only its answer and shows nothing.
+- Not done: script `sound`; Alt mnemonics (Cocoa has none); bold default menu item; a status item before
+  a database is open; the icon picker in Setup (as on Linux).
+
+### Where the program directory of a bundled app could live (owner decision, not designed)
+
+1. Next to the `.app` (now). Portable, works like the original's folder, but a signed or notarised bundle
+   that is moved to `/Applications` would write to a folder the user cannot write.
+2. `~/Library/Application Support/TWX Proxy DB/` for the bundle, the folder of the binary for the bare
+   `twxp` (matches the plan's "portable next to the binary by default, Application Support as an option").
+3. A `--dir` switch or a `TWXP_HOME` variable that overrides either (the headless `twxpd` has `--dir`).
+Existing 2.7 installs would be migrated by copying their folder; the file formats do not change.

@@ -27,3 +27,4 @@ Not `NotPorted`: these have no counterpart without a GUI, nothing is lost, so th
 
 ## Known deviations (no NotPorted call)
 
+- macOS (Cocoa) GUI, first build (`gui/` README, "macOS (Cocoa)"): the status item (the tray icon) is shown only once the program has an icon to show, i.e. after a database is opened, as on Linux/Qt (the original showed the exe's icon from the start). The menu's default item (Connect / Load Script) is not drawn bold (Cocoa has no default menu item). Alt mnemonics (`&Connect`) do not exist: captions show without the underline and there are no Alt+letter shortcuts in Setup, History, About, License. The program directory of the `.app` is the folder that contains it (owner decision pending, see the README). Script `sound` stays `NotPorted`.
