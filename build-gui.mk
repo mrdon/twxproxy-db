@@ -81,7 +81,7 @@ clean:
 
 # host convenience: the same build in the toolchain image (with the layout-check test build)
 docker-all:
-	docker run --rm --name twxg-build-$$$$ --user $$(id -u):$$(id -g) -e HOME=/tmp/home \
+	python3 tests/lib/with_slots.py 1 --label gui-build -- docker run --rm --name twxg-build-$$$$ --user $$(id -u):$$(id -g) -e HOME=/tmp/home \
 	  -v "$(CURDIR)":/work -w /work twx/toolchain make -f build-gui.mk all layoutcheck
 
 # host-side GUI tests (docker on the host; build first with docker-all):

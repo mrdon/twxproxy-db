@@ -14,6 +14,8 @@
 # T4_MUTATE=1 flips one byte of the file given to the original (the checks must then FAIL).
 # Results: out/t4-roundtrip/ (log.txt, <scenario>/readback-TWX2401.dat, screenshots, summary.txt). Exit 0 = all pass.
 set -eu
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold 1 "t4 original reads port" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 cd "$(dirname "$0")/../.."
 name="${T4_CONTAINER:-twxt4-orig-$$}"
 res=out/t4-roundtrip

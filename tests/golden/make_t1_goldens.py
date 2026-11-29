@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(REPO, 'tests', 'lib'))
+import slots  # noqa: E402  (host-wide limit on Wine containers)
 IMAGE = "twx/twx-original"
 
 # pack -> (source dir relative to repo, overlays "src=dst" applied inside the stage Scripts dir)
@@ -101,8 +103,9 @@ def run_pack(pack, build, outdir, rawroot, rels):
            "-v", os.path.join(HERE, "t1_inner.sh") + ":/t1_inner.sh:ro",
            "-v", out + ":/out", "-v", raw + ":/raw",
            "--entrypoint", "/bin/bash", IMAGE, "/t1_inner.sh"]
-    t = time.time()
-    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with slots.slots(1, 'make_t1_goldens ' + name):
+        t = time.time()
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if p.returncode != 0:
         sys.stderr.write("pack %s: docker run failed (%d)\n%s\n" % (pack, p.returncode, p.stdout.decode(errors="replace")))
         raise SystemExit(1)

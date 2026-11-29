@@ -32,6 +32,8 @@ import script_cases as SC  # noqa: E402
 import scriptstack as SS  # noqa: E402
 
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Wine/Xvfb containers)
 
 
 def log(msg):
@@ -87,6 +89,13 @@ def run_side(stack: SS.Stack, case: SC.Case, outdir: Path, result: dict, runs_re
 
 
 def run_scenario(run, scen, cases, root: Path, stage: Path, rundir: Path):
+    # oracle stack = TWGS + oracle (2 slots); port stack = TWGS (1) + the GUI under Xvfb when PORT_KIND=gui (1). Held for the whole
+    # scenario, taken at once, BEFORE any container starts (and before the case timeouts, which only run inside).
+    with slots.slots(5 if os.environ.get('PORT_KIND') == 'gui' else 4, 'verify-scripts ' + scen):
+        return _run_scenario(run, scen, cases, root, stage, rundir)
+
+
+def _run_scenario(run, scen, cases, root: Path, stage: Path, rundir: Path):
     stacks = {}
     for side in ('oracle', 'port'):
         live = rundir / scen / side

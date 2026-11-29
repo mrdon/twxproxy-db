@@ -8,6 +8,8 @@
 # with the form values used (fresh-<sectors>.json), which run_t2.py passes to `twxdump create`.
 # Writes under out/ only. Takes about a minute.
 set -eu
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold 1 "t2 oracle xdb" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 cd "$(dirname "$0")/../.."
 sectors="${1:-1000}"
 name="twxb-t2-oracle-$$"

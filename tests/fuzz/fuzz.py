@@ -39,6 +39,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 import gen  # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "tests", "lib"))
+import slots  # noqa: E402  (host-wide limit on Wine containers)
 from exclusions import EXCLUDED, PARTIAL  # noqa: E402
 
 ORACLE_IMG = os.environ.get("TWX_ORIG_IMAGE", "twx/twx-original")
@@ -192,8 +194,9 @@ class Runner:
                     "-v", "%s:/pbin:ro" % os.path.join(REPO, "out", "bin", "linux-x86_64")] + fz +
                    [TC_IMG, "python3", "/fz/driver.py", "--side", "port", "--in", "/in", "--out", "/out",
                     "--idle", "6", "--wait", "40"])
-        t0 = time.time()
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        with slots.slots(1 if side == "oracle" else 0, "fuzz " + name):
+            t0 = time.time()
+            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         with LOCK:
             CONTAINERS.discard(name)
         if p.returncode != 0:

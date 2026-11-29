@@ -42,6 +42,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / 'tests' / 'replay'))
 import port_lab as PL  # noqa: E402
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Xvfb/Wine containers)
 
 IMAGES = {'linux': 'twxg/gui-test', 'win64': 'twx/wine-base'}
 BINS = {'linux': 'out/bin/linux-x86_64/twxp-qt6', 'win64': 'out/bin/win64/twxp.exe'}
@@ -279,8 +281,9 @@ def run_one(target, name, s, outdir, clock, key_timeout):
     for sc in s['scripts']:
         cmd += ['--script', sc]
     outdir.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with slots.slots(1, 'gui replay ' + cname):
+        t0 = time.time()
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if r.returncode != 0:
         sys.stdout.write(r.stdout)
     res = json.loads((outdir / 'port-result.json').read_text()) if (outdir / 'port-result.json').exists() else {}

@@ -8,6 +8,8 @@
 # does not block it), wait for arith-out.txt to contain "done=1", copy it to
 # out/traps/oracle/arith-out.txt (+ arith.cts). Writes under out/ only.
 set -eu
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold 1 "traps oracle" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 cd "$(dirname "$0")/../.."
 name="twxb-traps-$$"
 dest="out/traps/oracle"

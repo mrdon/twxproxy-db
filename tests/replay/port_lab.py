@@ -45,6 +45,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Wine containers)
 
 ALIAS_IP = '10.77.0.10'
 LISTEN_PORT = 2300
@@ -260,8 +262,9 @@ def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms
     for sc in s['scripts']:
         cmd += ['--script', sc]
     outdir.mkdir(parents=True, exist_ok=True)
-    t0 = time.time()
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    with slots.slots(1 if target == 'win64' else 0, 'port replay ' + cname):
+        t0 = time.time()
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if r.returncode != 0:
         sys.stdout.write(r.stdout)
     res = json.loads((outdir / 'port-result.json').read_text()) if (outdir / 'port-result.json').exists() else {}

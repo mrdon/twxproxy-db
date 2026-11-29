@@ -36,6 +36,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 . tests/harness/par.sh
+. tests/lib/slots.sh
 par_init oracle-flow
 export HOST_UID=$(id -u) HOST_GID=$(id -g)
 FLOW_TESTS="${FLOW_TESTS:-test_oracle.py test_oracle_xdb.py test_oracle_offline.py}"
@@ -124,6 +125,17 @@ fresh_oracle() {
   stage || return 1
 }
 
+# Host-wide slot limit (tests/lib/slots.py): the live main stack = TWGS + oracle (2 slots) while the live session runs; each
+# oracle-only stack = 1 slot. Taken at once before the stack starts, released when the part ends (the main stack's idle containers
+# stay up for the two offline parts, which only use the runner: not counted).
+slotted() {   # slotted N LABEL FUNC ARGS...
+  local n="$1" label="$2" rc; shift 2
+  slots_begin "$n" "$label" || { echo "could not get $n slot(s)"; return 1; }
+  "$@"; rc=$?
+  slots_end
+  return $rc
+}
+
 part_main_live() {   # test_oracle.py on `main` (+ the rest in order when JOBS=1)
   start_stack twgs twx-original runner || return 1
   dc exec -T twgs /opt/twgs/reset-twgs.sh ${TWGS_SCENARIO:-} >/dev/null || return 1
@@ -176,18 +188,18 @@ par_project main P_MAIN
 PARTS="main"
 echo "oracle flow: run $PAR_RUN, JOBS=$PAR_JOBS, logs in $RUNDIR"
 if [ "$PAR_JOBS" -le 1 ]; then
-  LIVE_TESTS="$FLOW_TESTS"; run_part main P_MAIN part_main_live; wait
+  LIVE_TESTS="$FLOW_TESTS"; run_part main P_MAIN slotted 2 "oracle-flow main" part_main_live; wait
 else
-  LIVE_TESTS="test_oracle.py"; run_part main P_MAIN part_main_live; wait
+  LIVE_TESTS="test_oracle.py"; run_part main P_MAIN slotted 2 "oracle-flow main" part_main_live; wait
   if [ "$(cat "$RUNDIR/main.rc" 2>/dev/null)" = 0 ]; then
     mkdir -p "$RUNDIR/files"
     PROJ="$P_MAIN" dc exec -T runner sh -c "cp -r /oracle-out/oracle-files/. /work/$RUNREL/files/"
     par_project rt P_rt; par_project pb P_pb; par_project pd P_pd
     PARTS="main xdb capstruct rt pb pd"
     # the three oracle-only stacks are the long parts: start them first; the two file-reading parts are cheap
-    throttle; run_part rt P_rt part_oracle_only test_oracle_offline.py::test_twx_round_trip
-    throttle; run_part pb P_pb part_oracle_only test_oracle_offline.py::test_cap_playback
-    throttle; run_part pd P_pd part_oracle_only test_oracle_offline.py::test_cap_playback_damaged
+    throttle; run_part rt P_rt slotted 1 "oracle-flow rt" part_oracle_only test_oracle_offline.py::test_twx_round_trip
+    throttle; run_part pb P_pb slotted 1 "oracle-flow pb" part_oracle_only test_oracle_offline.py::test_cap_playback
+    throttle; run_part pd P_pd slotted 1 "oracle-flow pd" part_oracle_only test_oracle_offline.py::test_cap_playback_damaged
     throttle; run_part xdb P_MAIN part_offline_on_main test_oracle_xdb.py
     throttle; run_part capstruct P_MAIN part_offline_on_main test_oracle_offline.py::test_cap_structure_and_payload
     wait

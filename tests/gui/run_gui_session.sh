@@ -8,6 +8,8 @@
 # session: logs, terminal transcripts, settings file). Uses image twxg/gui-test
 # (tests/gui/docker/Dockerfile, built if missing) and a container named twxg-gui-<pid>.
 set -eu
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold 1 "gui session" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 cd "$(dirname "$0")/../.."
 WS=${1:?gtk2|qt6}; EXIT=${2:-tray}; SHOTS=${3:-1}
 IMAGE=twxg/gui-test; BIN=out/bin/linux-x86_64/twxp-$WS

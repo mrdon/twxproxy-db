@@ -43,6 +43,8 @@ Use the fastest tier that can catch the mistake. Workers iterate on tier 1 and o
 - **Tier 1, `make check` (about 3 min):** unit and golden tests plus the replay goldens through `twxpd`. Exact comparisons, no game server. Run after every change.
 - **Tier 2, `make check-full` (about 10 min):** tier 1 plus Windows unit tests under Wine, the GUI build, GUI replays and GUI settings goldens. Run before pushing core or GUI changes.
 - **Tier 3, `make check-live` (about 30 min):** live sessions against the dockerized game server (`verify-headless`, `verify-scripts`; `verify-gui` for the GUI). Random and slow: a failsafe before closing a phase, not a development loop. When a live test finds a port bug, add a tier 1 test (unit, probe or replay) that reproduces it before fixing.
+- **Host-wide slot limit.** All test runs of this user on the machine, in any worktree and with any `JOBS`, share a hard limit of `TWX_MAX_SLOTS` heavy containers (default `max(4, cores/3)`; one slot = one container running Wine or Xvfb+GUI, TWGS included). Launchers wait for free slots by themselves; `make slots` shows who holds them.
+- **Never bypass the slot limit** (no direct `docker run` or `docker compose up` of Wine/GUI containers outside `tests/lib/slots.py` or `with_slots.py`, no raising `TWX_MAX_SLOTS` to get past a queue). A new launcher goes through `tests/lib/`. Details: `tests/replay/README.md` "Parallel runs".
 
 ## Commands
 Phase 0 fills these in. Keep this list accurate.

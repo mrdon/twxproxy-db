@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / 'tests' / 'harness'))
 import par  # noqa: E402
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Wine containers)
 
 IMAGE = os.environ.get('TWX_ORIG_PINNED_IMAGE', 'twx/twx-original-pinned')
 ALIAS_IP = '10.77.0.10'
@@ -61,7 +63,8 @@ def replay_unit(run: par.Run, u: dict, outdir: Path, pin: str) -> dict:
                '-e', 'TWX_SERVER_PORT=23', '-e', 'TWX_LISTEN_PORT=2300', '-e', 'TWX_SECTORS=1000',
                '-e', 'TWX_KEEP_DATA=0', '-e', 'REPLAY_FAKETIME=%s' % pin, '-e', 'PYTHONDONTWRITEBYTECODE=1',
                IMAGE, 'python3', '-u', '/repo/tests/replay/oracle_inner.py', *_inner_args(u)]
-        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        with slots.slots(1, 'replay oracle ' + cname):
+            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         (outdir / 'container.log').write_text(r.stdout)
         ir = outdir / 'inner-result.json'
         last = json.loads(ir.read_text()) if ir.exists() else {'status': 'no-inner-result'}

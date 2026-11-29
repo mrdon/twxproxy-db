@@ -24,6 +24,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Xvfb containers)
 T4 = REPO / 'fixtures' / 'golden' / 't4'
 BIN = 'out/bin/linux-x86_64/twxp-qt6'
 
@@ -120,9 +122,10 @@ def main():
     if a.inner:
         sys.exit(0 if inner('/work/' + a.out) else 1)
     os.makedirs(a.out, exist_ok=True)
-    r = subprocess.run(['docker', 'run', '--rm', '--name', 'twxg-t4-%d' % os.getpid(), '-v', '%s:/work' % REPO,
-                        '-w', '/work', '-e', 'HOST_IDS=%d:%d' % (os.getuid(), os.getgid()), 'twxg/gui-test',
-                        'python3', '-u', '/work/tests/gui/t4_gui.py', '--inner', '--out', a.out])
+    with slots.slots(1, 'gui t4'):
+        r = subprocess.run(['docker', 'run', '--rm', '--name', 'twxg-t4-%d' % os.getpid(), '-v', '%s:/work' % REPO,
+                            '-w', '/work', '-e', 'HOST_IDS=%d:%d' % (os.getuid(), os.getgid()), 'twxg/gui-test',
+                            'python3', '-u', '/work/tests/gui/t4_gui.py', '--inner', '--out', a.out])
     print('T4 through the GUI: %s -> %s' % ('PASS' if r.returncode == 0 else 'FAIL', a.out))
     sys.exit(r.returncode)
 

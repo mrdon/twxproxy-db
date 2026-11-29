@@ -153,7 +153,8 @@ def cmd_t1(a):
         inner = ('WINEDEBUG=-all wineserver -p; WINEDEBUG=-all wine wineboot -u >/dev/null 2>&1; '
                  'python3 tests/t1/compare.py --twxc %s --runner wine --jobs 1 --pack %s --out %s; rc=$?; '
                  'chown -R %d:%d %s 2>/dev/null; exit $rc' % (a.twxc, p, rel, uid, gid, rel))
-        cmd = ['docker', 'run', '--rm', '--name', run.cname('t1', p), *run.labels(), '-v', '%s:/work' % REPO, '-w', '/work',
+        cmd = [sys.executable, str(REPO / 'tests' / 'lib' / 'with_slots.py'), '1', '--label', 't1-wine ' + p, '--',
+               'docker', 'run', '--rm', '--name', run.cname('t1', p), *run.labels(), '-v', '%s:/work' % REPO, '-w', '/work',
                '-e', 'HOME=/tmp/home', '-e', 'PYTHONDONTWRITEBYTECODE=1', 'twx/wine-base', 'sh', '-c', inner]
         tasks.append((p, units.make(p, cmd, out / ('%s.log' % p))))
     t0 = time.time()

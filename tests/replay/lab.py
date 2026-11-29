@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Wine containers)
 COMPOSE_FILE = REPO / 'tests' / 'replay' / 'compose.replay.yaml'
 PROJECT = os.environ.get('REPLAY_PROJECT', 'twxreplay')
 OUT = Path(os.environ.get('REPLAY_OUT') or (REPO / 'out' / 'replay')).resolve()   # scratch: recordings, runs, arm file (must be under the repo: it is mounted at /work)
@@ -52,6 +54,7 @@ def _gs_env(mode):
 
 
 _ENV = {}
+_SLOTS = None
 
 
 def up(mode: str, env=None):
@@ -59,6 +62,10 @@ def up(mode: str, env=None):
 
     The oracle image is twx/twx-original-pinned; the clock is pinned only when env has REPLAY_FAKETIME
     (replays pass it, recording leaves the oracle on the real clock)."""
+    global _SLOTS
+    if _SLOTS:
+        _SLOTS.release()
+    _SLOTS = slots.acquire(2 if mode == 'record' else 1, 'lab %s %s' % (PROJECT, mode))   # held until down() or exit
     OUT.mkdir(parents=True, exist_ok=True)
     _ENV.clear()
     _ENV['ORACLE_IMAGE'] = PIN_IMAGE
@@ -71,6 +78,10 @@ def up(mode: str, env=None):
 
 
 def down():
+    global _SLOTS
+    if _SLOTS:
+        _SLOTS.release()
+        _SLOTS = None
     compose('--profile', 'record', 'down', '-v', '--remove-orphans', check=False, env=_ENV)
 
 

@@ -8,11 +8,13 @@
 # out/traps like they do on every other OS.
 set -eu
 cd "$(dirname "$0")/.."
+# host-wide slot limit (tests/lib/slots.py): one slot while compiling, one while Wine runs the tests
+WS="python3 tests/lib/with_slots.py 1 --label"
 mkdir -p out/wine-unit
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/work -w /work twx/toolchain \
+$WS win64-unit-build -- docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/work -w /work twx/toolchain \
   make -f build.mk out/bin/win64/twxtests.exe TEST_T=win64
 rc=0
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/h -e WINEPREFIX=/tmp/h/prefix -v "$PWD":/work -w /work \
+$WS win64-unit-wine -- docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/h -e WINEPREFIX=/tmp/h/prefix -v "$PWD":/work -w /work \
   twx/wine-base sh -c 'mkdir -p /tmp/h && cp -a /wine /tmp/h/prefix && xvfb-run-wine wine out/bin/win64/twxtests.exe' \
   > out/wine-unit/twxtests.log 2>&1 || rc=$?
 grep -E '^(Number of|  SKIPPED|SKIPPED)' out/wine-unit/twxtests.log | sort | uniq -c || true

@@ -20,15 +20,21 @@ export TWX_ORIG_PINNED_IMAGE := $(TWX_IMG_PREFIX)/twx-original-pinned
 
 COMPOSE  := HOST_UID=$(shell id -u) HOST_GID=$(shell id -g) docker compose -f docker/compose.yaml
 UIDGID   := $(shell id -u):$(shell id -g)
-RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
+# Host-wide limit on heavy containers (Wine, Xvfb+GUI): every launcher goes through tests/lib/with_slots.py or slots.py
+# (TWX_MAX_SLOTS, default max(4, cores/3); `make slots` shows who holds them). The Linux build/test step takes one slot.
+SLOTS    := python3 $(CURDIR)/tests/lib/with_slots.py
+RUN_TC   := $(SLOTS) 1 --label toolchain-make -- docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
 PHONY_TIERS := check check-full check-live
-.PHONY: $(PHONY_TIERS) help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
+.PHONY: $(PHONY_TIERS) slots help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
         build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell \
         replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
+
+slots: ## host-wide test slots: limit, who holds them, who waits (TWX_MAX_SLOTS)
+	@python3 tests/lib/slots.py status
 
 ## --- images -----------------------------------------------------------------
 images: image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port ## build all Docker images

@@ -11,6 +11,9 @@
 #      the twxg/gui-test image, provisioned through its real Setup form (docker/compose.gui.yaml, tests/gui/live_gui_proxy.py);
 #      everything else, the session and the comparison, is unchanged.
 set -u
+# host-wide slot limit (tests/lib/slots.py): oracle stack = TWGS + oracle (2), port stack = TWGS (1) + the GUI under Xvfb (1) with PORT_KIND=gui
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold $([ "${PORT_KIND:-headless}" = gui ] && echo 4 || echo 3) "verify-headless ${PORT_KIND:-headless}" "$@"
 cd "$(dirname "$0")/../.."
 . tests/harness/par.sh
 par_init verify-headless

@@ -39,6 +39,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dfmparse  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))
+import slots  # noqa: E402  (host-wide limit on Xvfb containers)
 from dump_dfm import FORMS, flatten  # noqa: E402
 
 CANDIDATES = ["none", "wine", "Liberation Sans", "Arimo", "DejaVu Sans Condensed", "Noto Sans",
@@ -88,8 +90,9 @@ def run_all(out):
     scen = " ".join("'%s'" % s for s in SCENARIOS)
     script = (RUNNER.replace("@BIN@", BIN).replace("@OUT@", out).replace("@SCEN@", scen)
               .replace("@HOSTID@", "%d:%d" % (os.getuid(), os.getgid())))
-    subprocess.run(["docker", "run", "--rm", "--name", "twxg-clip-%d" % os.getpid(),
-                    "-v", "%s:/work" % os.getcwd(), "twxg/gui-test", "bash", "-c", script], check=True)
+    with slots.slots(1, "gui clipping check"):
+        subprocess.run(["docker", "run", "--rm", "--name", "twxg-clip-%d" % os.getpid(),
+                        "-v", "%s:/work" % os.getcwd(), "twxg/gui-test", "bash", "-c", script], check=True)
 
 
 def original_forms():

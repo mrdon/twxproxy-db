@@ -8,6 +8,8 @@
 # test-results/phase4/reference/. Uses a throw-away container named
 # twxg-ref-<pid>; the image is not rebuilt or modified.
 set -eu
+. "$(dirname "$0")/../../lib/slots.sh"
+slots_hold 1 "gui reference" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 IMAGE="${IMAGE:-twx/twx-original}"
 NAME="twxg-ref-$$"

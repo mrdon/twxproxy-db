@@ -7,6 +7,8 @@
 # compare.py diffs the port's output with the committed oracle output (oracle/).
 set -eu
 side=${1:?usage: run.sh oracle|port}
+. "$(dirname "$0")/../../lib/slots.sh"
+[ "$side" = oracle ] && slots_hold 1 "traps filenames oracle" "$@"      # host-wide limit on Wine containers
 cd "$(dirname "$0")/../../.."
 out=out/traps/filenames/$side; rm -rf "$out"; mkdir -p "$out/src"
 python3 tests/traps/filenames/gen_probe.py "$out/src"

@@ -21,6 +21,8 @@
 # to expected/ (the port's test compares them), t_* results (they need a client) only to
 # oracle-terminal/ (original only). Needs out/bin/linux-x86_64/twxdump (make build).
 set -eu
+. "$(dirname "$0")/../lib/slots.sh"
+slots_hold 1 "traps probes" "$@"      # host-wide limit on heavy containers (tests/lib/slots.py)
 cd "$(dirname "$0")/../.."
 save=0
 if [ "${1:-}" = "--save" ]; then save=1; shift; fi
