@@ -62,6 +62,9 @@ uses
 {$IFDEF UNIX}
   BaseUnix,
 {$ENDIF}
+{$IFDEF MSWINDOWS}
+  Windows,
+{$ENDIF}
   TWXPlat;
 
 var
@@ -411,6 +414,28 @@ begin
   AssertTrue('NetPoll(0) dispatches it', NetPoll(0));
   AssertTrue(Pump('srv-read'));
   AssertEquals('ping', FServerGot);
+{$ELSEIF DEFINED(MSWINDOWS)}
+  // a WSA event object every socket signals (WSAEventSelect), reset by each NetPoll
+  AssertTrue('a waitable event', H <> THandle(-1));
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  Pump('', 50);
+  AssertEquals(4, FClient.Socket.SendText('ping'));
+  AssertEquals('signalled when data arrives', WAIT_OBJECT_0, WaitForSingleObject(H, 3000));
+  AssertTrue('NetPoll(0) dispatches it', NetPoll(0));
+  AssertTrue(Pump('srv-read'));
+  AssertEquals('ping', FServerGot);
+  // nothing pending: a poll resets it and it stays unsignalled
+  Pump('', 50);
+  NetPoll(0);
+  AssertEquals('reset by the poll', WAIT_TIMEOUT, WaitForSingleObject(H, 100));
+  // the other direction too
+  AssertEquals(4, FServer.Socket.Connections[0].SendText('pong'));
+  AssertEquals(WAIT_OBJECT_0, WaitForSingleObject(H, 3000));
+  AssertTrue(Pump('cli-read'));
+  AssertEquals('pong', FClientGot);
 {$ELSE}
   AssertTrue('select eventer: nothing to wait on', H = THandle(-1));
 {$ENDIF}
