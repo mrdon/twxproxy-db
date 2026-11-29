@@ -350,3 +350,5 @@ bin/
 __history/
 # Test run artifacts
 /test-results/
+# Goldens are committed whole, whatever their extension
+!/fixtures/golden/**
