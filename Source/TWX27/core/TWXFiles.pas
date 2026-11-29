@@ -64,8 +64,17 @@ Text files written with WriteLn, as on Windows (the original always writes CRLF)
                         unterminated last line and does not cut at a ^Z; a pending I/O error still
                         skips the operation): tests/traps p_text.
   TIniFile              IniFiles.TIniFile whose writes do what Delphi's TIniFile does through
-                        WritePrivateProfileString (list TWXFiles after IniFiles in `uses`). Reads
-                        stay FPC's. Each WriteString/DeleteKey/EraseSection reads the file, edits it
+                        WritePrivateProfileString (list TWXFiles after IniFiles in `uses`), and
+                        whose ReadString/ReadSection/ReadSections read the file as Delphi's do
+                        through GetPrivateProfileString (Wine's profile parser, the same as for
+                        writes; out/probes ini_bytes/ini_special, decisions 2026-11-29): a value is
+                        trimmed of blanks, #9..#13 and ^Z only (other control bytes stay), loses one
+                        pair of matching quotes ('..' or ".."), and is cut to Delphi's 2048-byte
+                        buffer (2047 bytes; with quotes the closing one is dropped only when it
+                        fits); the first of duplicate keys and of duplicate sections wins; a missing
+                        key gives Default without its trailing blanks. FPC's own reads (Trim of
+                        every byte <= ' ', no length limit) are never used.
+                        Each WriteString/DeleteKey/EraseSection reads the file, edits it
                         and writes it back as the oracle's profile functions (Wine) do
                         (tests/traps probe p_inilay): lines are trimmed and blank lines dropped,
                         comments and lines without '=' are kept, keys before the first section stay
@@ -135,6 +144,9 @@ type
   private
     procedure ProfileWrite(const Section, Ident, Value: string; Op: Integer);
   public
+    function ReadString(const Section, Ident, Default: string): string; override;
+    procedure ReadSection(const Section: string; Strings: TStrings); override;
+    procedure ReadSections(Strings: TStrings); override;
     procedure WriteString(const Section, Ident, Value: String); override;
     procedure DeleteKey(const Section, Ident: String); override;
     procedure EraseSection(const Section: string); override;
@@ -1140,50 +1152,162 @@ begin
   end;
 end;
 
+// the file's bytes; FALSE (and '') when it does not exist
+function ProfRead(const FileName: string; out Data: string): Boolean;
+var
+  H: THandle;
+  Size: Int64;
+begin
+  Data := '';
+  Result := (FileName <> '') and SysUtils.FileExists(FileName);
+  if not Result then
+    Exit;
+  H := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
+  if (H <> THandle(-1)) then
+  try
+    Size := FileSeek(H, Int64(0), fsFromEnd);
+    FileSeek(H, 0, fsFromBeginning);
+    SetLength(Data, Size);
+    if (Size > 0) and (FileRead(H, Data[1], Size) <> Size) then
+      SetLength(Data, 0);
+  finally
+    FileClose(H);
+  end;
+end;
+
+// Wine's PROFILE_Find: the first section named Section (blanks around it ignored), -1 if none
+function ProfFindSection(const Prof: TProfile; const Section: string): Integer;
+var
+  I: Integer;
+  Sec: string;
+begin
+  Sec := ProfTrim(Section);
+  for I := 1 to High(Prof) do
+    if (Prof[I].Name <> '') and (CompareText(Prof[I].Name, Sec) = 0) then
+    begin
+      Result := I;
+      Exit;
+    end;
+  Result := -1;
+end;
+
+// the first key named Ident in section S, -1 if none
+function ProfFindKey(const Prof: TProfile; S: Integer; const Ident: string): Integer;
+var
+  I: Integer;
+  Id: string;
+begin
+  Result := -1;
+  if (S < 0) then
+    Exit;
+  Id := ProfTrim(Ident);
+  for I := 0 to High(Prof[S].Keys) do
+    if (CompareText(Prof[S].Keys[I].Name, Id) = 0) then
+    begin
+      Result := I;
+      Exit;
+    end;
+end;
+
+const
+  // Delphi's TIniFile.ReadString buffer (array[0..2047] of Char), so at most 2047 bytes come back
+  PROF_READ_BUFFER = 2048;
+
+// Wine's PROFILE_CopyEntry with strip_quote, into a buffer of PROF_READ_BUFFER characters
+function ProfCopyEntry(const Value: string): string;
+var
+  V: string;
+  Quote: Boolean;
+begin
+  V := Value;
+  Quote := (Length(V) > 1) and ((V[1] = '''') or (V[1] = '"')) and (V[Length(V)] = V[1]);
+  if Quote then
+    Delete(V, 1, 1);
+  Result := Copy(V, 1, PROF_READ_BUFFER - 1);
+  if Quote and (PROF_READ_BUFFER >= Length(V)) then
+    SetLength(Result, Length(Result) - 1);
+end;
+
+function TIniFile.ReadString(const Section, Ident, Default: string): string;
+var
+  Data, Def: string;
+  Prof: TProfile;
+  S, K: Integer;
+begin
+  // GetPrivateProfileString(Section, Ident, Default, Buffer, 2048, FileName); the default loses its
+  // trailing blanks (Wine's GetPrivateProfileStringW)
+  Def := Default;
+  while (Length(Def) > 0) and (Def[Length(Def)] = ' ') do
+    SetLength(Def, Length(Def) - 1);
+  ProfRead(FileName, Data);
+  Prof := ProfParse(Data);
+  S := ProfFindSection(Prof, Section);
+  K := ProfFindKey(Prof, S, Ident);
+  if (K >= 0) and Prof[S].Keys[K].HasValue then
+    Result := ProfCopyEntry(Prof[S].Keys[K].Value)
+  else
+    Result := ProfCopyEntry(Def);
+end;
+
+procedure TIniFile.ReadSection(const Section: string; Strings: TStrings);
+var
+  Data: string;
+  Prof: TProfile;
+  S, I: Integer;
+begin
+  // GetPrivateProfileString(Section, nil, nil, ...): the key names of the first such section, without
+  // comments (';') and lines without '=' (Wine's PROFILE_GetSection)
+  Strings.BeginUpdate;
+  try
+    Strings.Clear;
+    ProfRead(FileName, Data);
+    Prof := ProfParse(Data);
+    S := ProfFindSection(Prof, Section);
+    if (S >= 0) then
+      for I := 0 to High(Prof[S].Keys) do
+        if Prof[S].Keys[I].HasValue and (Prof[S].Keys[I].Name[1] <> ';') then
+          Strings.Add(Prof[S].Keys[I].Name);
+  finally
+    Strings.EndUpdate;
+  end;
+end;
+
+procedure TIniFile.ReadSections(Strings: TStrings);
+var
+  Data: string;
+  Prof: TProfile;
+  I: Integer;
+begin
+  // GetPrivateProfileString(nil, nil, nil, ...): every named section in file order, duplicates too
+  Strings.BeginUpdate;
+  try
+    Strings.Clear;
+    ProfRead(FileName, Data);
+    Prof := ProfParse(Data);
+    for I := 1 to High(Prof) do
+      if (Prof[I].Name <> '') then
+        Strings.Add(Prof[I].Name);
+  finally
+    Strings.EndUpdate;
+  end;
+end;
+
 procedure TIniFile.ProfileWrite(const Section, Ident, Value: string; Op: Integer);
 var
   H: THandle;
   Data, Sec, Id, V: string;
   Prof: TProfile;
-  Size: Int64;
-  I, S, K: Integer;
+  S, K: Integer;
+  I: Integer;
 begin
   // WritePrivateProfileString(Section, Ident or nil, Value or nil, FileName)
-  Data := '';
-  if (FileName <> '') and SysUtils.FileExists(FileName) then
-  begin
-    H := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
-    if (H <> THandle(-1)) then
-    try
-      Size := FileSeek(H, Int64(0), fsFromEnd);
-      FileSeek(H, 0, fsFromBeginning);
-      SetLength(Data, Size);
-      if (Size > 0) and (FileRead(H, Data[1], Size) <> Size) then
-        SetLength(Data, 0);
-    finally
-      FileClose(H);
-    end;
-  end
-  else if (Op <> PROF_WRITE) then
+  if not ProfRead(FileName, Data) and (Op <> PROF_WRITE) then
     Exit; // nothing to delete: no file is created
   Prof := ProfParse(Data);
   Sec := ProfTrim(Section);
   Id := ProfTrim(Ident);
-  S := -1;
-  for I := 1 to High(Prof) do
-    if (Prof[I].Name <> '') and (CompareText(Prof[I].Name, Sec) = 0) then
-    begin
-      S := I;
-      Break;
-    end;
-  K := -1;
-  if (S >= 0) then
-    for I := 0 to High(Prof[S].Keys) do
-      if (CompareText(Prof[S].Keys[I].Name, Id) = 0) then
-      begin
-        K := I;
-        Break;
-      end;
+  S := ProfFindSection(Prof, Section);
+  K := ProfFindKey(Prof, S, Ident);
   case Op of
     PROF_ERASE_SECTION:
       begin

@@ -47,6 +47,7 @@ type
     procedure TestHighBitNamesLikeWindowsAnsi;
     procedure TestHighBitListing;
     procedure TestResolvePathIsIdentityOnWindows;
+    procedure TestIniReadsAsProfileApi;
   end;
 
 implementation
@@ -649,6 +650,72 @@ begin
     AssertTrue('OS error text follows', Length(Msg) > Length(FRoot) + 40);
   finally
     L.Free;
+  end;
+end;
+
+// Reads as GetPrivateProfileString under the oracle (Wine) returns them (oracle probes ini_bytes and
+// ini_special, 2026-11-29): only blanks, #9..#13 and ^Z are trimmed; one pair of matching quotes goes;
+// Delphi's 2048-byte buffer cuts a value to 2047 bytes; the first duplicate key and section win.
+procedure TTestTWXFiles.TestIniReadsAsProfileApi;
+var
+  Ini: TIniFile;
+  L: TStringList;
+  X: string;
+begin
+  X := StringOfChar('x', 3000);
+  MakeFile('t.cfg', 'top=1'#13#10 +
+    '[Variables]'#13#10 +
+    '$A='#27'[0m'#27'[34m'#13#10 +
+    '$B='#1'ctrl'#2#13#10 +
+    '$C='#28'fs'#31#13#10 +
+    '$D=  '#9'x '#26#11#12#13#10 +
+    '$Q1=''abc'''#13#10 + '$Q2="abc"'#13#10 + '$Q3=''abc"'#13#10 + '$Q4='''#13#10 + '$Q5='''''#13#10 +
+    '$Q6=''a''b'''#13#10 + '$Q8="''abc''"'#13#10 +
+    '$L1=' + X + #13#10 +
+    '$L2=''' + Copy(X, 1, 2047) + ''''#13#10 +
+    '$L3=''' + Copy(X, 1, 2048) + ''''#13#10 +
+    '$L4=''' + Copy(X, 1, 2046) + ''''#13#10 +
+    '  $W1   =   spaced value   '#13#10 +
+    ';$C1=comment'#13#10 +
+    '$N1'#13#10 +
+    '$D1=first'#13#10 + '$D1=second'#13#10 +
+    '[Other]'#13#10 + 'k=v'#13#10 +
+    '[Variables]'#13#10 + '$S2=dupsec'#13#10);
+  Ini := TIniFile.Create(FRoot + '/t.cfg');
+  L := TStringList.Create;
+  try
+    AssertEquals(#27'[0m'#27'[34m', Ini.ReadString('Variables', '$A', '0'));
+    AssertEquals(#1'ctrl'#2, Ini.ReadString('Variables', '$B', '0'));
+    AssertEquals(#28'fs'#31, Ini.ReadString('Variables', '$C', '0'));
+    AssertEquals('x', Ini.ReadString('Variables', '$D', '0'));
+    AssertEquals('abc', Ini.ReadString('Variables', '$Q1', '0'));
+    AssertEquals('abc', Ini.ReadString('Variables', '$Q2', '0'));
+    AssertEquals('''abc"', Ini.ReadString('Variables', '$Q3', '0'));
+    AssertEquals('''', Ini.ReadString('Variables', '$Q4', '0'));
+    AssertEquals('', Ini.ReadString('Variables', '$Q5', '0'));
+    AssertEquals('a''b', Ini.ReadString('Variables', '$Q6', '0'));
+    AssertEquals('''abc''', Ini.ReadString('Variables', '$Q8', '0'));
+    AssertEquals(2047, Length(Ini.ReadString('Variables', '$L1', '0')));
+    AssertEquals(2046, Length(Ini.ReadString('Variables', '$L2', '0'))); // the cut drops the closing quote's slot
+    AssertEquals(2047, Length(Ini.ReadString('Variables', '$L3', '0')));
+    AssertEquals(Copy(X, 1, 2046), Ini.ReadString('Variables', '$L4', '0'));
+    AssertEquals('spaced value', Ini.ReadString(' Variables ', ' $W1 ', '0'));
+    AssertEquals('0', Ini.ReadString('Variables', '$C1', '0'));
+    AssertEquals('0', Ini.ReadString('Variables', '$N1', '0'));
+    AssertEquals('first', Ini.ReadString('variables', '$d1', '0'));
+    AssertEquals('0', Ini.ReadString('Variables', '$S2', '0'));
+    AssertEquals('dflt', Ini.ReadString('Variables', '$missing', 'dflt  '));
+    Ini.ReadSections(L);
+    AssertEquals('Variables|Other|Variables|', StringReplace(L.Text, LineEnding, '|', [rfReplaceAll]));
+    Ini.ReadSection('Other', L);
+    AssertEquals('k|', StringReplace(L.Text, LineEnding, '|', [rfReplaceAll]));
+    Ini.ReadSection('Variables', L);
+    AssertEquals(18, L.Count); // no ';' comment, no line without '=', duplicates kept
+    AssertEquals('$W1', L[15]);
+    AssertEquals('$D1', L[17]);
+  finally
+    L.Free;
+    Ini.Free;
   end;
 end;
 
