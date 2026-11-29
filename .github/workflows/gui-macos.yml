@@ -96,11 +96,11 @@ jobs:
       - name: T4 settings goldens through the GUI (quit through the app menu)
         continue-on-error: true
         timeout-minutes: 15
-        run: python3 -u ci/gui-mac/t4_mac.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --out out/t4-mac 2>&1 | tee out/t4-mac.log
+        run: python3 -u ci/gui-mac/t4_mac.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --app "out/bin/darwin-$(fpc -iTP)/TWX Proxy DB.app" --out out/t4-mac 2>&1 | tee out/t4-mac.log
       - name: Scripted session (System Events, screencapture)
         continue-on-error: true
         timeout-minutes: 12
-        run: python3 -u ci/gui-mac/session.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --out out/session --repo . 2>&1 | tee out/session.log
+        run: python3 -u ci/gui-mac/session.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --app "out/bin/darwin-$(fpc -iTP)/TWX Proxy DB.app" --out out/session --repo . 2>&1 | tee out/session.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

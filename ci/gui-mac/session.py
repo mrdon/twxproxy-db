@@ -17,6 +17,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import macapp  # noqa: E402
+
 LOG = []
 
 
@@ -60,8 +63,7 @@ def geom(title):
 
 
 def front():
-    se('set frontmost to true')
-    time.sleep(0.3)
+    macapp.activate()
 
 
 def key(k, mods=''):
@@ -126,6 +128,7 @@ def term(repo, out, name, *steps):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--gui', required=True)
+    ap.add_argument('--app', required=True, help='TWX Proxy DB.app')
     ap.add_argument('--out', required=True)
     ap.add_argument('--repo', default='.')
     ap.add_argument('--exit', default='menu', choices=['menu', 'tray'])
@@ -146,14 +149,10 @@ def main():
     res = {}
 
     def start(tag):
-        f = open(out / ('twxp-%s.log' % tag), 'w')
-        return subprocess.Popen(['./twxp'], cwd=str(prog), env=env, stdout=f, stderr=subprocess.STDOUT)
+        return macapp.launch(prog, a.app, {'TWXP_FAKE_NOW': '2026-03-14 12:00:00', 'TWXP_TEST_MODE': '1'}, tag, out)
 
     def stop_wait(p, secs=15):
-        t0 = time.time()
-        while p.poll() is None and time.time() - t0 < secs:
-            time.sleep(0.3)
-        return p.poll()
+        return 'exited' if p.wait(secs) else 'still running'
 
     # ---- phase 1: welcome, Setup in new-game mode, create `test`
     gui = start('phase1')
@@ -214,8 +213,7 @@ def main():
         rc = stop_wait(gui)
         log('exit via $ X: rc=%s' % rc)
         res['exit_rc_phase1'] = rc
-    if gui.poll() is None:
-        gui.kill()
+    gui.kill()
     for f in ('TWX2401.dat', 'twxp.cfg'):
         if (prog / f).exists():
             shutil.copy(prog / f, out / f)
@@ -244,8 +242,7 @@ def main():
         term(repo, out, 'exit-phase2', 'send:$', 'recv:1', 'send:x', 'recv:3')
         res['exit_rc_phase2'] = stop_wait(gui)
         log('phase2 exit rc', res['exit_rc_phase2'])
-    if gui.poll() is None:
-        gui.kill()
+    gui.kill()
     fake.terminate()
     res['seconds'] = round(time.time() - t0, 1)
     (out / 'session-result.json').write_text(json.dumps(res, indent=1))

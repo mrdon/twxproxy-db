@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import macapp  # noqa: E402
 sys.path.insert(0, str(REPO / 'tests' / 'gui'))
 import t4_gui  # noqa: E402  (cmdline_of, T4 path; importing runs nothing)
 
@@ -35,14 +37,15 @@ def windows():
 
 QUITS = {
     # the app menu's last item ("Quit twxp"), by accessibility
-    'app': 'set frontmost to true\ndelay 0.5\nclick (last menu item of menu 1 of menu bar item 1 of menu bar 1)',
-    'cmdq': 'set frontmost to true\ndelay 0.5\nkeystroke "q" using command down',
+    'app': 'set frontmost to true\ndelay 1\nclick (last menu item of menu 1 of menu bar item 1 of menu bar 1)',
+    'cmdq': 'set frontmost to true\ndelay 1\nkeystroke "q" using command down',
 }
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--gui', required=True)
+    ap.add_argument('--app', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--quit', default='app', choices=list(QUITS))
     a = ap.parse_args()
@@ -62,7 +65,6 @@ def main():
         shutil.rmtree(prog, ignore_errors=True)
         (prog / 'data').mkdir(parents=True)
         (prog / 'scripts').mkdir()
-        shutil.copy(a.gui, prog / 'twxp')
         shutil.copy(REPO / 'Source/TWX27/TWXP.dll', prog / 'twxp.dll')
         (prog / 'TWX2401.dat').write_bytes(gold)
         os.utime(prog / 'TWX2401.dat', (0, 0))
@@ -70,17 +72,16 @@ def main():
         if args:
             (prog / 'scripts' / args[0]).write_bytes(b'halt\r\n')
         env = dict(os.environ, TWXP_FAKE_NOW='2026-03-14 12:00:00', TWXP_TEST_MODE='1')
-        p = subprocess.Popen(['./twxp'] + args, cwd=str(prog), env=env, stdout=open(out / (name + '.log'), 'w'),
-                             stderr=subprocess.STDOUT)
+        p = macapp.launch(prog, a.app, {'TWXP_FAKE_NOW': '2026-03-14 12:00:00', 'TWXP_TEST_MODE': '1'}, name, out, args)
         t0 = time.time()
         while 'Setup' not in windows() and time.time() - t0 < 25:
             time.sleep(0.4)
         time.sleep(1)
         up = 'Setup' in windows()
         q = se(QUITS[a.quit])
-        try:
-            rc = p.wait(timeout=20)
-        except subprocess.TimeoutExpired:
+        if p.wait(20):
+            rc = 'exited'
+        else:
             subprocess.run(['screencapture', '-x', str(out / (name + '-stuck.png'))])
             p.kill()
             rc = 'killed'
