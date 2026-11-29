@@ -34,6 +34,12 @@ PREFIX = 'scn-'
 # that sends and then halts races "Script terminated" against the reply in the original (the top-level dny_quicklogs
 # session has the same race and a 20 ms reply_hold for that one reply); live TWGS answers after milliseconds too.
 REPLY_DELAY_MS = 20.0
+# fake-server --stall-timeout per case (default 30 s): pro_ZTM4 waits on its own 45 s delay trigger (`setDelayTrigger
+# broadCast :broadcast 45000`, pro_ZTM4.ts:801) before it sends its final sub-space broadcast
+STALL_TIMEOUT = {'explorer/pro_ZTM4': 120, 'explorer/1_ZTM': 300}
+# terminal-driver --key-timeout per case (default 60 s): pro_ZTM4's whole ZTM run plus that 45 s timer lies between two
+# keys; 1_ZTM's ZTM run (448 s live, until its output stalled for 120 s) lies between its start and the stop key
+KEY_TIMEOUT = {'explorer/pro_ZTM4': 400, 'explorer/1_ZTM': 1200}
 
 # Ports-side expectations that are known to fail (finding reported in the session's README section); the port run
 # still runs them, prints them loudly as KNOWN-FAILING, and keeps the exit status for every other session.
@@ -133,7 +139,9 @@ def session_meta(case_key: str, stage_sha: str) -> dict:
     SC = _harness()
     c = SC.CASES[case_key]
     return {'case': case_key, 'scenario': c.scenario, 'title': c.title, 'login': login(case_key),
-            'stage': STAGE_NAME, 'stage_sha256': stage_sha, 'reply_delay_ms': REPLY_DELAY_MS}
+            'stage': STAGE_NAME, 'stage_sha256': stage_sha, 'reply_delay_ms': REPLY_DELAY_MS,
+            **({'stall_timeout': STALL_TIMEOUT[case_key]} if case_key in STALL_TIMEOUT else {}),
+            **({'key_timeout': KEY_TIMEOUT[case_key]} if case_key in KEY_TIMEOUT else {})}
 
 
 def load_session(d: Path) -> dict | None:

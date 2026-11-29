@@ -100,7 +100,7 @@ def oracle_unit(name, d: Path, i: int, fx_set: Path):
         import scn_sessions
         meta = scn_sessions.load_session(d)
         u.update(env=scn_sessions.oracle_env(meta['login']), stage=scn_sessions.STAGE,
-                 stall_timeout=meta.get('stall_timeout'), reply_delay_ms=meta.get('reply_delay_ms', 0))
+                 stall_timeout=meta.get('stall_timeout'), key_timeout=meta.get('key_timeout'), reply_delay_ms=meta.get('reply_delay_ms', 0))
     return u
 
 

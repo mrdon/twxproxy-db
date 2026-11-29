@@ -140,7 +140,7 @@ def unit_for(name, d: Path, idx: int, reply_delay_ms=None):
     scripts = [l.strip() for l in (d / 'scripts.txt').read_text().splitlines() if l.strip()] if (d / 'scripts.txt').exists() else []
     return dict(name=name, idx=idx, srv=d / 'server.srv.jsonl', term=d / 'terminal.term.jsonl', inject=None,
                 scripts=scripts, hold=None, policy='coalesce', env=S.oracle_env(meta['login']), stage=S.STAGE,
-                stall_timeout=meta.get('stall_timeout'), reply_delay_ms=meta.get('reply_delay_ms', 0) if reply_delay_ms is None else reply_delay_ms)
+                stall_timeout=meta.get('stall_timeout'), key_timeout=meta.get('key_timeout'), reply_delay_ms=meta.get('reply_delay_ms', 0) if reply_delay_ms is None else reply_delay_ms)
 
 
 def check_stage(meta_sha: str) -> str:

@@ -46,6 +46,8 @@ def _inner_args(u, clock_unused=None):
         a += ['--stage', '/repo/' + os.path.relpath(u['stage'], REPO), '--collect-files']
     if u.get('stall_timeout'):
         a += ['--stall-timeout', str(u['stall_timeout'])]
+    if u.get('key_timeout'):
+        a += ['--key-timeout', str(u['key_timeout'])]
     if u.get('reply_delay_ms'):
         a += ['--reply-delay-ms', str(u['reply_delay_ms'])]
     return a

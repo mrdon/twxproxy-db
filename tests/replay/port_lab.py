@@ -130,9 +130,6 @@ def inner(a):
         shutil.copytree(a.stage, prog / 'scripts', dirs_exist_ok=True)
     for s in a.script:
         shutil.copy(REPO / s, prog / 'scripts' / os.path.basename(s))
-    if a.stage:
-        Path(MARKER).touch()
-        time.sleep(1.1)        # mtime granularity: whatever the run writes is strictly newer than the marker
     add_alias(ALIAS_IP)
     log = open(out / 'inner.log', 'w')
     res = {'target': a.target}
@@ -170,6 +167,12 @@ def inner(a):
             break
         time.sleep(0.1)
     res['ready_s'] = round(time.time() - t0, 2)
+    if a.stage and 'status' not in res:
+        # marker once the proxy is up, as the oracle run (it stages after the original is ready): what twxpd writes
+        # while starting (its settings) is not something the session wrote
+        time.sleep(1.1)
+        Path(MARKER).touch()
+        time.sleep(1.1)        # mtime granularity: whatever the run writes is strictly newer than the marker
     if 'status' not in res:
         dcmd = [sys.executable, '-u', str(HERE / 'drive.py'), '--host', ALIAS_IP, '--port', str(LISTEN_PORT),
                 '--keys', a.term, '--out', str(out), '--key-timeout', str(a.key_timeout)]
@@ -257,7 +260,8 @@ def find_sessions(a):
             import scn_sessions as SS
             meta = SS.load_session(d)
             sd.update(stage=SS.STAGE, stage_sha256=meta['stage_sha256'], login_args=SS.port_args(meta['login']),
-                      reply_delay_ms=meta.get('reply_delay_ms', 0), stall_timeout=meta.get('stall_timeout'))
+                      reply_delay_ms=meta.get('reply_delay_ms', 0), stall_timeout=meta.get('stall_timeout'),
+                      key_timeout=meta.get('key_timeout'))
         out.append((d.name, sd))
     return out
 
@@ -281,6 +285,7 @@ def trace_env():
 def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=None, fake_delay_seq=(),
             policy='coalesce', gap_ms=0.0, hold_ms=None, prefix='twxp2'):
     cname = '%s-%s-%s-%d' % (prefix, target, name.replace('_', '-').lower(), os.getpid())
+    key_timeout = s.get('key_timeout') or key_timeout      # scenario sessions: session.json key_timeout
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
            '-e', 'HOME=/tmp/home', *trace_env(), IMAGES[target],
