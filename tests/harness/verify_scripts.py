@@ -10,6 +10,7 @@ cases are independent. The oracle and the port run each case at the same time.
   verify_scripts.py [--scenario S,...] [--case SCENARIO/NAME,...] [--out DIR] [--list]
 
 Env: JOBS (scenarios at once; default all of them), PAR_ID, VS_OUT (results dir, default test-results/phase3/scripts),
+PORT_KIND=gui (make verify-gui-scripts: the port is the Lazarus GUI under Xvfb),
 TWX_ORIG_IMAGE / TWX_PORT_IMAGE / TWGS_IMAGE (images), VS_KEEP=1 (keep stacks on exit: debugging).
 """
 from __future__ import annotations
@@ -182,11 +183,16 @@ def main():
     stage = rundir / 'stage'
     # a private copy of the port binary: `make build` (a verify-headless, another worker) replaces out/bin/... while stacks run
     rundir.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO / 'out' / 'bin' / 'linux-x86_64' / 'twxpd', rundir / 'twxpd')
-    os.environ['TWX_PORT_BIN'] = str(rundir / 'twxpd')
     import hashlib
-    bld = '%s md5 %s' % (subprocess.run([str(rundir / 'twxpd'), '--version'], stdout=subprocess.PIPE, text=True).stdout.strip(),
-                         hashlib.md5((rundir / 'twxpd').read_bytes()).hexdigest())
+    if os.environ.get('PORT_KIND') == 'gui':      # the port = the Lazarus GUI (Qt6) under Xvfb (docker/compose.gui.yaml)
+        shutil.copy2(REPO / 'out' / 'bin' / 'linux-x86_64' / 'twxp-qt6', rundir / 'twxp')
+        os.environ['TWX_PORT_GUI_BIN'] = str(rundir / 'twxp')
+        bld = 'GUI twxp-qt6 md5 %s' % hashlib.md5((rundir / 'twxp').read_bytes()).hexdigest()
+    else:
+        shutil.copy2(REPO / 'out' / 'bin' / 'linux-x86_64' / 'twxpd', rundir / 'twxpd')
+        os.environ['TWX_PORT_BIN'] = str(rundir / 'twxpd')
+        bld = '%s md5 %s' % (subprocess.run([str(rundir / 'twxpd'), '--version'], stdout=subprocess.PIPE, text=True).stdout.strip(),
+                             hashlib.md5((rundir / 'twxpd').read_bytes()).hexdigest())
     root.mkdir(parents=True, exist_ok=True)
     (root / 'port-build.txt').write_text(bld + '\n')
     subprocess.run([str(HERE / 'stage_scripts.sh'), str(stage)], check=True, stdout=subprocess.DEVNULL, cwd=REPO)

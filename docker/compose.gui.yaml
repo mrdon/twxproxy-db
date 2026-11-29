@@ -1,0 +1,23 @@
+# Override for the live tests with the Lazarus GUI as the port under test (PORT_KIND=gui):
+#   docker compose -f docker/compose.yaml -f docker/compose.gui.yaml ...
+# Only the `twx-port` service changes (same name, hostname and port, so the runner and the comparison do not know the
+# difference): the twxg/gui-test image (tests/gui/docker: Xvfb, openbox, xdotool; the Qt6 build) runs
+# tests/gui/live_gui_proxy.py, which provisions the GUI through its real Setup form. TWX_PORT_GUI_BIN = the Qt6 binary
+# (the test runners pass a private copy, like TWX_PORT_BIN for twxpd).
+services:
+  twx-port:
+    image: ${TWX_PORT_GUI_IMAGE:-twxg/gui-test}
+    entrypoint: ["python3", "-u", "/work/tests/gui/live_gui_proxy.py"]
+    working_dir: /work
+    volumes:
+      - port-out:/port
+      - ${TWX_PORT_GUI_BIN:-../out/bin/linux-x86_64/twxp-qt6}:/opt/twxp:ro
+      - ..:/work:ro
+      - ../corpus:/corpus:ro
+      - ${TWX_LIVE_DIR:-../out/live}:/live:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/port/out/.ready"]
+      interval: 3s
+      timeout: 3s
+      start_period: 120s
+      retries: 40

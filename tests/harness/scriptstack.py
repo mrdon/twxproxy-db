@@ -19,6 +19,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 COMPOSE = REPO / 'docker' / 'compose.yaml'
+COMPOSE_GUI = REPO / 'docker' / 'compose.gui.yaml'      # PORT_KIND=gui: twx-port = the Lazarus GUI under Xvfb
 ORACLE_DIR = '/wine/drive_c/TWX27'
 PORT_DIR = '/port/prog'
 
@@ -42,8 +43,9 @@ class Stack:
     # ---- compose plumbing
     def env(self):
         e = dict(os.environ)
-        if os.environ.get('TWX_PORT_BIN'):
-            e['TWX_PORT_BIN'] = os.environ['TWX_PORT_BIN']
+        for k in ('TWX_PORT_BIN', 'TWX_PORT_GUI_BIN'):
+            if os.environ.get(k):
+                e[k] = os.environ[k]
         e.update(HOST_UID=str(os.getuid()), HOST_GID=str(os.getgid()), TWX_LIVE_DIR=str(self.live), TWX_UPSTREAM='twgs-tap',
                  TWX_PORT_EXTRA_SCRIPTS='/live/stage-scripts', TWX_LOGIN_NAME=self.creds.get('name', ''),
                  TWX_LOGIN_PASSWORD=self.creds.get('password', ''), TWX_LOGIN_GAME=self.creds.get('game', 'A'),
@@ -51,7 +53,8 @@ class Stack:
         return e
 
     def dc(self, *args, check=False, timeout=None):
-        return sh(['docker', 'compose', '-f', str(COMPOSE), '-p', self.proj, *args], check=check, timeout=timeout, env=self.env(), cwd=REPO)
+        files = ['-f', str(COMPOSE)] + (['-f', str(COMPOSE_GUI)] if os.environ.get('PORT_KIND') == 'gui' else [])
+        return sh(['docker', 'compose', *files, '-p', self.proj, *args], check=check, timeout=timeout, env=self.env(), cwd=REPO)
 
     def cid(self, svc=None):
         return self.dc('ps', '-q', svc or self.svc).stdout.strip().splitlines()[-1]
