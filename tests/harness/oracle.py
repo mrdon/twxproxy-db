@@ -19,6 +19,8 @@ from pathlib import Path
 from tnclient import ExpectTimeout, TelnetClient, to_text
 
 REPO = Path(__file__).resolve().parents[2]
+OVOL = Path(os.environ.get('ORACLE_OUT', '/oracle-out'))   # the oracle's /work/out volume, read-only in the runner
+OFILES = OVOL / 'oracle-files'
 BANNER_END = rb'Press \$ to activate terminal menu'
 CMD_PROMPT = rb'Command \[TL=[^\]]*\]:\[(\d+)\] \(\?=Help\)\? : '
 WARPS_RE = re.compile(r'Warps to Sector\(s\)\s*:\s*([^\n]*)')
@@ -106,3 +108,45 @@ def save_transcripts(c: TelnetClient, d: Path, stem: str = 'terminal') -> None:
     (d / (stem + '.recv.raw')).write_bytes(bytes(c.raw_received))
     (d / (stem + '.sent.raw')).write_bytes(bytes(c.raw_sent))
     (d / (stem + '.transcript.txt')).write_text(to_text(bytes(c.received)), encoding='utf-8')
+
+
+class RpcError(AssertionError):
+    pass
+
+
+class Rpc:
+    """Host-side actions requested through files (see tests/harness/oracle_flow.sh): the runner has no docker CLI."""
+
+    def __init__(self, d: str):
+        self.dir = Path(d)
+        (self.dir / 'put').mkdir(parents=True, exist_ok=True)
+        self.n = int(time.time() * 1000)
+
+    def call(self, cmd: str, timeout: float = 300.0, check: bool = True) -> str:
+        self.n += 1
+        base = self.dir / ('%d' % self.n)
+        tmp = Path(str(base) + '.req.tmp')
+        tmp.write_text(cmd)
+        os.replace(tmp, str(base) + '.req')
+        resp = Path(str(base) + '.resp')
+        deadline = time.time() + timeout
+        while not resp.exists():
+            if time.time() > deadline:
+                raise RpcError('no host response to %r within %.0fs (is tests/harness/oracle_flow.sh serving?)' % (cmd, timeout))
+            time.sleep(0.2)
+        rc_text, _, out = resp.read_text().partition('\n')
+        resp.unlink()
+        if check and int(rc_text) != 0:
+            raise RpcError('%r failed (rc=%s):\n%s' % (cmd, rc_text, out))
+        return out
+
+    def put(self, name: str, data: bytes) -> None:
+        (self.dir / 'put' / name).write_bytes(data)
+        self.call('@put ' + name)
+
+
+def rpc() -> Rpc:
+    d = os.environ.get('ORACLE_RPC')
+    if not d:
+        raise RpcError('ORACLE_RPC is not set: run this test through tests/harness/oracle_flow.sh (make test-oracle)')
+    return Rpc(d)
