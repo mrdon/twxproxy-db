@@ -3,7 +3,7 @@ twxpd: headless TWX Proxy (port-plan §9 Phase 2/3).
 
 The program follows TWXP.dpr: InitProgram (directories, modules, settings file, the original
 command line switches), open the database, start the listener, run the start-up scripts, write
-twxp.cfg, run the event loop until the terminal menu's Exit ($ X) or SIGINT/SIGTERM, then
+twxp.cfg, run the event loop until the terminal menu's Exit ($ X) or SIGINT/SIGTERM/SIGHUP/SIGQUIT, then
 FinaliseProgram. The terminal `$` menu is the user interface; GUI actions report NotPorted.
 
   twxpd [options] [original TWXP switches]
@@ -665,6 +665,8 @@ begin
   Act.sa_flags := 0; // no SA_RESTART: the poll returns EINTR at once
   fpSigAction(SIGINT, @Act, nil);
   fpSigAction(SIGTERM, @Act, nil);
+  fpSigAction(SIGHUP, @Act, nil);  // terminal closed / daemon reload: a clean stop, as SIGTERM
+  fpSigAction(SIGQUIT, @Act, nil); // Ctrl+\: also a clean stop (no core dump)
   FillChar(Act, SizeOf(Act), 0);
   Act.sa_handler := SigActionHandler(SIG_IGN);
   fpSigAction(SIGPIPE, @Act, nil);

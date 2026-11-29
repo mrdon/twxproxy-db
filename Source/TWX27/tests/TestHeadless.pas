@@ -11,6 +11,9 @@ uses
   fpcunit,
   testregistry,
   process,
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   TWXGUIIntf;
 
 type
@@ -22,6 +25,7 @@ type
     procedure TestWindowLinesAsTheFormPaintsThem;
     procedure TestScriptWindowTextGoesToTheLog;
     procedure TestUnreadableSettingsFileStopsCleanly;
+    procedure TestStopSignalsShutDownCleanly;
   end;
 
 implementation
@@ -175,6 +179,86 @@ begin
   RemoveDir(Dir + PathDelim + 'logs');
   RemoveDir(Dir);
 end;
+
+{$IFDEF UNIX}
+// Runs twxpd in an empty program directory, waits until it is up (it says "no database to open" after
+// the signal handlers are installed), sends Sig, and returns the exit code and what it wrote.
+function RunAndSignal(const Sig: Integer; out Err: string; out SavedSettings: Boolean): Integer;
+var
+  Exe, Dir: string;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N: Integer;
+  Sent: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxsig-' + IntToStr(GetProcessID) + '-' + IntToStr(Sig);
+  ForceDirectories(Dir + PathDelim + 'data');
+  P := TProcess.Create(nil);
+  try
+    P.Executable := Exe;
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    Sent := FALSE;
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+      if not Sent and (Pos('no database to open', Err) > 0) then
+      begin
+        fpKill(P.ProcessID, Sig);
+        Sent := TRUE;
+      end;
+    until (N <= 0);
+    P.WaitOnExit;
+    Result := P.ExitStatus;
+    if not Sent then
+      Result := -1000;
+  finally
+    P.Free;
+  end;
+  SavedSettings := FileExists(Dir + PathDelim + 'TWX2401.dat');
+  DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+  DeleteFile(Dir + PathDelim + 'twxp.cfg');
+  RemoveDir(Dir + PathDelim + 'data');
+  RemoveDir(Dir + PathDelim + 'scripts');
+  RemoveDir(Dir + PathDelim + 'logs');
+  RemoveDir(Dir);
+end;
+{$ENDIF}
+
+// SIGINT and SIGTERM always ended the loop; SIGHUP killed the process (rc 129) and SIGQUIT was
+// ignored before they shared the handler.
+procedure TTestHeadless.TestStopSignalsShutDownCleanly;
+{$IFDEF UNIX}
+const
+  Sigs: array[0..3] of Integer = (SIGINT, SIGTERM, SIGHUP, SIGQUIT);
+var
+  Exe, Err: string;
+  I, Rc: Integer;
+  Saved: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: no up-to-date ', Exe);
+    Exit;
+  end;
+  for I := Low(Sigs) to High(Sigs) do
+  begin
+    Rc := RunAndSignal(Sigs[I], Err, Saved);
+    AssertEquals('exit code after signal ' + IntToStr(Sigs[I]) + '; output: ' + Err, 0, Rc);
+    AssertTrue('settings saved after signal ' + IntToStr(Sigs[I]), Saved);
+  end;
+end;
+{$ELSE}
+begin
+  WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: Unix signals only');
+end;
+{$ENDIF}
 
 initialization
   RegisterTest(TTestHeadless);
