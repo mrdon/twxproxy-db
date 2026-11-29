@@ -4,6 +4,9 @@ unit TestTWXFiles;
 interface
 
 uses
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   SysUtils,
   Classes,
   fpcunit,
@@ -123,10 +126,29 @@ begin
 {$ENDIF}
 end;
 
+// the same file or directory on disk (Unix)
+function SameEntry(const A, B: string): Boolean;
+{$IFDEF UNIX}
+var
+  SA, SB: Stat;
+begin
+  Result := (fpStat(A, SA) = 0) and (fpStat(B, SB) = 0) and (SA.st_dev = SB.st_dev) and (SA.st_ino = SB.st_ino);
+end;
+{$ELSE}
+begin
+  Result := FALSE;
+end;
+{$ENDIF}
+
 procedure TTestTWXFiles.AssertPath(const Expected, Actual: string);
 begin
   if FCaseInsensitive then
-    AssertEquals(LowerCase(Expected), LowerCase(Actual))
+  begin
+    // LowerCase folds ASCII only: a UTF-8 'E-acute' typed in capitals stays one, so a path that
+    // differs from the expected one only in the case of a non-ASCII letter names the same entry
+    if (LowerCase(Expected) <> LowerCase(Actual)) then
+      AssertTrue('same entry: ' + Expected + ' / ' + Actual, SameEntry(Expected, Actual));
+  end
   else
     AssertEquals(Expected, Actual);
 end;
