@@ -102,6 +102,16 @@ def test_policy_chunking(tmp_path):
     assert [u.gate for u in fake_server.build_units(rec, 'coalesce')] == [0, 1]
 
 
+def test_split_policy_and_hold(tmp_path):
+    rec = rec_of(('s2p', b'abcde'), ('p2s', b'k'), ('s2p', b'fghij'))
+    units = fake_server.build_units(rec, 'split:2')
+    assert [u.data for u in units] == [b'ab', b'cd', b'e', b'fg', b'hi', b'j']
+    assert [u.gate for u in units] == [0, 0, 0, 1, 1, 1]
+    # a hold on a split send delays its FIRST piece only; the rest follow it
+    fake_server.apply_hold(units, {'event': 2, 'ms': 5})
+    assert [u.hold for u in units] == [0, 0, 0, 0.005, 0, 0]
+
+
 def test_save_load_roundtrip(tmp_path):
     rec = rec_of(*REC)
     rec.meta = {'x': 1}
