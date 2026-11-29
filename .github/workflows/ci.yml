@@ -106,7 +106,11 @@ jobs:
         shell: powershell
         run: |
           $exe = "$env:RUNNER_TEMP\fpc-win.exe"
-          curl.exe -fL --retry 5 --retry-delay 5 -o $exe $env:FPC_WIN_URL
+          for ($i = 1; $i -le 5; $i++) {
+            curl.exe -fL --connect-timeout 20 --max-time 240 -o $exe $env:FPC_WIN_URL
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host "download attempt $i failed"; Start-Sleep 5
+          }
           $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           if ($h -ne $env:FPC_WIN_SHA256) { throw "FPC installer sha256 mismatch: $h" }
           Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\FPC\3.2.2'
@@ -180,7 +184,11 @@ jobs:
         run: |
           set -x
           sw_vers; uname -m; xcodebuild -version || true; xcrun --show-sdk-path
-          curl -fL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/fpc.dmg" "$FPC_MAC_URL"
+          # SourceForge mirrors sometimes stall: bounded attempts, then the pinned sha256 decides
+          for i in 1 2 3 4 5; do
+            curl -fL --connect-timeout 20 --max-time 240 -o "$RUNNER_TEMP/fpc.dmg" "$FPC_MAC_URL" && break
+            echo "download attempt $i failed"; sleep 5
+          done
           echo "$FPC_MAC_SHA256  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
           hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -noverify -noautoopen -mountpoint /Volumes/fpcdmg
           ls -R /Volumes/fpcdmg | head -20

@@ -62,7 +62,7 @@ def main():
     err = re.search(r"Number of errors:\s+(\d+)", log)
     fail = re.search(r"Number of failures:\s+(\d+)", log)
     if run and err and fail:
-        ign = sum(int(x) for x in re.findall(r"\bI:(\d+)", log))
+        ign = sum(int(x) for x in re.findall(r"^ Time:[\d.]+ N:\d+ E:\d+ F:\d+ I:(\d+)", log, re.M))
         items["FPCUnit"] = (int(err.group(1)) == 0 and int(fail.group(1)) == 0 and int(run.group(1)) > 0,
                             "%s run, %s err, %s fail, %d ignored" % (run.group(1), err.group(1), fail.group(1), ign))
     else:
