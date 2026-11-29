@@ -24,7 +24,8 @@ uses
   TestTrace,
   TestHeadless,
   TestScriptReload,
-  TestQuickText
+  TestQuickText,
+  TestBigText
 {$IFDEF UNIX}
   , TestTelnet // reads replies from a socketpair (AF_UNIX): Unix only
 {$ENDIF}

@@ -2301,22 +2301,52 @@ begin
   Result := caNone;
 end;
 
+// padLeft, padRight, center and repeat build their text one piece at a time, as the original does. In the
+// original (32-bit Delphi, oracle probes out/probes big and big2, 2026-11-29) a text grown that way to more
+// than BIG_TEXT_LIMIT bytes runs out of memory: the script stops with "Unknown script run-time error".
+// The port fails the same way at the same length (instead of building a text of up to 2 GB for minutes)
+// and builds shorter texts in one allocation, with the same bytes.
+const
+  BIG_TEXT_LIMIT = 503316480;
+
+procedure CheckTextGrowth(Len: Int64);
+begin
+  if (Len > BIG_TEXT_LIMIT) then
+    raise EOutOfMemory.Create('Out of memory'); // not an EScriptError: "Unknown script run-time error"
+end;
+
+// N copies of P (N < 0: none), as N appends of P would leave it
+function RepeatText(const P: string; N: Int64): string;
+var
+  I, L: Int64;
+begin
+  Result := '';
+  L := Length(P);
+  if (N <= 0) or (L = 0) then
+    Exit;
+  CheckTextGrowth(N * L);
+  SetLength(Result, N * L);
+  if (L = 1) then
+    FillChar(Result[1], N, P[1])
+  else
+    for I := 0 to N - 1 do
+      Move(P[1], Result[I * L + 1], L);
+end;
+
 function CmdPadLeft(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
-  I   : Integer;
+  N   : Int64;
   Pad : string;
 begin
   // CMD: padLeft var <value> <pad>
   // add spaces to the left of a variable
 
-  Pad := '';
-  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
-  begin
-    if(Length(Params) = 3) then
-      Pad := Pad + Params[2].Value
-    else
-      Pad := Pad + ' ';
-  end;
+  // for I := Length(Value) to Integer(Trunc(Count - 1)) do Pad := Pad + <pad> (Delphi: low 32 bits)
+  N := Int64(Integer(XTrunc(Params[1].DecValue - 1))) - Length(Params[0].Value) + 1;
+  if (Length(Params) = 3) then
+    Pad := RepeatText(Params[2].Value, N)
+  else
+    Pad := RepeatText(' ', N);
 
   Params[0].Value := Pad + Params[0].Value;
 
@@ -2325,20 +2355,18 @@ end;
 
 function CmdPadRight(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
-  I   : Integer;
+  N   : Int64;
   Pad : string;
 begin
   // CMD: padRight var <pad>
   // add spaces to the right of a variable
 
-  Pad := '';
-  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
-  begin
-    if(Length(Params) = 3) then
-      Pad := Pad + Params[2].Value
-    else
-      Pad := Pad + ' ';
-  end;
+  // for I := Length(Value) to Integer(Trunc(Count - 1)) do Pad := Pad + <pad> (Delphi: low 32 bits)
+  N := Int64(Integer(XTrunc(Params[1].DecValue - 1))) - Length(Params[0].Value) + 1;
+  if (Length(Params) = 3) then
+    Pad := RepeatText(Params[2].Value, N)
+  else
+    Pad := RepeatText(' ', N);
 
   Params[0].Value := Params[0].Value + Pad;
 
@@ -2347,7 +2375,7 @@ end;
 
 function CmdCenter(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
-  I, j, k : Integer;
+  j, k : Integer;
   Pad, S : string;
 begin
   // CMD: Center var <value> <pad>
@@ -2356,14 +2384,11 @@ begin
   j :=  Floor((Length(Params[0].Value) + 2) / 2); // port: native is exact here (n / 2)
   k :=  XFloor(Params[1].DecValue / 2);
 
-  Pad := '';
-  for I := 0 to k - j do
-  begin
-    if(Length(Params) = 3) then
-      Pad := Pad + Params[2].Value
-    else
-      Pad := Pad + ' ';
-  end;
+  // for I := 0 to k - j do Pad := Pad + <pad>
+  if (Length(Params) = 3) then
+    Pad := RepeatText(Params[2].Value, Int64(k) - j + 1)
+  else
+    Pad := RepeatText(' ', Int64(k) - j + 1);
 
   S := Pad + Params[0].Value + Pad;
 
@@ -2382,6 +2407,7 @@ end;
 function CmdRepeat(Script : TObject; const Params : array of TCmdParam) : TCmdAction;
 var
   I, C : Integer;
+  H : Int64;
   L, R, S : string;
 begin
   // CMD: padRight var <value> <pad>
@@ -2391,13 +2417,31 @@ begin
   R := '';
 
   if Length(Params[2].Value) = 1 then
+    // for I := 0 to Integer(Trunc(Count - 1)) do S := S + <text> (Delphi: low 32 bits)
+    S := RepeatText(Params[2].Value, Int64(Integer(XTrunc(Params[1].DecValue - 1))) + 1)
+  else if Length(Params[2].Value) > 1 then
     Begin
-      S := '';
-      for I := 0 to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
-        S := S + Params[2].Value
-    end
+      // the loop below, built at once: L takes the text's characters in turn, R is L reversed
+      H := Int64(Integer(XTrunc(Params[1].DecValue / 2 - 1))) + 1; // Delphi: low 32 bits
+      if (H < 0) then
+        H := 0;
+      CheckTextGrowth(H);
+      SetLength(L, H);
+      SetLength(R, H);
+      for I := 1 to H do
+      begin
+        L[I] := Params[2].Value[(I - 1) mod Length(Params[2].Value) + 1];
+        R[H - I + 1] := L[I];
+      end;
+      C := H mod Length(Params[2].Value) + 1;
+
+      if Length(L + R) < XTrunc(Params[1].DecValue) then
+        L:= L + Params[2].Value[C];
+
+      S := L + R;
+    End
   else
-    Begin
+    Begin // an empty text: the original's loop, which reads past it
       C := 1;
       for I := 0 to Integer(XTrunc(Params[1].DecValue / 2 - 1)) do // Delphi: low 32 bits
       Begin
