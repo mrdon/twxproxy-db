@@ -3,7 +3,7 @@
 # (new-game Setup appears), screenshots, dumps windows and the accessibility tree.
 #   explore.sh <twxp binary> <out dir>
 set +e
-BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); OUT=$2; mkdir -p "$OUT"
+BIN=$(cd "$(dirname "$1")" && pwd)/$(basename "$1"); mkdir -p "$2"; OUT=$(cd "$2" && pwd)
 P=$RUNNER_TEMP/prog-explore; rm -rf "$P"; mkdir -p "$P"; cp "$BIN" "$P/twxp"; cp Source/TWX27/TWXP.dll "$P/twxp.dll"
 ( cd "$P" && TWXP_FAKE_NOW='2026-03-14 12:00:00' TWXP_TEST_MODE=1 ./twxp > "$OUT/twxp.stdout" 2>&1 & echo $! > "$OUT/pid" )
 sleep 8
@@ -48,7 +48,7 @@ tell application "System Events"
   set out to "processes: " & (name of every process whose background only is false) & linefeed
   set out to out & "bg processes with twxp: " & (name of every process whose name contains "twx") & linefeed
   tell process "twxp"
-    set out to out & "frontmost: " & frontmost & linefeed
+    set out to out & "frontmost: " & (frontmost as string) & linefeed
     set out to out & "windows: " & (count of windows) & linefeed
     repeat with w in windows
       set out to out & "WINDOW " & (name of w) & " pos " & (position of w as string) & " size " & (size of w as string) & linefeed
