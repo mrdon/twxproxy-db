@@ -36,8 +36,8 @@ def se(body, proc='twxp'):
 
 
 def windows():
-    r = se('return name of every window')
-    return [] if (not r or 'error' in r) else [x.strip() for x in r.split(',')]
+    r = se('set out to ""\nrepeat with w in windows\nset n to "?"\ntry\nset n to (name of w as string)\nend try\nset out to out & n & "|"\nend repeat\nreturn out')
+    return [] if (not r or 'error' in r) else r.split('|')[:-1]
 
 
 def wait_win(title, secs=20):
@@ -163,7 +163,9 @@ def main():
     sh.full('start')
     # the welcome box is a modal alert: its window has no name; its OK button is in the AX tree
     front()
-    log('windows after activation:', windows())
+    log('windows after activation:', windows(), se('return count of windows'))
+    se('tell window 1 to perform action "AXRaise"')
+    log('AX tree of window 1:', se('try\nreturn (role of every UI element of window 1) as string\nend try')[:300])
     sh.full('dialog-welcome')
     r = se('repeat with w in windows\ntry\nclick button "OK" of w\nreturn "clicked OK in window " & (name of w as string)\nend try\nend repeat\nreturn "no window with an OK button"')
     log('welcome:', r)

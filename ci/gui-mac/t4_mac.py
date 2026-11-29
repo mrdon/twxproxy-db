@@ -29,8 +29,8 @@ def se(body):
 
 
 def windows():
-    r = se('return name of every window')
-    return [] if (not r or 'error' in r) else [x.strip() for x in r.split(',')]
+    r = se('set out to ""\nrepeat with w in windows\nset n to "?"\ntry\nset n to (name of w as string)\nend try\nset out to out & n & "|"\nend repeat\nreturn out')
+    return [] if (not r or 'error' in r) else r.split('|')[:-1]
 
 
 QUITS = {
