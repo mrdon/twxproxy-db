@@ -11,14 +11,25 @@ Inside the program, paths stay the Windows-style logical names the original used
   ResolveCreatePath(P)  for files about to be created: resolves the directory part like
                         ResolvePath and keeps the final component exactly as given.
 
-Case folding is ASCII only (A-Z/a-z). On Windows both return P unchanged: the OS already does
-all of this.
+High-bit bytes (Unix only; tests/traps/README.md "File names" has the oracle evidence). Logical names
+are the original's ANSI names, code page 1252 bytes; on Windows the ANSI API maps them to Unicode, and
+the Unix file system holds UTF-8 names. A segment matches an entry when, case-insensitively with Windows'
+cp1252 upper-casing (TWXCollate.AnsiUpperCase), it equals (a) the entry's bytes, or (b) the entry's
+name as the ANSI API shows it (AnsiFileName: UTF-8 decoded, cp1252-encoded; on macOS, FileNameNFD, also
+after composing decomposed accents). An exact byte match wins, then the cp1252->UTF-8 transcoding of the
+segment, then the byte-wise smallest case-insensitive match. A name with a character outside cp1252 is
+shown as '?' (as the ANSI API does) and that '?' matches nothing (the oracle cannot open it either). A
+segment that does not exist (a file or directory about to be created) is stored transcoded to UTF-8
+when it is not valid UTF-8 already (cp1252 text with high-bit bytes practically never is; a valid UTF-8
+segment, e.g. a native path given on the command line, is kept). On Windows both return P unchanged:
+the OS already does all of this, through the ANSI API as the original.
 
 Shadows (list TWXFiles after SysUtils/Classes in `uses`):
   FileExists            Windows semantics on the resolved path (false for directories).
   FindFirst/FindNext/   Windows FindFirstFile semantics for a logical mask such as
   FindClose             'data\*.xdb': the directory part is resolved like ResolvePath and the
-                        name part ('*' and '?') matches case-insensitively (ASCII). The entries
+                        name part ('*' and '?') matches case-insensitively (cp1252), against the
+                        ANSI names (AnsiFileName), which is also what Rslt.Name holds. The entries
                         come in FindFirstFile's order on NTFS: '.' and '..' first (when Attr has
                         faDirectory), then case-insensitive upcase-table order ('_' after the
                         letters), not readdir order. Call them qualified (TWXFiles.FindFirst) so
@@ -79,8 +90,21 @@ function RenameFile(const OldName, NewName: string): Boolean;
 // Windows CopyFile(Source, Dest, FailIfExists) on logical names (contents only)
 function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
 
-// Windows-style wildcard match ('*', '?'; '*.*' matches every name), ASCII case-insensitive
+// Windows-style wildcard match ('*', '?'; '*.*' matches every name), case-insensitive as Windows for
+// code page 1252 (TWXCollate.AnsiUpperCase)
 function MatchesMask(const Name, Mask: string): Boolean;
+
+// An on-disk (native) name as the Windows ANSI API shows it: UTF-8 decoded and cp1252-encoded, '?' for a
+// character outside cp1252 (Representable is then FALSE). A name that is not valid UTF-8 is returned as
+// it is (a raw cp1252 name). Windows: the name itself.
+function AnsiFileName(const NativeName: string; out Representable: Boolean): string;
+// A logical (cp1252) name segment as the file system stores it: UTF-8 (Windows: unchanged)
+function NativeFileName(const AnsiName: string): string;
+
+var
+  // compose decomposed (NFD) accents before mapping a native name to cp1252 (macOS file systems hand
+  // them out decomposed); TRUE on macOS. Linux keeps the oracle's behaviour (Wine does not compose).
+  FileNameNFD: Boolean = {$IFDEF DARWIN}TRUE{$ELSE}FALSE{$ENDIF};
 
 procedure SetStringsText(List: TStrings; const Value: string);
 procedure LoadTextFile(List: TStrings; const FileName: string);
@@ -100,9 +124,144 @@ type
 
 implementation
 
-{$IFDEF UNIX}
 uses
-  BaseUnix;
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
+  TWXCollate;
+
+{$I TWXFileNameTables.inc}
+
+function IsValidUtf8(const S: string): Boolean;
+var
+  I, K, J: Integer;
+  C: Byte;
+begin
+  Result := FALSE;
+  I := 1;
+  while (I <= Length(S)) do
+  begin
+    C := Ord(S[I]);
+    if (C < $80) then K := 0
+    else if (C >= $C2) and (C <= $DF) then K := 1
+    else if (C >= $E0) and (C <= $EF) then K := 2
+    else if (C >= $F0) and (C <= $F4) then K := 3
+    else Exit;
+    if (I + K > Length(S)) then
+      Exit;
+    for J := 1 to K do
+      if ((Ord(S[I + J]) and $C0) <> $80) then
+        Exit;
+    Inc(I, K + 1);
+  end;
+  Result := TRUE;
+end;
+
+function HasHighBit(const S: string): Boolean;
+var
+  I: Integer;
+begin
+  Result := TRUE;
+  for I := 1 to Length(S) do
+    if (Ord(S[I]) >= $80) then
+      Exit;
+  Result := FALSE;
+end;
+
+function NativeFileName(const AnsiName: string): string;
+{$IFDEF UNIX}
+var
+  I: Integer;
+  C: Cardinal;
+begin
+  if not HasHighBit(AnsiName) then
+    Exit(AnsiName);
+  Result := '';
+  for I := 1 to Length(AnsiName) do
+  begin
+    C := Ord(AnsiName[I]);
+    if (C >= $80) and (C <= $9F) then
+      C := Cp1252ToUni[C];
+    if (C < $80) then
+      Result := Result + Chr(C)
+    else if (C < $800) then
+      Result := Result + Chr($C0 or (C shr 6)) + Chr($80 or (C and $3F))
+    else
+      Result := Result + Chr($E0 or (C shr 12)) + Chr($80 or ((C shr 6) and $3F)) + Chr($80 or (C and $3F));
+  end;
+end;
+{$ELSE}
+begin
+  Result := AnsiName;
+end;
+{$ENDIF}
+
+function AnsiFileName(const NativeName: string; out Representable: Boolean): string;
+{$IFDEF UNIX}
+var
+  CPs: array of Cardinal;
+  I, N, K, J: Integer;
+  C: Cardinal;
+begin
+  Representable := TRUE;
+  if not HasHighBit(NativeName) or not IsValidUtf8(NativeName) then
+    Exit(NativeName);
+  // decode
+  SetLength(CPs, Length(NativeName));
+  N := 0;
+  I := 1;
+  while (I <= Length(NativeName)) do
+  begin
+    C := Ord(NativeName[I]);
+    if (C < $80) then K := 0
+    else if (C < $E0) then begin K := 1; C := C and $1F; end
+    else if (C < $F0) then begin K := 2; C := C and $0F; end
+    else begin K := 3; C := C and $07; end;
+    for J := 1 to K do
+      C := (C shl 6) or (Ord(NativeName[I + J]) and $3F);
+    Inc(I, K + 1);
+    // compose a decomposed accent with its base (macOS)
+    if FileNameNFD and (N > 0) and (C >= $300) and (C <= $36F) then
+      for J := 0 to NfdPairCount - 1 do
+        if (NfdPairs[J, 0] = CPs[N - 1]) and (NfdPairs[J, 1] = C) then
+        begin
+          CPs[N - 1] := NfdPairs[J, 2];
+          C := 0;
+          Break;
+        end;
+    if (C <> 0) or (K = 0) then
+    begin
+      CPs[N] := C;
+      Inc(N);
+    end;
+  end;
+  // encode as cp1252, '?' for what it cannot show
+  SetLength(Result, N);
+  for I := 0 to N - 1 do
+  begin
+    C := CPs[I];
+    if (C >= $80) and ((C <= $9F) or (C > $FF)) then
+    begin
+      K := -1;
+      for J := $80 to $9F do
+        if (Cp1252ToUni[J] = C) then
+          K := J;
+      if (K < 0) then
+      begin
+        C := Ord('?');
+        Representable := FALSE;
+      end
+      else
+        C := K;
+    end;
+    Result[I + 1] := Chr(C);
+  end;
+end;
+{$ELSE}
+begin
+  Representable := TRUE;
+  Result := NativeName;
+end;
 {$ENDIF}
 
 {$IFDEF UNIX}
@@ -234,12 +393,14 @@ begin
   Result := (P <> '') and (fpLStat(PChar(P), Info) = 0);
 end;
 
-// Case-insensitive (ASCII) lookup of Name in Dir. Returns '' when nothing matches.
+// Case-insensitive (cp1252) lookup of the logical segment Name in Dir, against each entry's bytes and
+// its ANSI name (see the unit header). Returns '' when nothing matches.
 function FindEntry(const Dir, Name: string): string;
 var
   D: pDir;
   E: pDirent;
-  Entry, UpName: string;
+  Entry, UpName, View: string;
+  Rep: Boolean;
 begin
   Result := '';
   if (Dir = '') then
@@ -248,14 +409,17 @@ begin
     D := fpOpenDir(PChar(Dir));
   if (D = nil) then
     Exit;
-  UpName := UpperCase(Name);
+  UpName := TWXCollate.AnsiUpperCase(Name);
   try
     repeat
       E := fpReadDir(D^);
       if (E <> nil) then
       begin
         Entry := StrPas(PChar(@E^.d_name[0]));
-        if (Entry <> '.') and (Entry <> '..') and (UpperCase(Entry) = UpName) then
+        if (Entry = '.') or (Entry = '..') then
+          Continue;
+        View := AnsiFileName(Entry, Rep);
+        if (TWXCollate.AnsiUpperCase(Entry) = UpName) or (Rep and (TWXCollate.AnsiUpperCase(View) = UpName)) then
           if (Result = '') or (Entry < Result) then
             Result := Entry;
       end;
@@ -263,6 +427,16 @@ begin
   finally
     fpCloseDir(D^);
   end;
+end;
+
+// the name a segment that does not exist is created under: UTF-8 for cp1252 high-bit bytes, unless the
+// segment is valid UTF-8 already (a native name)
+function CreateName(const Seg: string): string;
+begin
+  if HasHighBit(Seg) and not IsValidUtf8(Seg) then
+    Result := NativeFileName(Seg)
+  else
+    Result := Seg;
 end;
 {$ENDIF}
 
@@ -293,15 +467,19 @@ begin
       Inc(I);
     Seg := Copy(Path, Start, I - Start);
 
-    if Missing or (Seg = '.') or (Seg = '..') or PathExists(JoinPath(Result, Seg)) then
+    if (Seg = '.') or (Seg = '..') or (not Missing and PathExists(JoinPath(Result, Seg))) then
       Result := JoinPath(Result, Seg)
+    else if Missing then
+      Result := JoinPath(Result, CreateName(Seg))
+    else if HasHighBit(Seg) and PathExists(JoinPath(Result, NativeFileName(Seg))) then
+      Result := JoinPath(Result, NativeFileName(Seg))
     else
     begin
       Found := FindEntry(Result, Seg);
       if (Found = '') then
       begin
-        Missing := TRUE; // keep this and every later segment as given
-        Result := JoinPath(Result, Seg);
+        Missing := TRUE; // this and every later segment as given (high-bit ones as UTF-8)
+        Result := JoinPath(Result, CreateName(Seg));
       end
       else
         Result := JoinPath(Result, Found);
@@ -333,11 +511,11 @@ begin
     Dec(I);
 
   if (I = 0) then
-    Result := Path // no directory part
+    Result := CreateName(Path) // no directory part
   else
   begin
     Result := ResolvePath(Copy(Path, 1, I));
-    Result := Result + Copy(Path, I + 1, Length(Path));
+    Result := Result + CreateName(Copy(Path, I + 1, Length(Path)));
   end;
 end;
 {$ELSE}
@@ -353,21 +531,23 @@ begin
 end;
 
 function MatchesMask(const Name, Mask: string): Boolean;
+var
+  UName, UMask: string;
 
   function Match(N, M: Integer): Boolean;
   begin
-    while (M <= Length(Mask)) do
+    while (M <= Length(UMask)) do
     begin
-      if (Mask[M] = '*') then
+      if (UMask[M] = '*') then
       begin
-        while (M <= Length(Mask)) and (Mask[M] = '*') do
+        while (M <= Length(UMask)) and (UMask[M] = '*') do
           Inc(M);
-        if (M > Length(Mask)) then
+        if (M > Length(UMask)) then
         begin
           Result := TRUE;
           Exit;
         end;
-        while (N <= Length(Name) + 1) do
+        while (N <= Length(UName) + 1) do
         begin
           if Match(N, M) then
           begin
@@ -379,15 +559,15 @@ function MatchesMask(const Name, Mask: string): Boolean;
         Result := FALSE;
         Exit;
       end
-      else if (N > Length(Name)) then
+      else if (N > Length(UName)) then
       begin
         // FindFirstFile: a trailing '.' or '?' run may match nothing ('*.*' matches 'abc')
-        Result := (Mask[M] = '.') and (Copy(Mask, M, 2) = '.*') and (M + 1 = Length(Mask));
+        Result := (UMask[M] = '.') and (Copy(UMask, M, 2) = '.*') and (M + 1 = Length(UMask));
         if not Result then
-          Result := (Mask[M] = '?') and (Match(N, M + 1));
+          Result := (UMask[M] = '?') and (Match(N, M + 1));
         Exit;
       end
-      else if (Mask[M] = '?') or (UpCase(Mask[M]) = UpCase(Name[N])) then
+      else if (UMask[M] = '?') or (UMask[M] = UName[N]) then
       begin
         Inc(M);
         Inc(N);
@@ -398,10 +578,12 @@ function MatchesMask(const Name, Mask: string): Boolean;
         Exit;
       end;
     end;
-    Result := (N > Length(Name));
+    Result := (N > Length(UName));
   end;
 
 begin
+  UName := TWXCollate.AnsiUpperCase(Name);
+  UMask := TWXCollate.AnsiUpperCase(Mask);
   Result := Match(1, 1);
 end;
 
@@ -499,6 +681,7 @@ var
   State: TFindState;
   R, T: TSearchRec;
   Info: TSearchRec;
+  Rep: Boolean;
 begin
   I := Length(Path);
   while (I > 0) and not IsSep(Path[I]) do
@@ -543,7 +726,7 @@ begin
     repeat
       if (Copy(R.Name, 1, 1) = '.') then
         R.Attr := R.Attr and not faHidden;
-      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask)
+      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(AnsiFileName(R.Name, Rep), Mask)
         and ((R.Attr and not Attr and (faHidden or faSysFile or faVolumeID or faDirectory)) = 0) then
       begin
         SetLength(State.Recs, N + 1);
@@ -566,6 +749,9 @@ begin
     end;
     State.Recs[J + 1] := T;
   end;
+  // sorted by the native names (NTFS order of the Unicode names); handed out as the ANSI API shows them
+  for I := 0 to N - 1 do
+    State.Recs[I].Name := AnsiFileName(State.Recs[I].Name, Rep);
 
   if (N = 0) then
   begin
