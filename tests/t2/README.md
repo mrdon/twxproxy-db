@@ -35,8 +35,18 @@ The canonical form is `json.dumps(obj, ensure_ascii=True, separators=(',', ':'))
 
 ## Inputs
 
-* `out/t2/oracle/fresh-<N>.xdb`, written by the original. Make it with `tests/t2/make_oracle_xdb.sh [N]` on the host; it needs docker, takes about a minute, and writes under `out/` only. The script records the Setup form values in `fresh-<N>.json`. The runner creates `out/t2/port/fresh-<N>.xdb` with `twxdump create` from the same values, and requires the two files to be byte-identical. Any difference is printed as byte ranges. This is the first evidence for T3.
-* `test-results/phase0/oracle/xdb/data/*.xdb` is an oracle session database. It is optional.
-* `out/t2/port/port-rich.xdb` is written by the port's Database unit in the FPCUnit tests. It contains ports, ships, traders, planets, sector variables (including the delete-head quirk), and high-bit strings.
+Required (committed in git, never skipped; a missing file, or a replay manifest listing fewer than seven, is a failure):
 
-Oracle inputs are optional. When one is missing, the runner says so and skips that part.
+* `fixtures/golden/replay/<session>/expected/test.xdb`, every row of `fixtures/golden/replay/MANIFEST.tsv` that ends in `expected/test.xdb`: seven populated databases written by the original under Wine. Each is dumped by `twxdump` and by `xdbdump.py`; the canonical JSON must be identical. The runner reads whatever is in the tree, so a regenerated session is picked up.
+
+Optional (exist only locally or after the unit tests; each absent one prints a `SKIPPED: T2 ...` line and is named in the summary line):
+
+* `out/t2/oracle/fresh-<N>.xdb`, written by the original. Make it with `tests/t2/make_oracle_xdb.sh [N]` on the host; it needs docker and the oracle image, takes about a minute, and writes under `out/` only. The script records the Setup form values in `fresh-<N>.json`. The runner creates `out/t2/port/fresh-<N>.xdb` with `twxdump create` from the same values, requires the two files to be byte-identical, and dumps both. Any difference is printed as byte ranges. This is the first evidence for T3.
+* `test-results/phase0/oracle/xdb/data/*.xdb`, an oracle session database (`make test-oracle`).
+* `out/t2/port/port-rich.xdb`, written by the port's Database unit in the FPCUnit tests (they run before T2 in `make test`). It contains ports, ships, traders, planets, sector variables (including the delete-head quirk), and high-bit strings.
+
+The last line says what ran: `T2: PASS (9 dumps compared; fresh-db-vs-oracle SKIPPED: no oracle file)`.
+
+## Strict mode
+
+`run_t2.py --strict` (or `T2_STRICT=1`) makes any skipped optional part a failure. Use it on a machine that has every optional input; `make test` and CI run non-strict, because the Wine oracle image is not available there. The committed databases are required in both modes.
