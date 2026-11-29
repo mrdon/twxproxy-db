@@ -78,9 +78,15 @@ def main():
                             "%s run, %s err, %s fail, %d ignored" % (run.group(1), err.group(1), fail.group(1), ign))
     else:
         items["FPCUnit"] = (False, "MISSING (suite did not complete)")
-    t4 = re.findall(r"\(T4: (\d+) ([^)]*)\)", log)
-    n4 = sum(int(x[0]) for x in t4)
-    items["T4"] = (n4 > 0 and items["FPCUnit"][0], "%d settings files round-tripped" % n4 if t4 else "MISSING")
+    # T4 must exercise EVERY file of the committed manifest: the expected count is derived from it
+    want4 = manifest_rows(os.path.join("fixtures", "golden", "t4", "MANIFEST.tsv"))
+    t4 = re.search(r"T4: (\d+) files exercised: (\d+) round-tripped, (\d+) loaded", log)
+    if t4:
+        n, rt, ld = (int(x) for x in t4.groups())
+        ok4 = n == want4 and rt + ld == n and items["FPCUnit"][0]
+        items["T4"] = (ok4, "%d/%d files exercised: %d round-tripped, %d loaded" % (n, want4, rt, ld))
+    else:
+        items["T4"] = (False, "MISSING (manifest has %d files)" % want4)
     items["selftest"] = ("selftest: OK" in log, "OK" if "selftest: OK" in log else "MISSING/FAILED")
     t2 = re.search(r"^T2: (PASS|\d+ FAILURE\(S\))", log, re.M)
     n2 = len(re.findall(r"^T2 dump .* identical", log, re.M))

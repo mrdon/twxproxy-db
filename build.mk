@@ -127,6 +127,7 @@ check:
 	$(PY) tests/traps/collation/gen_tables.py --check
 	$(PY) tests/traps/collation/check_routing.py
 	$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)
+	$(PY) tests/t4/check_manifest.py
 	$(TB)/twxpd$(TX) --version
 	$(TB)/twxpd$(TX) --selftest
 	$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2

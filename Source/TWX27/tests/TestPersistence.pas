@@ -9,7 +9,7 @@
   Oracle files: settings files written by the unmodified original under Wine
   (fixtures/golden/t4/wine, override with TWX_T4_ORACLE) and on native Windows (fixtures/golden/t4/windows,
   override with TWX_T4_WINDOWS); see the README in each. They are optional input: tests that need them say so
-  and pass vacuously when the directory is absent. }
+  and are reported as SKIPPED. With the default (committed) directories nothing is optional. }
 unit TestPersistence;
 
 interface
@@ -21,31 +21,46 @@ uses
   testregistry;
 
 type
+  TTpfItem = record
+    Module, Prop: string;
+    VType: Byte;       // TValueType byte as stored: 2/3/4 ints, 6/$0C strings, 8/9 Boolean
+    IntVal: Int64;
+    StrVal: string;
+  end;
+  TTpfItems = array of TTpfItem;
+
   TTestPersistence = class(TTestCase)
   private
     FDir: string;
     procedure StartProgram;
     function SaveAndRead: string;
+    function ModuleObject(const ClassTag: string): TObject;
+    procedure AssertLoaded(const Item: TTpfItem; const Context: string);
+    procedure ExerciseCurrent(const Orig, Rel: string);
+    procedure Exercise2621(const Orig, Rel: string);
+    procedure CollectFiles(Rels: TStringList);
   protected
     procedure SetUp; override;
     procedure TearDown; override;
   published
     procedure TestDefaultFileMatchesOriginalNoDb;
     procedure TestRoundTripPortOnly;
-    procedure TestOriginalFilesRoundTripByteIdentical;
-    procedure TestWindowsFilesRoundTripByteIdentical;
-    procedure TestOriginal2621FileLoads;
+    procedure TestEverySettingsFileInTheManifest;
     procedure TestChecksumZeroPadsTail;
   end;
 
 var
   T4OracleDir: string; // set in initialization from TWX_T4_ORACLE or fixtures/golden/t4/wine
   T4WindowsDir: string; // TWX_T4_WINDOWS or fixtures/golden/t4/windows
+  T4Root: string;      // fixtures/golden/t4 (holds MANIFEST.tsv)
+  T4Overridden: Boolean; // TWX_T4_ORACLE or TWX_T4_WINDOWS given: scan those directories instead of the manifest
   T4OutDir: string;    // where the port's default file is dumped for inspection (out/t4)
 
 implementation
 
 uses
+  Math,
+  TypInfo,
   Core,
   Global,
   GUI,
@@ -105,7 +120,8 @@ begin
   Name := T4OracleDir + PathDelim + '2.7.00a-nodb-defaults' + PathDelim + SetupFile;
   if not FileExists(Name) then
   begin
-    WriteLn('  (T4: ', Name, ' absent: default file not compared with the original)');
+    AssertTrue('committed fixture ' + Name + ' exists', T4Overridden);
+    WriteLn('  SKIPPED: T4 ', Name, ' absent: default file not compared with the original');
     Exit;
   end;
   Orig := ReadFileBytes(Name);
@@ -142,94 +158,349 @@ begin
   AssertEquals('port-only round trip byte-identical', Hex(First), Hex(Second));
 end;
 
-procedure TTestPersistence.TestOriginalFilesRoundTripByteIdentical;
-const
-  Scenarios: array[0..3] of string = ('2.7.00a-nodb-defaults', '2.7.00a-nodb-recording-off',
-    '2.7.00a-dbopen-setup-ok', '2.7.00a-rich');
-var
-  I, Done: Integer;
-  Name, Orig, Port: string;
+function TTestPersistence.ModuleObject(const ClassTag: string): TObject;
 begin
-  Done := 0;
-  for I := Low(Scenarios) to High(Scenarios) do
-  begin
-    Name := T4OracleDir + PathDelim + Scenarios[I] + PathDelim + SetupFile;
-    if not FileExists(Name) then
-      Continue;
-    Orig := ReadFileBytes(Name);
-    WriteFileBytes(FDir + PathDelim + SetupFile, Orig);
-    StartProgram;
-    Port := SaveAndRead;
-    FreeModules;
-    AssertEquals('T4 ' + Scenarios[I] + ': load + save byte-identical', Hex(Orig), Hex(Port));
-    Inc(Done);
-  end;
-  if (Done = 0) then
-    WriteLn('  (T4: no original settings files under ', T4OracleDir, ': skipped)')
-  else
-    WriteLn('  (T4: ', Done, ' original 2.7.00a settings files round-tripped byte-identically)');
+  Result := nil;
+  if (ClassTag = 'TModDatabase') then Result := TWXDatabase
+  else if (ClassTag = 'TModBubble') then Result := TWXBubble
+  else if (ClassTag = 'TModExtractor') then Result := TWXExtractor
+  else if (ClassTag = 'TModServer') then Result := TWXServer
+  else if (ClassTag = 'TModInterpreter') then Result := TWXInterpreter
+  else if (ClassTag = 'TModClient') then Result := TWXClient
+  else if (ClassTag = 'TModLog') then Result := TWXLog
+  else if (ClassTag = 'TModGUI') then Result := TWXGUI;
 end;
 
-procedure TTestPersistence.TestWindowsFilesRoundTripByteIdentical;
+function ParseSettings(const Data: string): TTpfItems;
 var
-  SR: TSearchRec;
-  Dirs: TStringList;
-  I, J, Done: Integer;
-  Name, Orig, Port: string;
+  P: Integer;
+  N: Integer;
+
+  procedure Need(Count: Integer);
+  begin
+    if (P + Count - 1 > Length(Data)) then
+      raise Exception.Create('settings file truncated at offset ' + IntToStr(P - 1));
+  end;
+
+  function U8: Integer;
+  begin
+    Need(1);
+    Result := Ord(Data[P]);
+    Inc(P);
+  end;
+
+  function I32: Integer;
+  begin
+    Need(4);
+    Move(Data[P], Result, 4);
+    Inc(P, 4);
+  end;
+
+  function Raw(Len: Integer): string;
+  begin
+    Need(Len);
+    Result := Copy(Data, P, Len);
+    Inc(P, Len);
+  end;
+
+  function ShortStr: string;
+  begin
+    Result := Raw(U8);
+  end;
+
+var
+  Size, Sum, Len, VT, Pos0, Lo, Hi: Integer;
+  Tag, Cls, Name, PropName: string;
+  Item: TTpfItem;
+  W: Integer;
+  Stored: Integer;
 begin
-  Done := 0;
-  Dirs := TStringList.Create;
-  try
-    if SysUtils.FindFirst(T4WindowsDir + PathDelim + '2.7.00a-*', faDirectory, SR) = 0 then
+  Result := nil;
+  N := 0;
+  P := 1;
+  Size := I32;
+  Sum := I32;
+  if (Size <> Length(Data)) then
+    raise Exception.Create('size field ' + IntToStr(Size) + ' <> file size ' + IntToStr(Length(Data)));
+  // checksum: XOR of little-endian words, the last partial word zero-padded
+  W := 0;
+  Pos0 := 9;
+  while (Pos0 <= Length(Data)) do
+  begin
+    Stored := 0;
+    Move(Data[Pos0], Stored, Min(4, Length(Data) - Pos0 + 1));
+    W := W xor Stored;
+    Inc(Pos0, 4);
+  end;
+  if (W <> Sum) then
+    raise Exception.Create('checksum field does not match the payload');
+  while (P <= Length(Data)) do
+  begin
+    Len := I32;
+    Tag := Raw(Len);
+    if (Raw(4) <> 'TPF0') then
+      raise Exception.Create('no TPF0 signature for module ' + Tag);
+    Cls := ShortStr;
+    Name := ShortStr;
+    if (Cls <> Tag) or (Name <> '') then
+      raise Exception.Create('module tag ' + Tag + ' / component ' + Cls + ' / name "' + Name + '"');
+    while (U8 <> 0) do
     begin
-      repeat
-        Dirs.Add(SR.Name);
-      until SysUtils.FindNext(SR) <> 0;
-      SysUtils.FindClose(SR);
-    end;
-    Dirs.Sort;
-    for I := 0 to Dirs.Count - 1 do
-      for J := 1 to 2 do
-      begin
-        Name := T4WindowsDir + PathDelim + Dirs[I] + PathDelim + 'gen' + IntToStr(J) + '-' + SetupFile;
-        if not FileExists(Name) then
-          Continue;
-        Orig := ReadFileBytes(Name);
-        WriteFileBytes(FDir + PathDelim + SetupFile, Orig);
-        StartProgram;
-        Port := SaveAndRead;
-        FreeModules;
-        AssertEquals('T4 windows ' + Dirs[I] + ' gen' + IntToStr(J) + ': load + save byte-identical', Hex(Orig), Hex(Port));
-        Inc(Done);
+      Dec(P);
+      PropName := ShortStr;
+      Item.Module := Tag;
+      Item.Prop := PropName;
+      Item.IntVal := 0;
+      Item.StrVal := '';
+      VT := U8;
+      Item.VType := VT;
+      case VT of
+        2: Item.IntVal := ShortInt(U8);
+        3:
+          begin
+            Lo := U8;
+            Hi := U8;
+            Item.IntVal := SmallInt(Lo or (Hi shl 8));
+          end;
+        4: Item.IntVal := I32;
+        6, 7: Item.StrVal := Raw(U8);
+        $0C: Item.StrVal := Raw(I32);
+        8: Item.IntVal := 0;
+        9: Item.IntVal := 1;
+      else
+        raise Exception.Create('unsupported TPF0 value type ' + IntToStr(VT) + ' for ' + Tag + '.' + PropName);
       end;
-  finally
-    Dirs.Free;
+      SetLength(Result, N + 1);
+      Result[N] := Item;
+      Inc(N);
+    end;
+    if (U8 <> 0) then
+      raise Exception.Create('module ' + Tag + ' has child components');
   end;
-  if (Done = 0) then
-    WriteLn('  (T4: no native-Windows settings files under ', T4WindowsDir, ': skipped)')
-  else
-    WriteLn('  (T4: ', Done, ' native-Windows 2.7.00a settings files round-tripped byte-identically)');
 end;
 
-procedure TTestPersistence.TestOriginal2621FileLoads;
-var
-  Name: string;
+function ItemKey(const Item: TTpfItem): string;
 begin
-  // TWX27.dat (2.6.21a) has the older property set (TModGUI: FirstLoad only). 2.7 never reads
-  // that file name itself; check its streams load into the 2.7 modules.
-  Name := T4OracleDir + PathDelim + '2.6.21a-dbopen-setup-ok' + PathDelim + 'TWX27.dat';
-  if not FileExists(Name) then
-  begin
-    WriteLn('  (T4: ', Name, ' absent: skipped)');
-    Exit;
+  Result := Item.Module + '.' + Item.Prop + ':' + IntToStr(Item.VType) + ':' + IntToStr(Item.IntVal) + ':' + Hex(Item.StrVal);
+end;
+
+procedure TTestPersistence.AssertLoaded(const Item: TTpfItem; const Context: string);
+var
+  Obj: TObject;
+  PI: PPropInfo;
+  Got: Int64;
+begin
+  Obj := ModuleObject(Item.Module);
+  AssertTrue(Context + ': module ' + Item.Module + ' exists in the port', Obj <> nil);
+  PI := GetPropInfo(Obj, Item.Prop);
+  AssertTrue(Context + ': ' + Item.Module + ' has published property ' + Item.Prop, PI <> nil);
+  case PI^.PropType^.Kind of
+    tkBool, tkInteger, tkChar, tkEnumeration:
+      begin
+        Got := GetOrdProp(Obj, PI);
+        if (Item.VType in [6, 7]) then
+        begin
+          AssertEquals(Context + ': ' + Item.Module + '.' + Item.Prop + ' is a one-char string', 1, Length(Item.StrVal));
+          AssertEquals(Context + ': ' + Item.Module + '.' + Item.Prop, Ord(Item.StrVal[1]), Got);
+        end
+        else
+          AssertEquals(Context + ': ' + Item.Module + '.' + Item.Prop, Item.IntVal, Got);
+      end;
+    tkInt64, tkQWord:
+      AssertEquals(Context + ': ' + Item.Module + '.' + Item.Prop, Item.IntVal, GetInt64Prop(Obj, PI));
+    tkAString, tkString, tkLString:
+      AssertEquals(Context + ': ' + Item.Module + '.' + Item.Prop, Hex(Item.StrVal), Hex(GetStrProp(Obj, PI)));
+  else
+    Fail(Context + ': ' + Item.Module + '.' + Item.Prop + ' has a property kind the T4 reader does not know');
   end;
-  WriteFileBytes(FDir + PathDelim + SetupFile, ReadFileBytes(Name));
+end;
+
+procedure TTestPersistence.ExerciseCurrent(const Orig: string; const Rel: string);
+var
+  Port: string;
+begin
+  WriteFileBytes(FDir + PathDelim + SetupFile, Orig);
+  StartProgram;
+  Port := SaveAndRead;
+  FreeModules;
+  AssertEquals('T4 ' + Rel + ': load + save byte-identical', Hex(Orig), Hex(Port));
+end;
+
+procedure TTestPersistence.Exercise2621(const Orig, Rel: string);
+{ Contract for a TWX27.dat written by 2.6.21a, given to this 2.7 program as its settings file.
+  2.6.21a streams the 2.7 property set minus TModGUI.ListenPort (2.7 added it; TModGUI has only FirstLoad).
+  1. every property present in the file is loaded into the module of the same class with the same value
+     (checked through RTTI on the live module, for ALL properties of ALL modules, none hand-picked);
+  2. a property the file lacks keeps what the 2.7 program sets at start (TModGUI.ListenPort := 0, as
+     InitProgram does after LoadStateValues), and nothing else changes;
+  3. saving writes a valid 2.7 file: the same properties, values and encodings, in the same order, plus
+     exactly TModGUI.ListenPort = 0 (stored as Int8 0);
+  4. that file is a fixed point: load -> save gives the same bytes. }
+var
+  Old, Saved: TTpfItems;
+  OldKeys, SavedKeys: TStringList;
+  Port, Port2: string;
+  I: Integer;
+begin
+  Old := ParseSettings(Orig); // also checks the wrapper: size field, checksum, TPF0 framing
+  AssertTrue('T4 ' + Rel + ': file has properties', Length(Old) > 0);
+  WriteFileBytes(FDir + PathDelim + SetupFile, Orig);
   CreateModules(FDir);
   PersistenceManager.LoadStateValues;
-  AssertEquals('2.6.21a ServerPort', 23, TWXDatabase.ServerPort);
-  AssertEquals('2.6.21a ListenPort', 2300, TWXServer.ListenPort);
-  AssertEquals('2.6.21a AcceptExternal', TRUE, TWXServer.AcceptExternal);
-  AssertEquals('2.6.21a MaxPlayDelay', 10000, TWXLog.MaxPlayDelay);
+  for I := 0 to High(Old) do
+    AssertLoaded(Old[I], 'T4 ' + Rel);
+  TWXGUI.DatabaseName := '';
+  TWXGUI.ListenPort := 0;
+  Port := SaveAndRead;
+  FreeModules;
+  Saved := ParseSettings(Port);
+  OldKeys := TStringList.Create;
+  SavedKeys := TStringList.Create;
+  try
+    for I := 0 to High(Old) do
+      OldKeys.Add(ItemKey(Old[I]));
+    for I := 0 to High(Saved) do
+      SavedKeys.Add(ItemKey(Saved[I]));
+    AssertTrue('T4 ' + Rel + ': saved file carries the 2.7 property TModGUI.ListenPort = 0 (Int8)',
+      SavedKeys.IndexOf('TModGUI.ListenPort:2:0:') >= 0);
+    SavedKeys.Delete(SavedKeys.IndexOf('TModGUI.ListenPort:2:0:'));
+    AssertEquals('T4 ' + Rel + ': saved file = loaded properties (+ ListenPort), same order and encodings',
+      OldKeys.Text, SavedKeys.Text);
+  finally
+    OldKeys.Free;
+    SavedKeys.Free;
+  end;
+  // the saved file loads back to the same values and is a fixed point of load -> save
+  WriteFileBytes(FDir + PathDelim + SetupFile, Port);
+  StartProgram;
+  for I := 0 to High(Saved) do
+    AssertLoaded(Saved[I], 'T4 ' + Rel + ' (saved file)');
+  Port2 := SaveAndRead;
+  FreeModules;
+  AssertEquals('T4 ' + Rel + ': saved 2.7 file round-trips byte-identically', Hex(Port), Hex(Port2));
+end;
+
+procedure ScanDat(const Dir, Prefix: string; Rels: TStringList);
+var
+  SR: TSearchRec;
+begin
+  if SysUtils.FindFirst(Dir + PathDelim + '*', faAnyFile, SR) = 0 then
+  try
+    repeat
+      if (SR.Name = '.') or (SR.Name = '..') then
+        Continue;
+      if (SR.Attr and faDirectory) <> 0 then
+        ScanDat(Dir + PathDelim + SR.Name, Prefix + '/' + SR.Name, Rels)
+      else if LowerCase(ExtractFileExt(SR.Name)) = '.dat' then
+        Rels.Add(Prefix + '/' + SR.Name);
+    until SysUtils.FindNext(SR) <> 0;
+  finally
+    SysUtils.FindClose(SR);
+  end;
+end;
+
+function T4Path(const Rel: string): string;
+begin
+  if (Pos('wine/', Rel) = 1) then
+    Result := T4OracleDir + PathDelim + StringReplace(Copy(Rel, 6, MaxInt), '/', PathDelim, [rfReplaceAll])
+  else
+    Result := T4WindowsDir + PathDelim + StringReplace(Copy(Rel, 9, MaxInt), '/', PathDelim, [rfReplaceAll]);
+end;
+
+procedure TTestPersistence.CollectFiles(Rels: TStringList);
+{ Rels gets paths relative to the T4 fixture root ('wine/...', 'windows/...'), '/' separated.
+  Default fixture directories: the committed fixtures/golden/t4/MANIFEST.tsv is the list. Every listed file must
+  exist with the listed size, and a .dat under wine/ or windows/ that the manifest does not list is a failure
+  (nothing is skipped: the files are committed).
+  Directories given with TWX_T4_ORACLE / TWX_T4_WINDOWS: every .dat found there; a missing one is reported. }
+var
+  Manifest, OnDisk: TStringList;
+  I, Tab, Size: Integer;
+  Rel, Line, Rest: string;
+begin
+  Rels.Clear;
+  if T4Overridden then
+  begin
+    if DirectoryExists(T4OracleDir) then
+      ScanDat(T4OracleDir, 'wine', Rels)
+    else
+      WriteLn('  SKIPPED: T4 ', T4OracleDir, ' is not a directory (TWX_T4_ORACLE)');
+    if DirectoryExists(T4WindowsDir) then
+      ScanDat(T4WindowsDir, 'windows', Rels)
+    else
+      WriteLn('  SKIPPED: T4 ', T4WindowsDir, ' is not a directory (windows settings files)');
+    Rels.Sort;
+    Exit;
+  end;
+  Manifest := TStringList.Create;
+  OnDisk := TStringList.Create;
+  try
+    AssertTrue('T4 manifest ' + T4Root + '/MANIFEST.tsv exists (committed fixture)',
+      FileExists(T4Root + PathDelim + 'MANIFEST.tsv'));
+    Manifest.Text := ReadFileBytes(T4Root + PathDelim + 'MANIFEST.tsv');
+    for I := 1 to Manifest.Count - 1 do // row 0 is the header
+    begin
+      Line := Manifest[I];
+      if (Trim(Line) = '') then
+        Continue;
+      Tab := Pos(#9, Line);
+      Rel := Copy(Line, 1, Tab - 1);
+      Rest := Copy(Line, Tab + 1, MaxInt);
+      Size := StrToInt(Copy(Rest, 1, Pos(#9, Rest) - 1));
+      AssertTrue('T4 manifest file exists: ' + Rel, FileExists(T4Path(Rel)));
+      AssertEquals('T4 manifest size of ' + Rel, Size, Length(ReadFileBytes(T4Path(Rel))));
+      Rels.Add(Rel);
+    end;
+    AssertTrue('T4 manifest lists files', Rels.Count > 0);
+    ScanDat(T4Root + PathDelim + 'wine', 'wine', OnDisk);
+    ScanDat(T4Root + PathDelim + 'windows', 'windows', OnDisk);
+    for I := 0 to OnDisk.Count - 1 do
+      if (Rels.IndexOf(OnDisk[I]) < 0) then
+        Fail('T4: ' + OnDisk[I] + ' is on disk but MANIFEST.tsv does not list it');
+  finally
+    Manifest.Free;
+    OnDisk.Free;
+  end;
+end;
+
+procedure TTestPersistence.TestEverySettingsFileInTheManifest;
+var
+  Rels: TStringList;
+  I, RoundTripped, Loaded: Integer;
+  Rel, Base, Data: string;
+begin
+  Rels := TStringList.Create;
+  try
+    CollectFiles(Rels);
+    RoundTripped := 0;
+    Loaded := 0;
+    for I := 0 to Rels.Count - 1 do
+    begin
+      Rel := Rels[I];
+      Base := T4Path(Rel);
+      AssertTrue('T4 file exists: ' + Base, FileExists(Base));
+      Data := ReadFileBytes(Base);
+      if (Pos('TWX2401.dat', Rel) = Length(Rel) - 10) then
+      begin
+        ExerciseCurrent(Data, Rel);
+        Inc(RoundTripped);
+      end
+      else if (Pos('TWX27.dat', Rel) = Length(Rel) - 8) then
+      begin
+        Exercise2621(Data, Rel);
+        Inc(Loaded);
+      end
+      else
+        Fail('T4 ' + Rel + ': neither a 2.7.00a TWX2401.dat nor a 2.6.21a TWX27.dat');
+    end;
+    AssertEquals('every listed file was exercised', Rels.Count, RoundTripped + Loaded);
+    if T4Overridden then
+      WriteLn('  T4: ', Rels.Count, ' files exercised: ', RoundTripped, ' round-tripped, ', Loaded, ' loaded (override directories)')
+    else
+      WriteLn('  T4: ', Rels.Count, ' files exercised: ', RoundTripped, ' round-tripped, ', Loaded, ' loaded');
+  finally
+    Rels.Free;
+  end;
 end;
 
 procedure TTestPersistence.TestChecksumZeroPadsTail;
@@ -258,12 +529,14 @@ begin
 end;
 
 initialization
+  T4Root := ExpandFileName('fixtures/golden/t4');
   T4OracleDir := GetEnvironmentVariable('TWX_T4_ORACLE');
-  if (T4OracleDir = '') then
-    T4OracleDir := ExpandFileName('fixtures/golden/t4/wine');
   T4WindowsDir := GetEnvironmentVariable('TWX_T4_WINDOWS');
+  T4Overridden := (T4OracleDir <> '') or (T4WindowsDir <> '');
+  if (T4OracleDir = '') then
+    T4OracleDir := T4Root + PathDelim + 'wine';
   if (T4WindowsDir = '') then
-    T4WindowsDir := ExpandFileName('fixtures/golden/t4/windows');
+    T4WindowsDir := T4Root + PathDelim + 'windows';
   if DirectoryExists('out') then
     T4OutDir := ExpandFileName('out/t4');
   RegisterTest(TTestPersistence);
