@@ -3,7 +3,7 @@
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
-| 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 1: PARTIAL (`test-results/verify-phase1-20261128-194530/`); findings fixed, run 2 started | high-bit file names on Linux (open) |
+| 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on a clean clone of `87192d5`, CI run 46227585046 on the same commit (`test-results/verify-phase1b-20261128-220720/`) | high-bit file names on Linux; thin T2 database content (see below) |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
 | 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | 4 of 220 live checks fail (see Phase 3 evidence) |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
@@ -40,32 +40,33 @@ Known gaps against the plan's Phase 0 bullets (not named by the gate sentence):
 
 ## Phase 1 evidence (2026-11-28)
 
-Not done: verifier run 1 judged the gate only partly met. Its findings are fixed (CI run 46220651579, all five jobs green: T1 404/404 for `twxc` and `twxc-lite` with the output name checked, T2 on the 7 committed oracle databases, T4 on all 23 settings files, stricter lint at 0 findings); `tests/t4/original_reads_port.sh` shows the original loading the port's settings file and re-saving it byte-identically. Verifier run 2 is in progress.
+Done on 2026-11-28: the gate passes and verifier run 2 could not make any part of it fail. The gaps at the end of this section are carried forward.
 
 | Item | State | Evidence |
 |---|---|---|
-| Layout | moved | `core/`, `gui/`, `apps/` (rename-only commits `c1b6682`, `5acac01`, `fef2e3e`; verifier confirmed pure renames) |
-| Core compiles without LCL/VCL/Windows units | all targets | `make build`; CI run 46216279809 (commit `bc1cb4e`): linux, Windows native and cross-built, macOS x86_64, macOS arm64 all pass |
-| Compilers | FPC 3.2.2; macOS arm64 on FPC 3.2.4 RC2 | owner decision; official installers, sha256-pinned |
-| Core lint | 0 findings | run by `make test`; verifier found blind spots (LCL units, include files, some file APIs) |
-| Layout asserts | in place | build fails on a removed padding byte or changed field type (verifier mutation); `ShortHdr` and `TLogEntry` lack a size assert |
-| T1 | 404/404, lite and full `twxc` | linux (orchestrator and verifier), win64 under Wine (verifier), Windows native and macOS (CI); runner does not check the output file name for dotted scripts |
-| T2 | pass, incomplete | port `twxdump` vs the independent Python reader; a port-created fresh database is byte-identical to the oracle's; the 7 committed oracle databases are not yet wired in (identical when run by hand by the verifier) |
-| T4 | pass, incomplete | 14 of the 23 committed settings files round-trip byte-identically; the 2.6.21a and `readback` files are not all exercised; "the original reads the port's output" is untested |
-| FPCUnit | 79 tests pass on linux | |
-| Script arithmetic | exact | software x87; probe lines identical to the original on every platform |
-| Sorting and string equality | exact | emulated Windows collation; all recorded Windows results reproduced |
-| String safety | pass | verifier compiled high-bit, BOM and lone-CR scripts with port and original: identical `.cts` and console text |
-| 64-bit hazards | none live | verifier grep and build log |
+| Layout | moved | `core/`, `gui/`, `apps/`; the three move commits are pure renames (verifier) |
+| Builds | linux-x86_64, win64, macOS x86_64 and arm64 | `make build`; CI run 46227585046 on `87192d5`, all five jobs and the gate green |
+| Compilers | FPC 3.2.2; macOS arm64 on FPC 3.2.4 RC2 | official installers, sha256-pinned; owner decision |
+| T1 | 404/404 for `twxc` (full core) and `twxc-lite` | linux (orchestrator and verifier), win64 under Wine (verifier), native Windows and macOS (CI); the runner requires the original's output name; fake compilers and corrupted goldens are all caught (verifier) |
+| T2 | pass | the 7 committed oracle databases dumped by `twxdump` and by the independent Python reader are identical; the verifier's own field extraction on 45 sectors agrees; a port-created fresh database is byte-identical to the oracle's |
+| T4 | pass | all 23 committed settings files exercised (17 round-tripped byte-identically, 6 from 2.6.21a loaded and checked property by property); the original loads a file written by the port and re-saves identical bytes (`tests/t4/original_reads_port.sh`, verifier re-run; its mutation mode fails as it should) |
+| Core purity | lint 0 findings | LCL, VCL and OS units, raw file APIs, include files and `plat/` covered; verifier's injections caught except `Dos.FSearch` and `CopyFile` |
+| Layout asserts | every persisted record | size and field offsets; a broken padding field fails the build (verifier) |
+| String safety | pass | high-bit bytes in strings, comments, labels and triggers compile identically in port and original (verifier) |
+| 64-bit hazards | none live | verifier |
+| FPCUnit | 78 tests on linux and macOS, 69 on Windows (7 ignored) | CI |
 
-Verifier run 1 findings (open):
-1. CI evidence was for an older commit than the one tested (`main` had unpushed commits). `main` is pushed since.
-2. T2 and T4 do not cover all committed fixtures, and skip silently.
-3. The T1 runner accepts either output name for dotted script names.
-4. Three `NotPorted` calls in the GUI code have no line in `docs/not-ported.md`.
-5. Lint blind spots; two missing size asserts; the binary named `twxc` is the shim build, not the full core.
-6. `Auth.pas` is dead code in the original (in no program file) and was left unported without a recorded reason. Recorded now: it is not part of the 2.7 program, so nothing calls it and no `NotPorted` stub is needed.
-7. High-bit bytes in file names are matched as raw bytes on Linux; the original maps them through the Windows ANSI code page. Open.
+Verifier history:
+- Run 1 (`16451e5`): partly met. CI evidence was for an older commit; T2 and T4 skipped committed fixtures; the T1 runner accepted two output names. All fixed.
+- Run 2 (`87192d5`): gate met, nothing blocking.
+
+Open, carried forward:
+1. **High-bit bytes in file names on Linux:** a script that includes `caf\xE9` does not find a file named `café.ts` in UTF-8; the original (Windows ANSI mapping) does.
+2. T2's committed databases hold no fighters, mines, ships, traders, sector variables, beacons or anomalies; richer content is only covered by a port-written database.
+3. The older settings file names (`TWX27.dat`, `TWX26.dat`, `TWXSetup.dat`) are read by neither the original 2.7 nor the port, although the plan asks for it. Owner to decide.
+4. Lint does not cover `gui/` and `apps/`, and misses `Dos.FSearch` and `CopyFile`.
+5. About 835 `.ts` files under `Source/Installer/` are not in the T1 corpus.
+6. `Auth.pas` is dead code in the original and is left unported (recorded in `docs/decisions.md`).
 
 ## Phase 2 evidence (2026-11-28)
 
