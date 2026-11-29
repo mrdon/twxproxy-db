@@ -44,7 +44,7 @@ sys.path.insert(0, str(REPO / 'tests' / 'replay'))
 import port_lab as PL  # noqa: E402
 
 IMAGES = {'linux': 'twxg/gui-test', 'win64': 'twx/wine-base'}
-BINS = {'linux': 'out/bin/linux-x86_64/twxproxy-qt6', 'win64': 'out/bin/win64/twxproxy.exe'}
+BINS = {'linux': 'out/bin/linux-x86_64/twxp-qt6', 'win64': 'out/bin/win64/twxp.exe'}
 
 
 # ----------------------------------------------------------------------------- inside the container
@@ -148,12 +148,12 @@ def inner(a):
         (prog / d).mkdir(parents=True)
     for s in a.script:
         shutil.copy(REPO / s, prog / 'scripts' / os.path.basename(s))
-    exe = prog / ('twxproxy.exe' if a.target == 'win64' else 'twxproxy')
+    exe = prog / ('twxp.exe' if a.target == 'win64' else 'twxp')
     shutil.copy(REPO / BINS[a.target], exe)
     shutil.copy(REPO / 'Source/TWX27/TWXP.dll', prog / 'twxp.dll')
     PL.add_alias(PL.ALIAS_IP)
     log = open(out / 'inner.log', 'w')
-    res = {'target': a.target, 'program': 'twxproxy (GUI)'}
+    res = {'target': a.target, 'program': 'twxp (GUI)'}
 
     env = dict(os.environ, DISPLAY=':99', NO_AT_BRIDGE='1')
     xvfb = subprocess.Popen(['Xvfb', ':99', '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'],
@@ -179,7 +179,7 @@ def inner(a):
 
     penv = dict(env, TWXP_FAKE_NOW=a.clock, TWXP_TEST_MODE='1', TZ='UTC')
     cmd = ['wine', str(exe)] if a.target == 'win64' else [str(exe)]
-    pout = open(out / 'twxproxy.stdout', 'w')
+    pout = open(out / 'twxp.stdout', 'w')
     t0 = time.time()
     proxy = subprocess.Popen(cmd, stdout=pout, stderr=subprocess.STDOUT, env=penv, cwd=str(prog))
     err = provision(a.target, out, PL.EXTERNAL)
@@ -226,8 +226,8 @@ def inner(a):
     for k, f in (('fake', 'fake-result.json'), ('drive', 'drive-result.json')):
         p = out / f
         res[k] = json.loads(p.read_text()) if p.exists() else {'status': 'no-result'}
-    if (prog / 'twxproxy-console.log').exists():
-        shutil.copy(prog / 'twxproxy-console.log', out / 'twxproxy-console.log')
+    if (prog / 'twxp-console.log').exists():
+        shutil.copy(prog / 'twxp-console.log', out / 'twxp-console.log')
     (out / 'port-result.json').write_text(json.dumps(res, indent=1))
     if a.chown:
         uid, gid = (int(x) for x in a.chown.split(':'))

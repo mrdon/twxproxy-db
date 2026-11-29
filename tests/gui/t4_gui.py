@@ -25,7 +25,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 T4 = REPO / 'fixtures' / 'golden' / 't4'
-BIN = 'out/bin/linux-x86_64/twxproxy-qt6'
+BIN = 'out/bin/linux-x86_64/twxp-qt6'
 
 
 def cmdline_of(data):
@@ -67,7 +67,7 @@ def inner(out):
         shutil.rmtree(prog, ignore_errors=True)
         (prog / 'data').mkdir(parents=True)
         (prog / 'scripts').mkdir()
-        shutil.copy(REPO / BIN, prog / 'twxproxy')
+        shutil.copy(REPO / BIN, prog / 'twxp')
         shutil.copy(REPO / 'Source/TWX27/TWXP.dll', prog / 'twxp.dll')
         (prog / 'TWX2401.dat').write_bytes(gold)
         os.utime(prog / 'TWX2401.dat', (0, 0))    # proves below that the program wrote it again
@@ -76,7 +76,7 @@ def inner(out):
             (prog / 'scripts' / args[0]).write_bytes(b'halt\r\n')
         env = dict(os.environ, TWXP_FAKE_NOW='2026-03-14 12:00:00', TWXP_TEST_MODE='1', NO_AT_BRIDGE='1')
         logf = open(out / (name + '.log'), 'w')
-        p = subprocess.Popen(['./twxproxy'] + args, cwd=str(prog), env=env, stdout=logf, stderr=subprocess.STDOUT)
+        p = subprocess.Popen(['./twxp'] + args, cwd=str(prog), env=env, stdout=logf, stderr=subprocess.STDOUT)
         # the Setup form shows (no database): the program is up
         for _ in range(100):
             if sh('xdotool', 'search', '--onlyvisible', '--name', '^Setup$').strip():

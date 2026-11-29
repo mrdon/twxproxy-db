@@ -7,7 +7,7 @@ Every form keeps the ORIGINAL geometry (tests/gui/check_forms.py), but the origi
 MS Sans Serif 8 pt, does not exist on Linux; gui/UILook.pas picks a replacement at run time.
 This check measures every caption with the real widgetset and fails if one does not fit.
 
-1. Runs the test build out/bin/linux-x86_64/twxproxy-qt6-layoutcheck (build-gui.mk layoutcheck;
+1. Runs the test build out/bin/linux-x86_64/twxp-qt6-layoutcheck (build-gui.mk layoutcheck;
    gui/LayoutCheck.pas) under Xvfb in the twxg/gui-test image, once per scenario:
      chain          the run-time choice with the image's full font set   <- the gate
      chain-nowine   the same with Wine's font files hidden (no fonts-wine)
@@ -45,7 +45,7 @@ CANDIDATES = ["none", "wine", "Liberation Sans", "Arimo", "DejaVu Sans Condensed
               "FreeSans", "Nimbus Sans", "DejaVu Sans"]
 SCENARIOS = ["chain", "chain-nowine", "chain-minimal", "chain-bare"] + CANDIDATES
 GATE = "chain"
-BIN = "out/bin/linux-x86_64/twxproxy-qt6-layoutcheck"
+BIN = "out/bin/linux-x86_64/twxp-qt6-layoutcheck"
 # memos whose text is a paragraph that wraps in the original as well
 WRAPPING_MEMOS = {("FormLicense", "memLicense")}
 
@@ -63,8 +63,8 @@ EOF
 run() { # run NAME [env...]
   local n=$1; shift
   rm -rf /tmp/prog; mkdir -p /tmp/prog/data /tmp/prog/scripts
-  cp /work/@BIN@ /tmp/prog/twxproxy
-  ( cd /tmp/prog && env "$@" TWXP_LAYOUT_OUT="/work/@OUT@/raw/$n.jsonl" timeout 60 ./twxproxy \
+  cp /work/@BIN@ /tmp/prog/twxp
+  ( cd /tmp/prog && env "$@" TWXP_LAYOUT_OUT="/work/@OUT@/raw/$n.jsonl" timeout 60 ./twxp \
       >"/work/@OUT@/raw/$n.log" 2>&1 )
   echo "$n rc=$?"
 }

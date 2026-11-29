@@ -5,12 +5,12 @@
 #     twx/toolchain make -f build-gui.mk all
 #   (or, on the host: make -f build-gui.mk docker-all)
 #
-#   make -f build-gui.mk all     twxproxy for linux-x86_64 (gtk2 and qt6) and win64 (win32 ws)
+#   make -f build-gui.mk all     twxp (the GUI program) for linux-x86_64 (gtk2 and qt6) and win64 (win32 ws)
 #   make -f build-gui.mk gtk2 | qt6 | win64
 #   make -f build-gui.mk clean
 #
-# Outputs: out/bin/linux-x86_64/twxproxy-gtk2, twxproxy-qt6, twxproxy (= the LINUX_WS build, qt6),
-# out/bin/win64/twxproxy.exe. Units in out/lib/<target>-<ws>/twxproxy/.
+# Outputs: out/bin/linux-x86_64/twxp-gtk2, twxp-qt6, twxp (= the LINUX_WS build, qt6),
+# out/bin/win64/twxp.exe. Units in out/lib/<target>-<ws>/twxproxy/.
 #
 # The LCL is used precompiled from the image (Lazarus 4.8; the Dockerfile builds LCL for linux
 # gtk2/qt6 and win64/win32 as root), so nothing is ever written under /usr/share/lazarus: plain
@@ -38,13 +38,13 @@ lcl_paths = -Fu$(LAZ)/lcl/units/$(1) -Fu$(LAZ)/lcl/units/$(1)/$(2) \
 .PHONY: all gtk2 qt6 win64 layoutcheck clean docker-all FORCE
 all: gtk2 qt6 win64
 
-gtk2: $(OUT)/bin/linux-x86_64/twxproxy-gtk2
-qt6:  $(OUT)/bin/linux-x86_64/twxproxy-qt6
-win64: $(OUT)/bin/win64/twxproxy.exe
+gtk2: $(OUT)/bin/linux-x86_64/twxp-gtk2
+qt6:  $(OUT)/bin/linux-x86_64/twxp-qt6
+win64: $(OUT)/bin/win64/twxp.exe
 ifeq ($(LINUX_WS),gtk2)
-gtk2: $(OUT)/bin/linux-x86_64/twxproxy
+gtk2: $(OUT)/bin/linux-x86_64/twxp
 else
-qt6: $(OUT)/bin/linux-x86_64/twxproxy
+qt6: $(OUT)/bin/linux-x86_64/twxp
 endif
 
 # gui_rule(output, os, cpu, fpc-target-dir, widgetset, extra flags[, unit dir tag (default: widgetset)])
@@ -57,22 +57,22 @@ $(1): FORCE
 	  -o$$@ $(SRC)/apps/twxproxy/twxproxy.lpr
 endef
 
-$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-gtk2,linux,x86_64,x86_64-linux,gtk2,))
-$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-qt6,linux,x86_64,x86_64-linux,qt6,))
-$(eval $(call gui_rule,$(OUT)/bin/win64/twxproxy.exe,win64,x86_64,x86_64-win64,win32,-WG))
+$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxp-gtk2,linux,x86_64,x86_64-linux,gtk2,))
+$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxp-qt6,linux,x86_64,x86_64-linux,qt6,))
+$(eval $(call gui_rule,$(OUT)/bin/win64/twxp.exe,win64,x86_64,x86_64-win64,win32,-WG))
 
 # test build only: measures every caption and exits (gui/LayoutCheck.pas, tests/gui/check_clipping.py)
-layoutcheck: $(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck
-$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck,linux,x86_64,x86_64-linux,qt6,-dTWXP_LAYOUTCHECK,qt6-layoutcheck))
+layoutcheck: $(OUT)/bin/linux-x86_64/twxp-qt6-layoutcheck
+$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxp-qt6-layoutcheck,linux,x86_64,x86_64-linux,qt6,-dTWXP_LAYOUTCHECK,qt6-layoutcheck))
 
-$(OUT)/bin/linux-x86_64/twxproxy: $(OUT)/bin/linux-x86_64/twxproxy-$(LINUX_WS)
+$(OUT)/bin/linux-x86_64/twxp: $(OUT)/bin/linux-x86_64/twxp-$(LINUX_WS)
 	cp -f $< $@
 
 clean:
 	rm -rf $(OUT)/lib/*-gtk2/twxproxy $(OUT)/lib/*-qt6/twxproxy $(OUT)/lib/*-win32/twxproxy \
-	  $(OUT)/lib/*-qt6-layoutcheck/twxproxy $(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck \
-	  $(OUT)/bin/linux-x86_64/twxproxy $(OUT)/bin/linux-x86_64/twxproxy-gtk2 \
-	  $(OUT)/bin/linux-x86_64/twxproxy-qt6 $(OUT)/bin/win64/twxproxy.exe
+	  $(OUT)/lib/*-qt6-layoutcheck/twxproxy $(OUT)/bin/linux-x86_64/twxp-qt6-layoutcheck \
+	  $(OUT)/bin/linux-x86_64/twxp $(OUT)/bin/linux-x86_64/twxp-gtk2 \
+	  $(OUT)/bin/linux-x86_64/twxp-qt6 $(OUT)/bin/win64/twxp.exe
 
 # host convenience: the same build in the toolchain image (with the layout-check test build)
 docker-all:
@@ -81,7 +81,7 @@ docker-all:
 
 # host-side GUI tests (docker on the host; build first with docker-all):
 #   test-replay-gui        T3/T5/T6 replay goldens through the GUI program, Qt6 under Xvfb
-#   test-replay-gui-win64  the same with twxproxy.exe under Wine
+#   test-replay-gui-win64  the same with twxp.exe under Wine
 #   check-clipping         every caption fits its control (Qt6, tests/gui/check_clipping.py)
 #   test-t4-gui            T4 settings goldens loaded and saved by the GUI program (Qt6)
 .PHONY: test-replay-gui test-replay-gui-win64 check-clipping test-t4-gui

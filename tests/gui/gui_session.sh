@@ -2,7 +2,7 @@
 # gui_session.sh: one scripted session of the port's Linux GUI build under Xvfb (runs INSIDE a
 # twxg/gui-test container, repo at /work). Started by tests/gui/run_gui_session.sh.
 #
-# Env: BIN (binary, e.g. out/bin/linux-x86_64/twxproxy-gtk2), WS (label: gtk2|qt6|win32;
+# Env: BIN (binary, e.g. out/bin/linux-x86_64/twxp-gtk2), WS (label: gtk2|qt6|win32;
 #      win32 = the win64 .exe under Wine in a twx/wine-base container, like the reference set),
 #      EXIT (tray|menu: leave through the tray menu's Exit or the terminal menu's $ X),
 #      SHOTS (1: take the T8 screenshot set), OUT (output dir, under /work).
@@ -16,9 +16,9 @@ export DISPLAY=:99 TWXP_FAKE_NOW='2026-03-14 12:00:00' TWXP_TEST_MODE=1 NO_AT_BR
 OUTD=/work/$OUT
 mkdir -p "$OUTD/full" "$OUTD/term"
 P=/tmp/prog
-EXE=./twxproxy
+EXE=./twxp
 if [ "$WS" = win32 ]; then
-  P=/wine/drive_c/twxport; EXE="wine ./twxproxy.exe"; export WINEPREFIX=/wine WINEDEBUG=-all
+  P=/wine/drive_c/twxport; EXE="wine ./twxp.exe"; export WINEPREFIX=/wine WINEDEBUG=-all
 fi
 log() { echo "[gui_session $WS] $*" >&2; }
 trap 'chown -R "${HOST_UID:-1000}:${HOST_GID:-1000}" "$OUTD"' EXIT
@@ -39,7 +39,7 @@ python3 /work/tests/gui/fake_server.py --port 2002 --log "$OUTD/server-received.
 
 # --- empty program dir: the binary, and twxp.dll for the icons (as in the original install) ---
 rm -rf "$P"; mkdir -p "$P/scripts"
-if [ "$WS" = win32 ]; then cp "/work/$BIN" "$P/twxproxy.exe"; else cp "/work/$BIN" "$P/twxproxy"; fi
+if [ "$WS" = win32 ]; then cp "/work/$BIN" "$P/twxp.exe"; else cp "/work/$BIN" "$P/twxp"; fi
 cp /work/Source/TWX27/TWXP.dll "$P/twxp.dll"
 cp -r /work/tests/gui/scripts/. "$P/scripts/"
 
@@ -185,7 +185,7 @@ exit_gui() { # exit_gui tray|menu STATUSFILE
   else
     wait $GUI_PID; rc=$?; log "exited rc=$rc"; echo "$rc" >"$OUTD/exit-status-$2"
   fi
-  [ -e "$P/twxproxy-console.log" ] && cp "$P/twxproxy-console.log" "$OUTD/twxproxy-console-$2.log"
+  [ -e "$P/twxp-console.log" ] && cp "$P/twxp-console.log" "$OUTD/twxp-console-$2.log"
 }
 exit_gui "$EXIT" phase1
 cp "$P/TWX2401.dat" "$OUTD/TWX2401.dat" 2>/dev/null || log "no TWX2401.dat written"

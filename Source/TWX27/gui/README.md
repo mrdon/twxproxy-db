@@ -1,7 +1,7 @@
 # GUI units (Phase 4)
 
 The LCL forms and the GUI backend of the TWX Proxy GUI program (`apps/twxproxy`). Build with
-`build-gui.mk` in the toolchain image. Linux is Qt6 (`docs/decisions.md`); `out/bin/linux-x86_64/twxproxy`
+`build-gui.mk` in the toolchain image. Linux is Qt6 (`docs/decisions.md`); `out/bin/linux-x86_64/twxp`
 is the Qt6 build. GTK2 (`twxproxy-gtk2`) still builds but is not maintained visually.
 
 ## What the Linux (Qt6) build needs at run time

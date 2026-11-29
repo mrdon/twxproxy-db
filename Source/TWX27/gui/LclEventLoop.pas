@@ -104,7 +104,7 @@ uses
 
 procedure LclLoopException(E: TObject);
 begin
-  // stderr first (twxproxy-console.log on Windows): the box blocks
+  // stderr first (twxp-console.log on Windows): the box blocks
   try
     if (E is Exception) then
       WriteLn(StdErr, '*** Exception in event handler (' + E.ClassName + '): ' + Exception(E).Message)

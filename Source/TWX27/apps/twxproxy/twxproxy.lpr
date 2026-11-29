@@ -243,7 +243,7 @@ begin
     else if (ParamCount > I) then
     begin
       Inc(I);
-      // Alternate syntax for listening port, e.g. "twxproxy /p 2002"
+      // Alternate syntax for listening port, e.g. "twxp /p 2002"
       if Switch = '/P' then
       begin
         TWXGUI.ListenPort := StrToIntSafe(ParamStr(I));
@@ -460,7 +460,7 @@ end;
 {$IFDEF WINDOWS}
 // Port: a Windows GUI program has no console, and the RTL shows every line written to Output or
 // StdErr in a message box. The core writes its diagnostics there (NotPorted, exceptions caught by
-// the event loop, the test clock notice), so on Windows they go to twxproxy-console.log next to the
+// the event loop, the test clock notice), so on Windows they go to twxp-console.log next to the
 // program instead (the original wrote no such lines).
 procedure RedirectConsole;
 var
@@ -468,7 +468,7 @@ var
 begin
   if IsConsole then
     Exit;
-  F := ExtractFilePath(ParamStr(0)) + 'twxproxy-console.log';
+  F := ExtractFilePath(ParamStr(0)) + 'twxp-console.log';
   AssignFile(StdErr, F);
   {$I-}
   Rewrite(StdErr);
