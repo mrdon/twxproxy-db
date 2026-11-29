@@ -325,6 +325,25 @@ def roam_equal(ta: list[str], tb: list[str], k=3, case=None, kind='', tail=(set(
     return xa, xb
 
 
+def drop_one_sided(a: list[str], b: list[str], case, kind: str):
+    """Structural (non-roam) cases: a shape that occurs in ONE run only and is a named random event of the case
+    (case.one_sided, counted per name) is taken out of both first-seen lists before they are compared."""
+    allow = [(n, re.compile(rx)) for n, kd, rx in getattr(case, 'one_sided', ()) if kd in (kind, '*')]
+    if not allow:
+        return a, b
+    sa, sb = set(a), set(b)
+
+    def keep(t, other):
+        if t in other:
+            return True
+        for n, rx in allow:
+            if rx.search(t):
+                shit(n)
+                return False
+        return True
+    return [t for t in a if keep(t, sb)], [t for t in b if keep(t, sa)]
+
+
 def first_seen(tokens: list[str]) -> list[str]:
     seen, out = set(), []
     for t in tokens:
@@ -419,7 +438,7 @@ def check_terminal(case, o: Side, p: Side):
             if xa or xb:
                 raise Diff('terminal vocabulary differs (a line shape that recurs >= 3 times in one run never occurs in the other, or one that occurs in one run only and is no named random event of the case):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
             return
-        a, b = first_seen(shape_tokens(ta)), first_seen(shape_tokens(tb))
+        a, b = drop_one_sided(first_seen(shape_tokens(ta)), first_seen(shape_tokens(tb)), case, 'terminal')
         if a != b:
             only_a = [x for x in a if x not in set(b)]
             only_b = [x for x in b if x not in set(a)]
@@ -700,6 +719,8 @@ def check_files(case, o: Side, p: Side):
                 a = b = []
                 if xa or xb:
                     a, b = xa, xb
+            else:
+                a, b = drop_one_sided(a, b, case, 'file')
             if a != b:
                 msgs.append('file %s: structure differs: only oracle %s, only port %s' % (n, [x for x in a if x not in b][:6], [x for x in b if x not in a][:6]))
     if not fo and not fp:

@@ -69,7 +69,14 @@ def case(scenario, name, **kw):
 
 
 def A(rx, reply, times=1, note=''):
-    return Answer(rx if isinstance(rx, bytes) else rx.encode(), reply, times, note)
+    # a getInput prompt ends in "> ", but both proxies redraw the input line ("\r ESC[K ESC[1A \r\n> ") when server data
+    # arrives, and whether prompt and redraw reach the terminal in one packet or two is timing: accept any number of
+    # redrawn prompts after the first (only the trigger is loosened; the compared streams are untouched)
+    if isinstance(rx, str):
+        rx = rx.encode()
+    if rx.endswith(b'> $'):
+        rx = rx[:-1] + rb'(?:\s*> )*$'
+    return Answer(rx, reply, times, note)
 
 
 # =====================================================================================================================
@@ -153,12 +160,16 @@ ONE_SIDED_DOC = {
     'BUSTS_FILE': '2_WorldSSM writes test_busts.txt when a steal is busted (random, after the cut): the file exists on one side only when only that side\'s terminal shows "Suddenly you\'re Busted!"',
     'ROAM_SECTOR_FEATURES': 'a random walk visits different sectors: the optional "Planets :" and "Beacon :" lines of a sector display exist only where the walk went',
     'ROAM_PORT_SELL': '1_Trade trades at the ports its random walk reaches: the sell dialog ("We are buying up to", "We\'ll buy them for", "How many holds ... sell") appears only when the walk reached a port that buys what is in the holds',
-    'RANDOM_MOTTO_ANNOUNCE': 'Zedbot now and then (at random, seen on either proxy) announces its motto universally (Computer A): the announcement dialog, its keys and its log line exist in that run only',
+    'ROAM_TRADE_BONUS': 'the game server pays an experience bonus at random after a haggled deal ("For your good trading you receive # experience point(s)."): server data (it is in the upstream tap, not proxy output) that shows up in one run only, seen on either proxy',
+    'RANDOM_MOTTO_ANNOUNCE': 'Zedbot now and then (at random, seen on either proxy) announces its motto universally (Computer A; it does so exactly when its own getRnd draw $RND, 1 to 10, is 3: 3 of 3 runs with the announcement, none of 80 without): the announcement dialog, its keys and its log line exist in that run only',
     'STATUS_TURNS': 'the game server once reported "Turns 250" instead of "Turns 0" in the quick-stats block on one side (server data; the keys before it were identical): the block wraps differently, so its lines have other shapes',
 }
 ROAM_FEATURES = [('ROAM_SECTOR_FEATURES', 'terminal', r'^(Planets : <P>|Beacon : <B>)$')]
+ROAM_BONUS = [('ROAM_TRADE_BONUS', 'terminal', r'^For your good trading you receive # experience point\(s\)\.$')]
 ZANNOUNCE = [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^(<MOTTO>|Computer command \[TL=#:#:#\]:\[#\] \(\?=Help\)\? A|Enter your general announcement now \[# chars\]|Is this what you want to send universally\? Yes|─+C)$'),
              ('RANDOM_MOTTO_ANNOUNCE', 'file', r'^<DATE> <HHMM> - Z-Bot: ANNOUNCED - <MOTTO>$')]
+# z-login is not a roam case: the same event there, plus Zedbot's scratch variable $TEMP, which holds the motto after an announcement
+ZANNOUNCE_LOGIN = ZANNOUNCE + [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^"\$TEMP" = "(<MOTTO>|#:#)"$')]
 
 STEAL = [('STEAL_OUTCOME', r"(?:Success!|Suddenly you're Busted!)\x07*", '<STEAL_RESULT>')]    # the game decides a steal at random
 MOVE = r'Warping to Sector'
@@ -216,7 +227,7 @@ def trader_portfast(x: Ctx):
 
 @case('trader', '1_Trade', mode='structural', roam=True,
       totals=dict(keys=0.40, term=0.30, anchors=['<scan+move>\r']),   # trades depend on the ports the random walk finds (pt/CR tokens 101 vs 71, text 0.85-1.09 in honest runs); the 25 moves are fixed by the cut
-      sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + [('ROAM_PORT_SELL', 'terminal', r"^(How many holds <P> sell|We are buying up to #\. You have # in your holds\.|We'll buy them for # credits\.)$")], timeout=900, cut=(MOVE, 25), title='Pack1 1_Trade: its first 25 moves')
+      sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + ROAM_BONUS + [('ROAM_PORT_SELL', 'terminal', r"^(How many holds <P> sell|We are buying up to #\. You have # in your holds\.|We'll buy them for # credits\.)$")], timeout=900, cut=(MOVE, 25), title='Pack1 1_Trade: its first 25 moves')
 def trader_1trade(x: Ctx):
     x.login()
     x.mark('script_start')
@@ -246,7 +257,7 @@ def worldtrade(x: Ctx, haggle_off=True, ep=False):
     finish(x)
 
 
-@case('trader', '2_WorldTrade', mode='structural', roam=True, sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES, timeout=900, cut=(r'Agreed, \d+ units', 8),
+@case('trader', '2_WorldTrade', mode='structural', roam=True, sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + ROAM_BONUS, timeout=900, cut=(r'Agreed, \d+ units', 8),
       title='Pack2 2_WorldTrade, script haggling OFF (PPT menu H), first 8 trades')
 def trader_worldtrade(x: Ctx):
     worldtrade(x, True)
@@ -373,7 +384,7 @@ ZMOTTO.append(('RANDOM_BOT_VARS', r'(?m)^("\$(?:RND|Z_CODE)" = ")\d+"', r'\1#"')
 ZESC = [('LONE_ESC_POS', r'([^\x1b\r])\x1b([^\x1b\r]*\r)', r'\1\2<ESC1>')]
 
 
-@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC, sync_random=('RANDOM_MOTTO_ANNOUNCE',),
+@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE_LOGIN,
       title='Zedbot z-login with the stored login: its options screen (G saves z-globals.cfg), then run again after the reconnect it asks for')
 def bot_zlogin(x: Ctx):
     x.login()
@@ -538,6 +549,22 @@ def hostile_target(x: Ctx):
     x.mark('script_start')
     x.drive('run', [A(rb'Target \(case sensitive\):\s*> $', 'Target One\r'), A(rb'Number of figs to attack with:\s*> $', '10\r'),
                     A(rb'Maximum number of attack waves:\s*> $', '1\r')], limit=120, stall=45, quiet_end=25)
+    finish(x)
+
+
+@case('hostile', 'dny_target_dollar', mode='structural', timeout=600, files=TWXS('dny_target.ts'),
+      title='twxs27 dny_target left at its open Target getInput prompt, then a lone $ typed: both proxies end the script (the key is input, not the terminal menu)')
+def hostile_target_dollar(x: Ctx):
+    x.login()
+    g = game(x)
+    x.s.run('move_777', g.move, 777)
+    x.s.run('load', x.load, 'dny_target')
+    x.mark('script_start')
+    x.drive('run', [], until=rb'Target \(case sensitive\):\s*> ', limit=60, stall=40)
+    x.settle(3.0)
+    x.mark('before_dollar')
+    x.s.run('dollar', lambda: (x.c.send('$'), x.settle(8.0))[1])
+    x.mark('after_dollar')
     finish(x)
 
 
