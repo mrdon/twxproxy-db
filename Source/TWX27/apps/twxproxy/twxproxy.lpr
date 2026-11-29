@@ -1,4 +1,4 @@
-                                                        {
+{
 Copyright (C) 2005  Remco Mulder
 
 This program is free software; you can redistribute it and/or modify
@@ -18,88 +18,68 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 For source notes please refer to Notes.txt
 For license terms please refer to GPL.txt.
 
-These files should be stored in the root of the compression you 
+These files should be stored in the root of the compression you
 received this source in.
 }
 program TWXP;
 
-
-
-{%TogetherDiagram 'ModelSupport_TWXP\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Global\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Process\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Bubble\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Core\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\ScriptCmd\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\TWXExport\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Script\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Utility\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\TWXProxy\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\FormHistory\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\DataBase\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\TCP\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\ScriptCmp\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\FormSetup\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Menu\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\FormScript\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\FormAbout\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\FormMain\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Ansi\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\GUI\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Observer\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Persistence\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\ScriptRef\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\Log\default.txaPackage'}
-{%TogetherDiagram 'ModelSupport_TWXP\default.txvpck'}
+// Port (Phase 4): the GUI program, TWXP.dpr on the LCL. Same module creation order (the module
+// index is part of the settings file), same start-up and shutdown sequence, same command line
+// switches. What changed, and why:
+//   * TMessageHandler/Application.OnMessage (WM_USER notifications) is replaced by the core's
+//     event loop running on the LCL main loop (gui/LclEventLoop.pas); the GUI backend of the
+//     core is gui/LclGUI.pas (installed before the modules are created).
+//   * file access goes through ResolvePath (logical Windows-style names, case-insensitive), the
+//     exclusive-open probe through TWXPlat.FileOpenExclusive (was CreateFile with share mode 0).
+//   * FinaliseProgram frees TWXInterpreter and TWXGUI after TWXClient and leaves no freed
+//     StartupScripts list behind, as twxpd does (docs/decisions.md: the original's order is a
+//     use-after-free; its saves often fail silently).
 
 uses
+  Interfaces,
   Forms,
   Classes,
-  Windows,
   SysUtils,
-  Dialogs,
-  FileCtrl,
-  inifiles,
-  FormMain in 'FormMain.pas' {frmMain},
-  FormSetup in 'FormSetup.pas' {frmSetup},
-  Process in 'Process.pas',
-  Script in 'Script.pas',
-  Menu in 'Menu.pas',
-  Database in 'Database.pas',
-  Utility in 'Utility.pas',
-  FormHistory in 'FormHistory.pas' {frmHistory},
-  Bubble in 'Bubble.pas',
-  Log in 'Log.pas',
-  ScriptCmd in 'ScriptCmd.pas',
-  TWXExport in 'TWXExport.pas',
-  ScriptCmp in 'ScriptCmp.pas',
-  Ansi in 'Ansi.pas',
-  ScriptRef in 'ScriptRef.pas',
-  FormAbout in 'FormAbout.pas' {frmAbout},
-  TCP in 'TCP.pas',
-  FormScript in 'FormScript.pas',
-  core in 'core.pas',
-  Global in 'Global.pas',
-  Persistence in 'Persistence.pas',
-  GUI in 'GUI.pas',
-  Observer in 'Observer.pas',
-  Messages,
-  Encryptor in 'Encryptor.pas';
+  IniFiles,
+  FormMain,
+  FormSetup,
+  TWXProcess,
+  Script,
+  Menu,
+  Database,
+  Utility,
+  FormHistory,
+  Bubble,
+  Log,
+  ScriptCmd,
+  TWXExport,
+  ScriptCmp,
+  Ansi,
+  ScriptRef,
+  FormAbout,
+  TCP,
+  FormScript,
+  Core,
+  Global,
+  Persistence,
+  GUI,
+  Observer,
+  Encryptor,
+  TWXGUIIntf,
+  TWXEvents,
+  TWXNet,
+  TWXPlat,
+  TWXFiles,
+  LclEventLoop,
+  LclGUI;
 
-//FormChangeIcon in 'FormChangeIcon.pas' {frmChangeIcon};
-
-{$R *.RES}
+{$IFDEF WINDOWS}
+{$R ..\..\TWXP.res}
+{$ENDIF}
 
 type
   TModuleClass = class of TTWXModule;
   TModuleType = (mtDatabase, mtBubble, mtExtractor, mtMenu, mtServer, mtInterpreter, mtClient, mtLog, mtGUI);
-
-  // TMessageHandler: This class exists only because the Application.OnMessage has
-  // to be implmented as a property on an object.
-  TMessageHandler = class(TObject)
-  public
-    procedure OnApplicationMessage(var Msg: TMsg; var Handled: Boolean);
-  end;
 
 const
   // ModuleClasses: Must line up with TModuleType for constructors to work properly
@@ -108,7 +88,6 @@ const
 var
 // MB - Moved to global, so that we can save object states in Setup Form
 //  PersistenceManager: TPersistenceManager;
-  MessageHandler: TMessageHandler;
   ProgramDir: string;
 
 function ModuleFactory(Module: TModuleType): TTWXModule;
@@ -152,20 +131,19 @@ var
   ModuleType: TModuleType;
   S         : TSearchRec;
 begin
-  ReportMemoryLeaksOnShutdown := DebugHook <> 0;  // EP - Enables new mem-manager to report leaks if Debug=TRUE
   Randomize;
-  ProgramDir := GetCurrentDir;
+  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
 
   TWXGlobalVars := TList.Create;
   TWXTimers := TList.Create;
 
-  MessageHandler := TMessageHandler.Create;
-  Application.OnMessage := MessageHandler.OnApplicationMessage;
+  // was: MessageHandler := TMessageHandler.Create; Application.OnMessage := ...
+  // (the core's event loop and GUI backend are installed in the main block, before this)
 
   // Create dirs if they aren't there
-  if not (DirectoryExists(ProgramDir + '\data')) then
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\data'))) then
   begin
-    CreateDir(ProgramDir + '\data');
+    CreateDir(ResolveCreatePath(ProgramDir + '\data'));
 
     MessageDlg('Welcome to TWX Proxy!' + endl + endl +
     'This helper does not have a graphical terminal as usual' + endl +
@@ -176,17 +154,17 @@ begin
     'before connecting to a server.', mtInformation, [mbOk], 0);
   end;
 
-  if not (DirectoryExists(ProgramDir + '\scripts')) then
-    CreateDir(ProgramDir + '\scripts');
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\scripts'))) then
+    CreateDir(ResolveCreatePath(ProgramDir + '\scripts'));
 
-  if not (DirectoryExists(ProgramDir + '\logs')) then
-    CreateDir(ProgramDir + '\logs');
+  if not (DirectoryExists(ResolvePath(ProgramDir + '\logs'))) then
+    CreateDir(ResolveCreatePath(ProgramDir + '\logs'));
 
   // TODO: Register .xdb with proxy. May require Win32 API call.
   // TODO: Set TWXProxy as the devault Telnet application in the registry.
 
   PersistenceManager := TPersistenceManager.Create(Application);
-  PersistenceManager.OutputFile := 'TWX2401.dat';
+  PersistenceManager.OutputFile := SetupFile;
 
   // call object constructors
   for ModuleType := Low(TModuleType) to High(TModuleType) do
@@ -244,13 +222,13 @@ begin
       // List Database Files
       WriteLn('You specified /dblist' + endl);
       //Exit;
-      SetCurrentDir(ProgramDir);
-      if (FindFirst('data\*.xdb', faAnyFile, S) = 0) then
+      SetCurrentDir(ResolvePath(ProgramDir));
+      if (TWXFiles.FindFirst('data\*.xdb', faAnyFile, S) = 0) then
       begin
         repeat
           WriteLn(S.Name);
-        until (FindNext(S) <> 0);
-        FindClose(S);
+        until (TWXFiles.FindNext(S) <> 0);
+        TWXFiles.FindClose(S);
       end;
       Exit;
     end
@@ -312,7 +290,7 @@ begin
     TWXGUI.DatabaseName := StripFileExtension(ShortFilename(TWXDatabase.DatabaseName));
     TWXDatabase.CloseDatabase;
 
-    IniFile := TIniFile.Create(ProgramDir + '\twxp.cfg');
+    IniFile := TIniFile.Create(ResolvePath(ProgramDir + '\twxp.cfg'));
     try
       Inifile.DeleteKey('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)));
     finally
@@ -332,13 +310,18 @@ begin
   // AVs on exit (some modules have extra processing on shutdown)
   // Note that modules not freed here are owned by the application object anyway -
   // so they will be freed implicitly.
+  // Port: TWXInterpreter and TWXGUI are freed after TWXClient, as in twxpd (the original freed
+  // them first and TWXClient's destructor then called both through freed pointers); the
+  // scripts are still stopped first (StopAll is the first thing the interpreter's destructor did).
   try
+    ObjectName := 'TWXInterpreter';
+    TWXInterpreter.StopAll(TRUE);
+    ObjectName := 'TWXClient';
+    TWXClient.Free;
     ObjectName := 'TWXInterpreter';
     TWXInterpreter.Free;
     ObjectName := 'TWXGUI';
     TWXGUI.Free;
-    ObjectName := 'TWXClient';
-    TWXClient.Free;
     ObjectName := 'TWXServer';
     TWXServer.Free;
     ObjectName := 'TWXLog';
@@ -364,31 +347,6 @@ begin
   for I := 0 to TWXTimers.Count - 1 do
     TTimerItem(TWXTimers[I]).Destroy;
   TWXTimers.Free;
-
-
-  MessageHandler.Free;
-end;
-
-procedure TMessageHandler.OnApplicationMessage(var Msg: TMsg; var Handled: Boolean);
-var
-  NotificationEvent: TNotificationEvent;
-begin
-  if (Msg.Message = WM_USER) and (Msg.wParam <> 47806) then
-  begin
-    if (Msg.wParam = 47806) then //47806 = $BABE, still unsure what the cause is
-    begin
-      Dispose(Pointer(Msg.wParam)); // There appears to be no side effects to dismissing it
-    end
-    else
-    begin
-      // Dispatch message to the object its meant for
-      NotificationEvent := TNotificationEvent(Pointer(Msg.wParam)^);
-      NotificationEvent(Pointer(Msg.lParam));
-      Dispose(Pointer(Msg.wParam));
-    end;
-
-    Handled := True;
-  end;
 end;
 
 procedure CreateConfig();
@@ -396,16 +354,16 @@ var
    IniFile     : TIniFile;
    Upgrade     : String;
 begin
-  ProgramDir := GetCurrentDir;
+  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
 
-  if not fileexists(ProgramDir + '\twxp.cfg') then
+  if not FileExists(ProgramDir + '\twxp.cfg') then
   begin
-    IniFile := TIniFile.Create(ProgramDir + '\twxp.cfg');
+    IniFile := TIniFile.Create(ResolveCreatePath(ProgramDir + '\twxp.cfg'));
 
     try
       IniFile.WriteString('TWX Proxy', 'Upgrade', '230401');  // YYMMDD
       if TWXGUI.DatabaseName <> '' then
-        IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetCurrentProcessId()));
+        IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetProcessID()));
 
       IniFile.WriteString('Bot:Mom', 'Name', 'Mind Over Matter Bot');
       IniFile.WriteString('Bot:Mom', 'Script', 'Mombot\mombot.cts');
@@ -449,7 +407,7 @@ begin
   end
   else
   begin
-    IniFile := TIniFile.Create(ProgramDir + '\twxp.cfg');
+    IniFile := TIniFile.Create(ResolvePath(ProgramDir + '\twxp.cfg'));
 
     try
       Upgrade := IniFile.ReadString('TWX Proxy', 'Upgrade', '');
@@ -459,7 +417,7 @@ begin
 
         IniFile.WriteString('TWX Proxy', 'Upgrade', '230318');  // YYMMDD
         if TWXGUI.DatabaseName <> '' then
-          IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetCurrentProcessId()));
+          IniFile.WriteString('Instances', StripFileExtension(ShortFilename(TWXGUI.DatabaseName)), IntToStr(GetProcessID()));
 
         IniFile.WriteString('Bot:Mom', 'Name', 'Mind Over Matter Bot');
         IniFile.WriteString('Bot:Mom', 'Script', 'Mombot\mombot.cts');
@@ -490,10 +448,9 @@ end;
 var
   I          : Integer;
   S          : TSearchRec;
-  fileDate   : Integer;
+  fileDate   : Longint;
   FileName,
   dbFile     : string;
-  HFileRes   : HFILE;
 begin
 //{$IFNDEF RELEASE}
 //  MemChk;
@@ -502,7 +459,13 @@ begin
   Application.Initialize;
   Application.Title := 'TWX Proxy';
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
-  SetCurrentDir(ExtractFilePath(Application.ExeName));
+  SetCurrentDir(ExtractFilePath(Application.ExeName)); // lint:file-ok the executable's directory
+
+  // the core's event loop on the LCL main loop, and its GUI backend (were TMessageHandler and
+  // the forms inside GUI.pas)
+  InstallLclEventLoop;
+  SetTWXGUIBackend(LclGUIBackend);
+
   InitProgram;
 
   if TWXGUI.DatabaseName <> '' then
@@ -513,25 +476,21 @@ begin
     fileDate := 0;
 
     // MB - Load the last databse that isn't open
-    if (FindFirst('data\*.xdb', faAnyfile, S) = 0) then
+    if (TWXFiles.FindFirst('data\*.xdb', faAnyfile, S) = 0) then
     begin
     repeat
       // MB - Check to see if the file is open
-      HFileRes := CreateFile(PChar('data\' + S.Name)
-        ,GENERIC_READ or GENERIC_WRITE
-        ,0,nil,OPEN_EXISTING
-        ,FILE_ATTRIBUTE_NORMAL,0);
-      if HFileRes <>  INVALID_HANDLE_VALUE then
+      if FileOpenExclusive(ResolvePath('data\' + S.Name)) then
       Begin
         // MB - set the file name if it is newer
-        if FileAge('data\' + S.Name) > fileDate then
+        if FileAge(ResolvePath('data\' + S.Name)) > fileDate then
         Begin
-          fileDate := FileAge('data\' + S.Name);
+          fileDate := FileAge(ResolvePath('data\' + S.Name));
           dbFile := 'data\' + S.Name;
         End;
-        CloseHandle(HFileRes);
       End;
-    until (FindNext(S) <> 0);
+    until (TWXFiles.FindNext(S) <> 0);
+    TWXFiles.FindClose(S);
     end;
 
     if dbFile <> '' then
@@ -557,17 +516,18 @@ begin
   end;
 
   TWXGUI.StartupScripts.Free;
+  // the original leaves the freed list in TWXGUI (a later save crashes or streams nothing);
+  // nil streams the bytes of the original's successful saves (docs/decisions.md)
+  TWXGUI.StartupScripts := nil;
   CreateConfig();
 
   try
     // we don't use the TApplication message loop, as it requires a main form
-    repeat
-      Application.HandleMessage
-    until Application.Terminated;
+    // (TLclEventLoop.Run: repeat Application.HandleMessage until Application.Terminated)
+    EventLoop.Run;
   finally
     FinaliseProgram;
   end;
 
 
 end.
-
