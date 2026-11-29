@@ -50,7 +50,7 @@ def wait_win(title, secs=20):
 
 
 def geom(title):
-    r = se('set w to window "%s"\nreturn (position of w as string) & "," & (size of w as string)' % title)
+    r = se('set w to window "%s"\nset p to position of w\nset s to size of w\nreturn ((item 1 of p) as string) & "," & ((item 2 of p) as string) & "," & ((item 1 of s) as string) & "," & ((item 2 of s) as string)' % title)
     try:
         x, y, w, h = [int(float(v)) for v in r.split(',')]
         return x, y, w, h
@@ -158,7 +158,10 @@ def main():
     # ---- phase 1: welcome, Setup in new-game mode, create `test`
     gui = start('phase1')
     t0 = time.time()
-    if wait_win('Information', 25):
+    time.sleep(6)
+    log('windows at start:', windows(), 'count', se('return count of windows'))
+    sh.full('start')
+    if wait_win('Information', 2):
         front()
         sh.win('dialog-welcome', 'Information')
         key('\r') if False else code(36)

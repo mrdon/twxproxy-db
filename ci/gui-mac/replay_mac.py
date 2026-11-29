@@ -158,6 +158,7 @@ def main():
     ap.add_argument('sessions', nargs='*')
     a = ap.parse_args()
     a.dryrun_rec = None
+    a.out = os.path.abspath(a.out)
     a.gui = os.path.abspath(a.gui)
     a.twxpd = os.path.abspath(a.twxpd)
     found = PL.find_sessions(a)
