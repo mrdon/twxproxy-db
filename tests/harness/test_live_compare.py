@@ -1067,6 +1067,11 @@ def _log_whole(o, p):
 
 
 # ---- settings files after the proxy exited (`$` `x`, stage exit) ------------------------------------------------
+C.NORMS['ORACLE_NO_EXIT_SAVE'] = ('files-settings-dat: the original under Wine often does not write TWX2401.dat at exit '
+                                  '(docs/decisions.md 2026-11-28; at `$ x` it saved in 1 of 3 fresh runs, dbstrong-live-3, '
+                                  'and then the two files were byte-identical; in dbstrong-live-1/-4 its file kept the image-build '
+                                  'time): when the oracle\'s file predates the session start and the port\'s does not, only the '
+                                  'port\'s file is checked (size field, checksum, parse); counted')
 C.NORMS['STARTUP_SCRIPTS_GARBAGE'] = ('TWX2401.dat: the original under Wine streams TModGUI.StartupScripts from freed memory at '
                                       '`$ x` and so may write a garbage "StartupScripts.Strings" list; the port clears the field '
                                       'and never writes it (docs/decisions.md 2026-11-28, docs/file-formats.md 4.6): that one '
@@ -1088,6 +1093,15 @@ def _settings_dat(o, p):
     for r, s in (('oracle', so), ('port', sp)):
         if not s['size_ok'] or not s['checksum_ok'] or s['error']:
             msgs.append('%s: size ok %s, checksum ok %s, parse error %s' % (r, s['size_ok'], s['checksum_ok'], s['error']))
+    t0 = o.facts.get('t0_epoch')
+    fo, fp = o.dir / 'data' / 'TWX2401.dat', p.dir / 'data' / 'TWX2401.dat'
+    if t0 and fo.stat().st_mtime < t0 and fp.stat().st_mtime >= (p.facts.get('t0_epoch') or 0):
+        # ORACLE_NO_EXIT_SAVE: the original under Wine did not save at `$ x` (its file is still the one from before
+        # the session): there is nothing of the oracle's to compare with; only the port's file is checked (above)
+        C.hit('ORACLE_NO_EXIT_SAVE')
+        if msgs:
+            raise Diff('\n'.join(msgs))
+        return
     mo = []
     for cls, props in so['modules']:
         keep = []
