@@ -59,6 +59,8 @@ type
     procedure Draw(Shape: string; Params: array of Integer);
     procedure Append(Text: string);
     procedure Clear ();
+    // Port: Width/Height as the VCL means them (the outer size, frame and caption included)
+    procedure SetOuterSize(W, H: Integer);
 
     property WindowName : string read FWindowName write FWindowName;
     property TextContent : string read FTextContent write SetTextContent;
@@ -67,7 +69,7 @@ type
 implementation
 
 uses
-  SysUtils, Utility, Types, inifiles, TWXFiles;
+  SysUtils, Utility, Types, inifiles, TWXFiles, LCLIntf, LCLType;
 
 function StrToFontStyle (S: string) : tFontStyles;
 const
@@ -161,8 +163,7 @@ begin
   end;
     IniFile.Free;
 
-  Width := (SizeX * FWindowScale) div 100;
-  Height := (SizeY * FWindowScale) div 100;
+  SetOuterSize((SizeX * FWindowScale) div 100, (SizeY * FWindowScale) div 100);
 
   DoubleBuffered := TRUE;
   FormStyle := fsStayOnTop;
@@ -420,6 +421,28 @@ begin
 //       Column := I + 1;
 //    end;
 //  end;
+end;
+
+procedure TScriptWindow.SetOuterSize(W, H: Integer);
+{$IFDEF WINDOWS}
+const
+  SM_CXPADDEDBORDER = 92;  // Vista+: the frame padding included in the outer size
+{$ENDIF}
+var
+  FX, FY: Integer;
+begin
+  // Port: the VCL's Width/Height are the window's outer size (the original's script window is
+  // exactly SizeX x SizeY on screen, frame and caption included); the LCL's are the client
+  // size. Take off the sizeable frame and the caption the widgetset reports (on Windows the
+  // system metrics the VCL used; elsewhere the widgetset's estimate).
+  FX := GetSystemMetrics(SM_CXSIZEFRAME);
+  FY := GetSystemMetrics(SM_CYSIZEFRAME);
+{$IFDEF WINDOWS}
+  Inc(FX, GetSystemMetrics(SM_CXPADDEDBORDER));
+  Inc(FY, GetSystemMetrics(SM_CXPADDEDBORDER));
+{$ENDIF}
+  Width := W - 2 * FX;
+  Height := H - 2 * FY - GetSystemMetrics(SM_CYCAPTION);
 end;
 
 end.
