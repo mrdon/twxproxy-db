@@ -32,7 +32,9 @@ def check(name, group, what):
 
 def load():
     try:
-        return C.Run('oracle'), C.Run('port')
+        o, p = C.Run('oracle'), C.Run('port')
+        RUNS.update(oracle=o, port=p)
+        return o, p
     except FileNotFoundError as e:
         pytest.fail('missing session artifacts (%s): run `make verify-headless`' % e)
 
@@ -52,10 +54,22 @@ def _excerpt(t, n=700):
 HEAP_RX = re.compile(r'\n*Memory heap status:.*?(?=\n[A-Za-z]+> |\Z)', re.S)
 
 
+RUNS: dict = {}          # side -> Run of the comparison in progress (LIVE_NPC evidence: the side's own server text)
+
+
+def _npc_evidence(side):
+    r = RUNS.get(side)
+    C.npc_context(_server_lines(r) if r is not None else None)
+
+
 def n_text(t, heap=True, raw=None, side=None):
     C.redraw_context(raw, side)        # MENU_REDRAW fires only on prompts the raw bytes show erased for server data
-    t = C.normalise(t)
-    C.redraw_context(None)
+    _npc_evidence(side)                # LIVE_NPC removes only event lines the side's own server sent
+    try:
+        t = C.normalise(t)
+    finally:
+        C.redraw_context(None)
+        C.npc_context(None)
     if heap:
         t, n = HEAP_RX.subn('\n<HEAPDUMP>', t)
         C.hit('HEAPDUMP', n)
@@ -64,6 +78,15 @@ def n_text(t, heap=True, raw=None, side=None):
 
 C.NORMS['HEAPDUMP'] = ('the data menu "total" report appends the Delphi memory-manager statistics (heap sizes, '
                        'script command counters): meaningless for the port, removed from both sides')
+
+
+def shape(t, start, raw, side):
+    """C.shape with the side's MENU_REDRAW/DUP_PROMPT (raw) and LIVE_NPC (own server text) evidence."""
+    _npc_evidence(side)
+    try:
+        return C.shape(t, start, raw, side)
+    finally:
+        C.npc_context(None)
 
 
 def step_pair(o, p, name):
@@ -94,17 +117,24 @@ def cmp_step(o, p, name, raw=False, shape_mode=False, start=None, transform=None
     if transform:
         to, tp = transform(to), transform(tp)
     if shape_mode:
-        a, b = C.shape(to, o.facts.get('start_sector')), C.shape(tp, p.facts.get('start_sector'))
+        a, b = shape(to, o.facts.get('start_sector'), so['raw'], 'oracle'), shape(tp, p.facts.get('start_sector'), sp['raw'], 'port')
     else:
         a, b = n_text(to, raw=so['raw'], side='oracle'), n_text(tp, raw=sp['raw'], side='port')
         if a != b:
-            a, b = C.cut_at_npc(a, b)
+            a, b = C.cut_at_npc(a, b, _server_lines(o), _server_lines(p))
     if a != b and not shape_mode and _merged_equal(o, p, name, transform, relogin):
         C.hit('READ_BOUNDARY')
         return
     if a != b:
         raise Diff('text differs after normalisation:\n' + C.udiff(a, b) +
                    '\n--- oracle (excerpt):\n%s\n--- port (excerpt):\n%s' % (_excerpt(a, 500), _excerpt(b, 500)))
+
+
+def _server_lines(r):
+    """Lines of the side's own server text (LIVE_NPC_TAIL evidence), None without a recording tap."""
+    if not list(r.dir.glob('upstream-*.srv.jsonl')):
+        return None
+    return _server(r)[1]
 
 
 def _merged_equal(o, p, name, transform=None, relogin=False):
@@ -240,7 +270,8 @@ def _login(o, p):
             t = r.step('login')['text']
             i = t.find('start a new character')
             return t[i:] if i >= 0 else t
-        a, b = C.shape(tail(o), o.facts.get('start_sector')), C.shape(tail(p), p.facts.get('start_sector'))
+        a = shape(tail(o), o.facts.get('start_sector'), o.step('login')['raw'], 'oracle')
+        b = shape(tail(p), p.facts.get('start_sector'), p.step('login')['raw'], 'port')
         if a != b:
             msgs.append('character-creation dialogue differs:\n' + C.udiff(a, b))
     if msgs:
@@ -378,8 +409,8 @@ def _data_start(o, p):
     sp = p.step('data_sector_%s' % p.facts.get('start_sector'))
     if not so or not sp or so.get('error') or sp.get('error'):
         raise Diff('step missing or failed: oracle=%s port=%s' % (so and so.get('error'), sp and sp.get('error')))
-    a = C.shape(so['text'], o.facts['start_sector'])
-    b = C.shape(sp['text'], p.facts['start_sector'])
+    a = shape(so['text'], o.facts['start_sector'], so['raw'], 'oracle')
+    b = shape(sp['text'], p.facts['start_sector'], sp['raw'], 'port')
     if a != b:
         raise Diff(C.udiff(a, b))
 
@@ -439,7 +470,8 @@ def _relogin(o, p):
         t = r.step('relogin_after_zbot')['text']
         i = t.find('start a new character')
         return t[i:] if i >= 0 else t
-    a, b = C.shape(tail(o), o.facts.get('relogin_sector')), C.shape(tail(p), p.facts.get('relogin_sector'))
+    a = shape(tail(o), o.facts.get('relogin_sector'), o.step('relogin_after_zbot')['raw'], 'oracle')
+    b = shape(tail(p), p.facts.get('relogin_sector'), p.step('relogin_after_zbot')['raw'], 'port')
     if a != b:
         raise Diff(C.udiff(a, b))
 CHECKS.append(('quit', 'quit', 'leave the game and TWGS cleanly', lambda o, p: cmp_step(o, p, 'quit_game')))
@@ -633,6 +665,54 @@ def _xdb_extra(o, p):
         raise Diff('sectors populated without being visited (and not the bot re-login sector): oracle %r port %r' % (info['oracle'], info['port']))
 
 
+_MODELS: dict = {}
+
+
+def _model(r):
+    """xdbmodel replay of the side's own server bytes (recording tap)."""
+    import xdbmodel
+    if r.side not in _MODELS or _MODELS[r.side][0] is not r:
+        if not list(r.dir.glob('upstream-*.srv.jsonl')):
+            raise Diff('%s: no upstream capture to model the database from' % r.side)
+        _MODELS[r.side] = (r, xdbmodel.replay(r.dir))
+    return _MODELS[r.side][1]
+
+
+@check('xdb-own-server', 'xdb', 'per side, for EVERY sector: the database holds exactly what that side\'s own game server showed (tests/harness/xdbmodel.py replays the side\'s server bytes from the recording tap through an independent model of the original\'s extractor): warps, explored, density/anomaly/navhaz wherever a density scan showed them, port name/class/products/percentages/amounts, fighters, mines, planets, traders, ships, beacon, constellation, time stamps set or not; sectors the server never described blank; header StarDock/Alpha Centauri/Rylos and port-CIM stamp')
+def _xdb_own(o, p):
+    import xdbmodel
+    msgs = []
+    for r in (o, p):
+        diffs = xdbmodel.compare(_model(r), _xdb(r))
+        if diffs:
+            msgs.append('%s: %d field(s) differ from what its own game server showed (sector, field, server says, database holds):\n  %s' % (
+                r.side, len(diffs), '\n  '.join('%s %s: %r / %r' % d for d in diffs[:25])))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+
+
+@check('xdb-same-server-data', 'xdb', 'every sector whose server-shown data (xdbmodel observations: display lines, density rows, port reports, CIM rows, plotted warps) was the same on both sides: every stored field equal across sides, sector variables included (time stamps only set / not set)')
+def _xdb_same(o, p):
+    import xdbmodel
+    do, dp = _xdb(o), _xdb(p)
+    mo, mp = _model(o), _model(p)
+    msgs, same = [], 0
+    for a, b in zip(do['sectors'], dp['sectors']):
+        i = a['index']
+        if xdbmodel.observations(mo, i) != xdbmodel.observations(mp, i):
+            continue
+        same += 1
+        fa, fb = xdbmodel.flat(xdbmodel.canon_db(a)), xdbmodel.flat(xdbmodel.canon_db(b))
+        fa['vars'], fb['vars'] = a['vars'], b['vars']
+        dd = {k: (fa[k], fb[k]) for k in fa if fa[k] != fb[k]}
+        if dd:
+            msgs.append('sector %d: %s' % (i, json.dumps(dd)[:300]))
+    if same < 900:
+        msgs.append('only %d sectors had the same server data on both sides (expected nearly all of 1000)' % same)
+    if msgs:
+        raise Diff('\n'.join(msgs[:30]))
+
+
 def _file(r, *cands):
     for rel in cands:
         f = r.dir / 'data' / rel
@@ -664,7 +744,7 @@ def _cfg(o, p):
         raise Diff(C.udiff(a, b))
 
 
-@check('files-log', 'files', 'proxy log (logs/<date> test.log): the connection preamble up to "Telnet connection detected", and the character-creation dialogue (shape). The log stops when the first pack script runs `logging off`, so nothing later is logged on either side')
+@check('files-log', 'files', 'proxy log (logs/<date> test.log): the connection preamble up to "Telnet connection detected", and the character-creation dialogue (shape); the whole log is compared in files-log-whole and, per side, against the side\'s own server in files-log-own-server')
 def _log(o, p):
     def log(r):
         fs = sorted((r.dir / 'data' / 'logs').glob('*.log')) if (r.dir / 'data' / 'logs').exists() else []
@@ -692,6 +772,327 @@ def _log(o, p):
         msgs.append('log character-creation section differs (%d vs %d chars):\n%s' % (len(to), len(tp), C.udiff(to, tp)))
     if msgs:
         raise Diff('\n'.join(msgs))
+
+
+# ---------------------------------------------------------------------------------------------------------
+# each side against what its OWN game server sent (recording tap): what a cross-side normalisation hides is
+# verified per side here
+# ---------------------------------------------------------------------------------------------------------
+_SRV: dict = {}
+
+
+def _server(r):
+    """(text, set of lines): the side's s2p bytes per connection through tnclient.to_text (as the terminal text)."""
+    from tnclient import to_text
+    if r.side not in _SRV or _SRV[r.side][0] is not r:
+        parts = []
+        for f in sorted(r.dir.glob('upstream-*.srv.jsonl')):
+            b = bytearray()
+            for ln in f.read_text().splitlines()[1:]:
+                e = json.loads(ln)
+                if e.get('dir') == 's2p' and e.get('hex'):
+                    b += bytes.fromhex(e['hex'])
+            parts.append(to_text(bytes(b)))
+        t = '\n'.join(parts)
+        _SRV[r.side] = (r, t, set(t.split('\n')))
+    return _SRV[r.side][1], _SRV[r.side][2]
+
+
+GAME_STEPS = ('login', 'display_', 'plot_', 'walk1_', 'walk2_', 'scan_', 'cim_', 'computer_', 'port_report_', 'side_',
+              'ship_info', 'game_V', 'quit_game', 'relogin_after_zbot')
+PROXY_MSG = re.compile(r'^(Attempting to connect to: \S+ \(\d+\)|Connection accepted\. \(.*\)|Connection lost\. \(.*\)|'
+                       r'Telnet connection detected\.|Script terminated: \S.*)$')
+C.NORMS['PROXY_MSG'] = ('game-text-from-own-server: lines the proxy itself prints into the game stream ("Attempting to '
+                        'connect to", "Connection accepted/lost (time)", "Telnet connection detected.", "Script terminated: '
+                        '<file>") are not server text; the line after such a message may be the rest of the server line it '
+                        'interrupted; counted')
+
+
+def _from_server(r, nm, text, lines):
+    """Lines of a step text that are not server text: every line must be a line the server sent (the first may be the
+    end of one, the last the beginning of one, a line next to a proxy message a piece of one)."""
+    srv, S = _server(r)
+    L = text.split('\n')
+    bad = []
+    for i, ln in enumerate(L):
+        if ln == '':
+            continue
+        if PROXY_MSG.match(ln):
+            C.hit('PROXY_MSG')
+            continue
+        prev = next((L[k] for k in range(i - 1, -1, -1) if L[k] != ''), None)
+        nxt = next((L[k] for k in range(i + 1, len(L)) if L[k] != ''), None)
+        first, last = i == 0 or (prev is not None and PROXY_MSG.match(prev)), i == len(L) - 1 or (nxt is not None and PROXY_MSG.match(nxt))
+        if ln in S:
+            continue
+        if first and last and ln in srv:
+            continue
+        if first and not last and any(x.endswith(ln) for x in S):
+            continue
+        if last and not first and any(x.startswith(ln) for x in S):
+            continue
+        bad.append('%s %s line %d: %r' % (r.side, nm, i, ln[:160]))
+    return bad
+
+
+@check('game-text-from-own-server', 'own-server', 'per side, every line the terminal showed during the in-game steps (login, walks, displays, plots, port reports, CIM, computer, ship info, V screen, re-login, quit) is a line that side\'s own game server sent (recording tap), apart from the proxy\'s own connection/script messages (PROXY_MSG): what the cross-side comparison masks there (TURNS, PORT_REGEN, SHAPE, START, VISITED_MARK, the plotted path) is verified against the side\'s own server')
+def _game_text(o, p):
+    bad = []
+    for r in (o, p):
+        if not list(r.dir.glob('upstream-*.srv.jsonl')):
+            raise Diff('%s: no upstream capture' % r.side)
+        for s in r.steps:
+            if s['name'].startswith(GAME_STEPS) and not s.get('skipped'):
+                bad += _from_server(r, s['name'], s['text'], None)
+    if bad:
+        raise Diff('%d terminal line(s) of in-game steps are not what the side\'s own server sent:\n  %s' % (len(bad), '\n  '.join(bad[:30])))
+
+
+@check('explore-walk-path-own-server', 'own-server', 'per side: the course shown by plot_start_to_1 is the course the side\'s own server plotted and the path the walk followed (facts.path_to_1), from the start sector to 1; the walk keys sent upstream are exactly M<hop> for each hop')
+def _walk_path(o, p):
+    import livelib
+    msgs = []
+    for r in (o, p):
+        s = r.step('plot_start_to_1')
+        path = r.facts.get('path_to_1') or []
+        try:
+            shown = livelib.parse_path(s['text']) if s else None
+        except livelib.StepFailed as e:
+            shown = 'unparsable: %s' % e
+        srv, _ = _server(r)
+        m = list(re.finditer(r'The shortest path \([^)]*\) from sector %s to sector 1 is:\s*\n(.*?)(?:\n\s*\n|\Z)' % r.facts.get('start_sector'), srv, re.S))
+        served = [int(x) for x in re.findall(r'\d+', m[0].group(1))] if m else None
+        if not path or shown != path or served != path or path[0] != r.facts.get('start_sector') or path[-1] != 1:
+            msgs.append('%s: plotted (terminal) %s, plotted (own server) %s, walked %s, start %s' % (r.side, shown, served, path, r.facts.get('start_sector')))
+        walk = b''.join(b'M%d\r' % h for h in path[1:])
+        if _p2s_stream(r).count(walk) != 1:
+            msgs.append('%s: the walk keys %r were not sent upstream exactly once' % (r.side, walk))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+
+
+def _p2s_stream(r) -> bytes:
+    out = bytearray()
+    for f in sorted(r.dir.glob('upstream-*.srv.jsonl')):
+        for ln in f.read_text().splitlines()[1:]:
+            e = json.loads(ln)
+            if e.get('dir') == 'p2s' and e.get('hex'):
+                out += bytes.fromhex(e['hex'])
+        out += b'<NEXT CONNECTION>'
+    return bytes(out)
+
+
+C.NORMS['START_WALK'] = ('upstream-whole-session: the keys of the start walk ("M<hop>\\r" for each hop of the side\'s own '
+                         'plotted course from its random start sector to 1, facts.path_to_1) are replaced by <WALK> once per '
+                         'side; the path itself is checked in explore-walk-path-own-server')
+
+
+@check('upstream-whole-session', 'upstream', 'every byte each proxy sent to the game over the whole session (all connections, telnet negotiation included), in order, from the recording tap: identical apart from the start walk (START_WALK); the harness types the same keys on both sides and the scripts send the same')
+def _upstream_all(o, p):
+    def norm(r):
+        s = _p2s_stream(r)
+        walk = b''.join(b'M%d\r' % h for h in (r.facts.get('path_to_1') or [])[1:])
+        if walk and walk in s:
+            s = s.replace(walk, b'<WALK>', 1)
+            C.hit('START_WALK')
+        return s
+    a, b = norm(o), norm(p)
+    if not a or not b:
+        raise Diff('no upstream capture: oracle %d bytes, port %d bytes' % (len(a), len(b)))
+    if a != b:
+        i = next((k for k in range(min(len(a), len(b))) if a[k] != b[k]), min(len(a), len(b)))
+        raise Diff('bytes sent to the game differ: oracle %d, port %d bytes; first difference at %d\n  oracle: %r\n  port:   %r' % (
+            len(a), len(b), i, a[max(0, i - 80):i + 80], b[max(0, i - 80):i + 80]))
+
+
+# ---- the session log ---------------------------------------------------------------------------------------
+_LOG_CLOCK = re.compile(rb'\((\d{1,2}/\d{1,2}/\d{4} \d{1,2}:\d{2}:\d{2} [AP]M)\)')
+
+
+def _log_file(r):
+    d = r.dir / 'data' / 'logs'
+    fs = sorted(d.glob('*.log')) if d.exists() else []
+    return fs[0] if fs else None
+
+
+def _log_from_server(r) -> bytes:
+    """What the original writes into logs/<date> <db>.log for this side's server bytes (seen in the oracle's log of
+    every recorded run): per connection CRLF CRLF, 80 dashes, CRLF, "Connection accepted. (<clock>)" CRLF, the server
+    bytes with NULs removed and ANSI stripped the way TWXProcess.StripANSI does (bells too), IAC bytes written as '~',
+    then CRLF "Connection lost. (<clock>)"."""
+    import xdbmodel
+    m = xdbmodel.Model()
+    out = bytearray()
+    for f in sorted(r.dir.glob('upstream-*.srv.jsonl')):
+        body = []
+        for ln in f.read_text().splitlines()[1:]:
+            e = json.loads(ln)
+            if e.get('dir') == 's2p' and e.get('hex'):
+                body.append(m.strip_ansi(bytes.fromhex(e['hex']).replace(b'\x00', b'').decode('latin-1')).encode('latin-1'))
+        out += b'\r\n\r\n' + b'-' * 80 + b'\r\nConnection accepted. (<CLOCK>)\r\n' + b''.join(body).replace(b'\xff', b'~') + \
+            b'\r\nConnection lost. (<CLOCK>)'
+    return bytes(out)
+
+
+C.NORMS['LOG_CLOCK'] = 'files-log-own-server: the wall-clock stamp of the log\'s "Connection accepted. (...)" / "Connection lost. (...)" lines'
+
+
+@check('files-log-own-server', 'files', 'per side: the session log (logs/<date> test.log) is exactly the side\'s own server bytes as the original logs them (connection header and footer, ANSI stripped, IAC as ~), whole session, byte for byte (LOG_CLOCK)')
+def _log_own(o, p):
+    import difflib
+    msgs = []
+    for r in (o, p):
+        f = _log_file(r)
+        if not f:
+            msgs.append('%s: no log file' % r.side)
+            continue
+        have, n = _LOG_CLOCK.subn(b'(<CLOCK>)', f.read_bytes())
+        C.hit('LOG_CLOCK', n)
+        want = _log_from_server(r)
+        if have == want:
+            continue
+        a, b = want.decode('cp437').split('\n'), have.decode('cp437').split('\n')
+        ops = [x for x in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if x[0] != 'equal']
+        det = ['  %s: server sent %r / log holds %r' % (x[0], '\n'.join(a[x[1]:x[2]])[:400], '\n'.join(b[x[3]:x[4]])[:400]) for x in ops[:6]]
+        msgs.append('%s: the log differs from what its own server sent (%d vs %d bytes, %d places):\n%s' % (
+            r.side, len(want), len(have), len(ops), C.norm_common('\n'.join(det))))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+
+
+_LOG_ANIM = re.compile(r'(?m)^(?:│[█ ]*│)+ *\n')
+C.NORMS['LOG_WARP_ANIM'] = ('files-log: the warp animation frames (WARP_ANIM) are written into the log without the cursor '
+                            'movement that separates them on the terminal, so several "│███  │" boxes form one line: such lines '
+                            'are removed (blank-line runs then collapse as for WARP_ANIM)')
+
+
+def _log_regions(r):
+    """The whole log as terminal text (tnclient.to_text), cut into the regions the terminal comparison treats alike:
+    pre (up to the character creation: equal), login (character creation: SHAPE), walk (start walk to sector 1:
+    start dependent, per side only: files-log-own-server, explore-walk-path-own-server), mid (sector 1 to the bot's
+    re-login: equal after START and CIM COMMON_ROWS), relogin (the re-login's character creation: SHAPE) and tail
+    (RELOGIN)."""
+    from tnclient import to_text
+    f = _log_file(r)
+    raw = f.read_bytes()
+    t = to_text(raw)
+    a = t.find('start a new character')
+    b = t.find('Command [TL=00:00:00]:[1] ', a)
+    c = t.find('start a new character', b) if b >= 0 else -1
+    e = t.find('Command [TL=', c) if c >= 0 else -1
+    if a < 0 or b < 0:
+        return None
+    # DUP_PROMPT evidence in the log: the game's CR ESC[K before a live event is a lone CR once ANSI is stripped
+    log_t = re.sub(rb'\r(?!\n)', b'\r\x1b[K', raw)
+    out = {}
+    C.redraw_context(log_t, r.side)
+    _npc_evidence(r.side)
+    try:
+        out['pre'] = C.normalise(t[:a])
+        out['login'] = C.shape(t[a:t.find('Command [TL=', a)], r.facts.get('start_sector'))
+        mid = t[b:c] if c > 0 else t[b:]
+        mid, n = _LOG_ANIM.subn('', mid)
+        C.hit('LOG_WARP_ANIM', n)
+        if n:
+            mid = re.sub(r'\n{3,}', '\n\n', mid)
+        mid = C.sub_sector(C.normalise(mid), r.facts.get('start_sector'), '<START>')
+        out['mid'] = mid
+        if c > 0 and e > c:
+            out['relogin'] = C.shape(t[c:e], r.facts.get('relogin_sector'))
+            out['tail'] = C.sub_sector(C.normalise(t[e:]), r.facts.get('relogin_sector'), '<RELOGIN>')
+    finally:
+        C.redraw_context(None)
+        C.npc_context(None)
+    return out
+
+
+@check('files-log-whole', 'files', 'the whole session log, oracle vs port, with the terminal\'s normalisations: before the character creation equal; character creation and the bot\'s re-login by SHAPE; from the arrival at sector 1 on equal after START/RELOGIN, CIM rows of sectors both visited (COMMON_ROWS) and LOG_WARP_ANIM; the start walk itself only per side (files-log-own-server)')
+def _log_whole(o, p):
+    ro, rp = _log_regions(o), _log_regions(p)
+    if ro is None or rp is None:
+        raise Diff('log without the expected structure (character creation, arrival at sector 1): oracle %s, port %s' % (ro is not None, rp is not None))
+    common = _common_sectors(o, p)
+
+    def rows(t):
+        out = []
+        for ln in t.split('\n'):
+            m = re.match(r'\s*(\d+)\s+\S', ln)
+            if m and re.fullmatch(r'[\s\d%-]+', ln):
+                if int(m.group(1)) not in common:
+                    continue
+                ln = C.cim_amounts(' '.join(ln.split()))
+            out.append(ln)
+        C.hit('COMMON_ROWS')
+        return '\n'.join(out)
+    for x in (ro, rp):
+        x['mid'] = rows(x['mid'])
+    msgs = []
+    for k in ('pre', 'login', 'mid', 'relogin', 'tail'):
+        if ro.get(k) != rp.get(k):
+            msgs.append('log region %s differs:\n%s' % (k, C.udiff(ro.get(k) or '', rp.get(k) or '', limit=40)))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+
+
+# ---- settings files after the proxy exited (`$` `x`, stage exit) ------------------------------------------------
+C.NORMS['STARTUP_SCRIPTS_GARBAGE'] = ('TWX2401.dat: the original under Wine streams TModGUI.StartupScripts from freed memory at '
+                                      '`$ x` and so may write a garbage "StartupScripts.Strings" list; the port clears the field '
+                                      'and never writes it (docs/decisions.md 2026-11-28, docs/file-formats.md 4.6): that one '
+                                      'property, on the oracle side only, in TModGUI, is not compared; counted')
+
+
+def _settings(r):
+    import settingsfile
+    f = r.dir / 'data' / 'TWX2401.dat'
+    return settingsfile.parse(f.read_bytes()) if f.exists() else None
+
+
+@check('files-settings-dat', 'files', 'TWX2401.dat written when the proxy exited (`$` `x`): file size field and checksum valid, the same modules in the same order with the same properties in the same order and the same values on both sides (STARTUP_SCRIPTS_GARBAGE); the bytes identical whenever the original wrote no garbage list')
+def _settings_dat(o, p):
+    so, sp = _settings(o), _settings(p)
+    if so is None or sp is None:
+        raise Diff('TWX2401.dat: oracle %s, port %s' % (so is not None, sp is not None))
+    msgs = []
+    for r, s in (('oracle', so), ('port', sp)):
+        if not s['size_ok'] or not s['checksum_ok'] or s['error']:
+            msgs.append('%s: size ok %s, checksum ok %s, parse error %s' % (r, s['size_ok'], s['checksum_ok'], s['error']))
+    mo = []
+    for cls, props in so['modules']:
+        keep = []
+        for k, v in props:
+            if cls == 'TModGUI' and k == 'StartupScripts.Strings':
+                C.hit('STARTUP_SCRIPTS_GARBAGE')
+                continue
+            keep.append((k, v))
+        mo.append((cls, keep))
+    mp = sp['modules']
+    if [c for c, _ in mo] != [c for c, _ in mp]:
+        msgs.append('modules: oracle %s, port %s' % ([c for c, _ in mo], [c for c, _ in mp]))
+    for (ca, pa), (cb, pb) in zip(mo, mp):
+        if pa != pb:
+            da, db = dict(pa), dict(pb)
+            det = ['%s.%s: oracle %r, port %r' % (ca, k, da.get(k), db.get(k)) for k in list(da) + [k for k in db if k not in da] if da.get(k) != db.get(k)]
+            if [k for k, _ in pa] != [k for k, _ in pb]:
+                det.append('%s property order: oracle %s, port %s' % (ca, [k for k, _ in pa], [k for k, _ in pb]))
+            msgs.append('; '.join(det))
+    if not msgs and not any(k == 'StartupScripts.Strings' for c, ps in so['modules'] for k, _ in ps):
+        if (o.dir / 'data' / 'TWX2401.dat').read_bytes() != (p.dir / 'data' / 'TWX2401.dat').read_bytes():
+            msgs.append('same fields but different bytes')
+    if msgs:
+        raise Diff('\n'.join(msgs))
+
+
+@check('files-twxp-cfg', 'files', 'twxp.cfg after the proxy exited: the same sections with the same keys in the same order and the same values, and the same bytes')
+def _twxp_cfg(o, p):
+    fo, fp = o.dir / 'data' / 'twxp.cfg', p.dir / 'data' / 'twxp.cfg'
+    if not fo.exists() or not fp.exists():
+        raise Diff('twxp.cfg: oracle %s, port %s' % (fo.exists(), fp.exists()))
+    a, b = fo.read_bytes(), fp.read_bytes()
+    if a != b:
+        raise Diff('twxp.cfg differs (%d vs %d bytes):\n%s' % (len(a), len(b), C.udiff(a.decode('latin-1').replace('\r', ''), b.decode('latin-1').replace('\r', ''))))
+
+
+CHECKS.append(('exit', 'quit', '`$` `x`: the proxy says goodbye and closes the connection; text equal', lambda o, p: cmp_step(o, p, 'proxy_exit')))
 
 
 # ---------------------------------------------------------------------------------------------------------
