@@ -1,0 +1,79 @@
+name: gui-windows
+# T8 screenshots on a native Windows desktop: the port's twxproxy.exe (cross-built in the
+# toolchain image) and the original 2.7.00a (oracle/TWXP27-2.7.00a.msi) through the same
+# session as tests/gui/gui_session.sh, with the same screenshot ids (ci/gui/run-gui.ps1).
+on:
+  push:
+    branches: [ci/gui-windows]
+  workflow_dispatch:
+concurrency:
+  group: gui-windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Cross-build twxproxy.exe (win64, LCL win32)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build twx/toolchain (layer cache in the GHA cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/toolchain
+          load: true
+          tags: twx/toolchain
+          cache-from: type=gha,scope=toolchain
+          cache-to: type=gha,scope=toolchain,mode=max
+      - name: make -f build-gui.mk win64
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD":/work -w /work twx/toolchain \
+            make -f build-gui.mk win64
+          ls -l out/bin/win64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: twxproxy-win64
+          path: out/bin/win64/twxproxy.exe
+          if-no-files-found: error
+
+  shots:
+    name: Screenshots (port and original)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: twxproxy-win64
+          path: ${{ runner.temp }}\bin
+      - name: Extract MSI (original 2.7.00a)
+        id: x
+        shell: powershell
+        run: ci\gui\extract-msi.ps1 -Msi 'oracle/TWXP27-2.7.00a.msi' -Target "$env:RUNNER_TEMP\twx" -Md5 '7bd9b86e37974398658a0231f117e500'
+      - name: Port session
+        continue-on-error: true
+        shell: powershell
+        run: ci\gui\run-gui.ps1 -Mode port -Exe "$env:RUNNER_TEMP\bin\twxproxy.exe" -ProgDir "$env:RUNNER_TEMP\prog-port" -Out "$env:RUNNER_TEMP\shots\port" -Repo .
+      - name: Original session
+        continue-on-error: true
+        shell: powershell
+        run: ci\gui\run-gui.ps1 -Mode original -Exe '${{ steps.x.outputs.progdir }}\twxp.exe' -ExtraDir '${{ steps.x.outputs.progdir }}' -ProgDir "$env:RUNNER_TEMP\prog-orig" -Out "$env:RUNNER_TEMP\shots\original" -Repo .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-port
+          path: ${{ runner.temp }}\shots\port
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-original
+          path: ${{ runner.temp }}\shots\original
+          if-no-files-found: warn
