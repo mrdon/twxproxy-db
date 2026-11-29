@@ -141,6 +141,8 @@ check:
 	  "$(TEST_HEAP_BIN) --suite=TTestGlobals" \
 	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1" \
 	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc-lite$(TX) --out $(OUT)/t1-lite" \
+	  "$(PY) -m unittest discover -s tests/lint" \
+	  "$(PY) tests/lint/check_not_ported.py" \
 	  "$(PY) tests/traps/collation/gen_tables.py --check" \
 	  "$(PY) tests/traps/collation/check_routing.py" \
 	  "$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)" \

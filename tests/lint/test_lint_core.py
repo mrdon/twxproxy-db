@@ -32,7 +32,7 @@ class FixtureTests(unittest.TestCase):
         cls.f, cls.n = L.run(FIX)
 
     def test_file_count(self):
-        self.assertEqual(self.n, 11)      # 7 core + 1 plat unit, 3 followed includes
+        self.assertEqual(self.n, 13)      # 8 core + 1 plat unit + 1 app program, 3 followed includes
 
     def test_rule_a_parser(self):
         # comments/strings are ignored; IFDEF'd Messages, implementation-section ExtCtrls and Wrong's Windows count
@@ -102,10 +102,22 @@ class FixtureTests(unittest.TestCase):
         for ln in (41, 42, 43, 44, 46):
             self.assertIn(ln, lines, ln)
 
+    def test_rule_c_former_blind_spots(self):
+        # Dos.FSearch (a unit-qualified call) and CopyFile/MoveFile (Windows API names) were missed once
+        got = by(self.f, "C", "Blind.pas")
+        self.assertEqual(got, [(11, "FSearch"), (12, "FSearch"), (13, "CopyFile"), (14, "MoveFile")])
+
+    def test_headless_apps_linted_like_core(self):
+        app = [(f["rule"], f["line"], f["what"]) for f in self.f if f["file"] == "apps/twxpd/twxpd.lpr"]
+        self.assertEqual(sorted(app), [("A", 4, "Forms"), ("C", 6, "FileExists")])
+        # the GUI program (apps/twxproxy) and gui/ are out of scope
+        self.assertFalse([f for f in self.f if f["file"].startswith(("apps/twxproxy/", "gui/"))])
+
     def test_file_ok_markers_listed(self):
         _, _, mk = L.run(FIX, True)
         got = {(m["file"], m["line"]) for m in mk}
-        self.assertEqual(got, {("core/Part2.inc", 3), ("core/Raw.pas", 38), ("core/Tricky.pas", 46)})
+        self.assertEqual(got, {("core/Part2.inc", 3), ("core/Raw.pas", 38), ("core/Tricky.pas", 46),
+                               ("apps/twxpd/twxpd.lpr", 10)})
         self.assertTrue(all(m["reason"] for m in mk))
 
     def test_baseline_roundtrip(self):
