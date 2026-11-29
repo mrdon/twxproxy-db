@@ -647,9 +647,31 @@ end;
 {$ELSE}
 procedure InstallSignals;
 begin
-  // Windows: Ctrl+C ends the process (the original had no console); $ X is the clean exit
+  // Windows: Ctrl+C ends the process (the original had no console); $ X is the clean exit. Every
+  // console control event is reported on stderr first.
+  ReportConsoleControlEvents('twxpd');
 end;
 {$ENDIF}
+
+// every non-zero exit says why on stderr: Halt(N) and run-time errors (ErrorAddr) pass through here;
+// an unhandled exception is reported where the main program catches it
+var
+  PrevExitProc: CodePointer;
+
+procedure ReportExit;
+begin
+  ExitProc := PrevExitProc;
+  if (ExitCode <> 0) then
+  try
+    if (ErrorAddr <> nil) then
+      WriteLn(StdErr, 'twxpd: run-time error ', ExitCode, ' at $', HexStr(ErrorAddr), ': exiting with code ', ExitCode)
+    else
+      WriteLn(StdErr, 'twxpd: exiting with code ', ExitCode);
+    Flush(StdErr);
+    IOResult;
+  except
+  end;
+end;
 
 // --------------------------------------------------------------------------------- selftest
 
@@ -722,6 +744,8 @@ var
 begin
   // `twxpd --resolve NAME`: the host name lookup helper of TWXNet (internal; it exits here)
   HandleResolverMode;
+  PrevExitProc := ExitProc;
+  ExitProc := @ReportExit;
   if (ParamCount = 1) and (ParamStr(1) = '--version') then
   begin
     WriteLn('twxpd: ' + ProductIdentity + ', headless');
@@ -814,8 +838,18 @@ begin
   CreateConfig();
 
   try
-    // TWXP.dpr: repeat Application.HandleMessage until Application.Terminated
-    EventLoop.Run;
+    try
+      // TWXP.dpr: repeat Application.HandleMessage until Application.Terminated
+      EventLoop.Run;
+    except
+      // the loop reports what its handlers raise (HandleLoopException); this is the loop itself
+      on E: Exception do
+      begin
+        WriteLn(StdErr, 'twxpd: unhandled exception (' + E.ClassName + '): ' + E.Message);
+        Flush(StdErr);
+        ExitCode := 1;
+      end;
+    end;
   finally
     FinaliseProgram;
   end;
