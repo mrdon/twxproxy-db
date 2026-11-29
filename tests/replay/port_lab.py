@@ -99,9 +99,12 @@ def inner(a):
     log = open(out / 'inner.log', 'w')
     res = {'target': a.target}
 
-    fake = subprocess.Popen([sys.executable, '-u', str(HERE / 'fake_server.py'), '--listen', '0.0.0.0:23',
-                             '--recording', a.srv, '--out', str(out), '--policy', 'coalesce', '--once'],
-                            stdout=log, stderr=subprocess.STDOUT)
+    fcmd = [sys.executable, '-u', str(HERE / 'fake_server.py'), '--listen', '0.0.0.0:23',
+            '--recording', a.srv, '--out', str(out), '--policy', 'coalesce', '--once']
+    if a.fake_delay_ms:   # ordering experiments only (delay_fake_server.py)
+        fcmd[2] = str(HERE / 'delay_fake_server.py')
+        fcmd += ['--delay-ms', str(a.fake_delay_ms)] + sum((['--delay-seq', str(q)] for q in a.fake_delay_seq), [])
+    fake = subprocess.Popen(fcmd, stdout=log, stderr=subprocess.STDOUT)
     args = ['--dir', None, '--db', 'test', '--create', '--server-host', 'gameserver', '--server-port', '23',
             '--listen-port', str(LISTEN_PORT), '--sectors', '1000', '--accept-external',
             '--external-address', EXTERNAL]
@@ -210,7 +213,7 @@ def rel(p):
     return '/work/' + os.path.relpath(p, REPO)
 
 
-def run_one(target, name, s, outdir, clock, key_timeout, bin_root):
+def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=0.0, fake_delay_seq=()):
     cname = 'twxp2-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
@@ -220,6 +223,8 @@ def run_one(target, name, s, outdir, clock, key_timeout, bin_root):
            '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]
     if s['inject']:
         cmd += ['--inject', rel(s['inject'])]
+    if fake_delay_ms:
+        cmd += ['--fake-delay-ms', str(fake_delay_ms)] + sum((['--fake-delay-seq', str(q)] for q in fake_delay_seq), [])
     for sc in s['scripts']:
         cmd += ['--script', sc]
     outdir.mkdir(parents=True, exist_ok=True)
@@ -287,6 +292,8 @@ def main():
     i.add_argument('--start-timeout', type=float, default=60.0)
     i.add_argument('--chown')
     i.add_argument('--bin-root', default=str(REPO), help='tree whose out/bin holds twxpd')
+    i.add_argument('--fake-delay-ms', type=float, default=0.0)
+    i.add_argument('--fake-delay-seq', type=int, action='append', default=[])
     r = sub.add_parser('run')
     r.add_argument('--target', action='append', choices=['linux', 'win64'])
     r.add_argument('--fixtures', default=str(REPO / 'fixtures' / 'golden' / 'replay'))
@@ -296,6 +303,9 @@ def main():
     r.add_argument('--key-timeout', type=float, default=60.0)
     r.add_argument('--out', default=str(REPO / 'out' / 'replay-port'))
     r.add_argument('--bin-root', default=str(REPO), help='tree (under the repo) whose out/bin holds twxpd')
+    r.add_argument('--fake-delay-ms', type=float, default=0.0,
+                   help='experiments only: delay server replies (delay_fake_server.py); never for the goldens')
+    r.add_argument('--fake-delay-seq', type=int, action='append', default=[])
     r.add_argument('sessions', nargs='*')
     a = ap.parse_args()
     if a.cmd == 'inner':
@@ -311,7 +321,7 @@ def main():
     for t in targets:
         for name, s in found:
             outdir = Path(a.out) / t / name
-            res = run_one(t, name, s, outdir, a.clock, a.key_timeout, a.bin_root)
+            res = run_one(t, name, s, outdir, a.clock, a.key_timeout, a.bin_root, a.fake_delay_ms, a.fake_delay_seq)
             rows = compare(s, outdir)
             st = 'fake=%s drive=%s rc=%s %.1fs' % (res.get('fake', {}).get('status'), res.get('drive', {}).get('status'),
                                                   res.get('proxy_rc'), res.get('wall_s', 0))
