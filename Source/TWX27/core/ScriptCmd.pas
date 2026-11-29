@@ -66,7 +66,8 @@ uses
   StrUtils,
   DateUtils,
   Math,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended; // port: script decimals are the original's x87 Extended, in software
 
 const
   SCSectorParameterError = 'Sector parameter name cannot be longer than 10 characters';
@@ -88,15 +89,15 @@ var
   // EP - To speed up Float -> String and String -> Float conversions - Set with cmdSetPrecision
   SetPrecision : Integer = 0;
   LastPrecision : Integer = 0;
-  LastMultiplier : Extended = 1;
-  MaxFloatVariance : Extended = 0; // EP: Effectively half of the next decimal beyond Precision, aka Epsilon
+  LastMultiplier : TX80 = (Mant: QWord($8000000000000000); SE: $3FFF); // 1 (was Extended)
+  MaxFloatVariance : TX80 = (Mant: 0; SE: 0); // EP: Effectively half of the next decimal beyond Precision, aka Epsilon
 
   // MB - Vars to hold data passed to library commands.
   LibParams : array of TCmdParam;
   LibSubspace, LibSilent, LibMultiLine : Boolean;
   LibMessage : String;
 
-function RaiseToPower(const Value : Extended; const Power : Integer) : Extended;
+function RaiseToPower(const Value : TX80; const Power : Integer) : TX80;
 var
   I : Integer;
 begin
@@ -117,7 +118,7 @@ begin
   begin
     LastPrecision := Precision;
     LastMultiplier := RaiseToPower(10, Precision);
-    MaxFloatVariance := 0.5 / LastMultiplier;
+    MaxFloatVariance := XHalf / LastMultiplier;
   end;
 end;
 (*
@@ -132,18 +133,18 @@ begin
   end;
 end;
 *)
-function NearEqual(const F1, F2 : Extended; Precision : Integer) : Boolean; // Using a default parameter
+function NearEqual(const F1, F2 : TX80; Precision : Integer) : Boolean; // Using a default parameter
 begin
   // This is to compare floating point numbers for equality
   // An absolute difference of <= (0.5 / 10^Precision) will be considered equal
   UpdatePrecision(Precision);
-  Result := Abs(F1 - F2) <= MaxFloatVariance;
+  Result := XAbs(F1 - F2) <= MaxFloatVariance;
 end;
 
-procedure UpdateParam(Param : TCmdParam; const Value : Extended; const Precision : Integer);
+procedure UpdateParam(Param : TCmdParam; const Value : TX80; const Precision : Integer);
 begin
   if Precision = 0 then
-    Param.DecValue := Int(Value)
+    Param.DecValue := XInt(Value)
   else
     Param.DecValue := Value;
 
@@ -153,7 +154,7 @@ end;
 procedure ConvertToNumber(const S : string; var N : Integer);
 begin
   try
-    N := Round(StrToFloat(S));
+    N := Integer(XRound(XStrToFloat(S))); // Delphi keeps the low 32 bits of Round's Int64
   except
     raise EScriptError.Create('''' + S + ''' is not a number');
   end;
@@ -222,7 +223,7 @@ end; }
 function CmdAdd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: add var <value>
   // add a value to a variable
@@ -277,7 +278,7 @@ begin
   //if (Params[0].Value <> '1') then
   //  TScript(Script).GotoLabel(Params[1].Value);
   //if NearEqual(Params[0].DecValue, 1, 1) then // Calling NearEqual calls UpdatePrecision and breaks things
-  if (Params[0].DecValue = 1) or (Round(Params[0].DecValue) = 1) then // Should short-circuit
+  if (Params[0].DecValue = 1) or (XRound(Params[0].DecValue) = 1) then // Should short-circuit
 
   else
     TScript(Script).GotoLabel(Params[1].Value);
@@ -439,7 +440,7 @@ end;
 function CmdDivide(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: divide var <value>
   // divide variable by a value
@@ -772,7 +773,7 @@ begin
       //Params[1].Value := FloatToStrF(Params[0].DecValue, ffCurrency, TScript(Script).DecimalPrecision, 2);
 
       // MB - IDK if this is the best way to handle this
-      Params[1].Value := '$' + FloatToStrF(Params[0].DecValue, ffNumber, 19, 2);
+      Params[1].Value := '$' + XFloatToStrF(Params[0].DecValue, ffNumber, 19, 2);
     except on E: Exception do
       // Broadcast the exception
       raise EScriptError.Create('Invalid Currency value');
@@ -781,7 +782,7 @@ begin
   if (Params[2].Value = 'NUMBER') then // (4,567.(PRECISION))
   begin
     try
-      Params[1].Value := FloatToStrF(Params[0].DecValue, ffNumber, 19, TScript(Script).DecimalPrecision); // Unsure if the 19 sig digits is ideal
+      Params[1].Value := XFloatToStrF(Params[0].DecValue, ffNumber, 19, TScript(Script).DecimalPrecision); // Unsure if the 19 sig digits is ideal
       { Alternately
       Float1 := Params[0].DecValue;
       Params[1].Value := Format('%n', [Float1]); // This command needs Precision decimals
@@ -793,7 +794,7 @@ begin
   if (Params[2].Value = 'DATETIMETOSTR') then
   begin
     try
-      Params[1].Value := DateTimeToStr(Params[0].DecValue);
+      Params[1].Value := DateTimeToStr(XToDouble(Params[0].DecValue)); // Extended -> TDateTime: FSTP m64
     except on E: Exception do
       // Broadcast the exception
       raise EScriptError.Create('Invalid DateTime value');
@@ -803,7 +804,7 @@ begin
   begin
     try
       OutVar := StrToDateTime(Params[0].Value);
-      UpdateParam(Params[1], OutVar, 15);
+      UpdateParam(Params[1], XFromDouble(OutVar), 15);
     except on E: Exception do
       raise EScriptError.Create('Invalid String value for DateTime conversion');
     end;
@@ -1814,6 +1815,7 @@ end;
 function CmdIsEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool: Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isEqual var <value1> <value2>
   // var = 1 if <value1> = <value2> else var = 0
@@ -1823,7 +1825,9 @@ begin
   begin
     try
       // The difference must be within MaxFloatVariance to be considered equal
-      Bool := Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance;
+      F1 := Params[1].DecValue;
+      F2 := Params[2].DecValue;
+      Bool := XAbs(F1 - F2) <= MaxFloatVariance;
       Params[0].SetBool(Bool);
     except on E: EScriptError do
       // Float comparison failed,
@@ -1840,11 +1844,14 @@ end;
 function CmdIsGreater(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isGreater var <value1> <value2>
   // var = 1 if <value1> > <value2> else var = 0
 
-  Bool := ((Params[1].DecValue - MaxFloatVariance) > Params[2].DecValue);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 - MaxFloatVariance) > F2);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1853,12 +1860,15 @@ end;
 function CmdIsGreaterEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isGreaterEqual var <value1> <value2>
   // var = 1 if <value1> >= <value2> else var = 0
 
-  Bool := ((Params[1].DecValue - MaxFloatVariance) >= Params[2].DecValue)
-    or (Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 - MaxFloatVariance) >= F2)
+    or (XAbs(F1 - F2) <= MaxFloatVariance);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1867,11 +1877,14 @@ end;
 function CmdIsLesser(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isLesser var <value1> <value2>
   // var = 1 if <value1> < <value2> else var = 0
 
-  Bool := ((Params[1].DecValue + MaxFloatVariance) < Params[2].DecValue);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 + MaxFloatVariance) < F2);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1880,14 +1893,17 @@ end;
 function CmdIsLesserEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isLesserEqual var <value1> <value2>
   // var = 1 if <value1> <= <value2> else var = 0
 
   // .01 <= .0099, and MaxVariance = .005 (Precision = 2), these should evaluate equal
   //Bool := (Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance;
-  Bool := ((Params[1].DecValue + MaxFloatVariance) <= Params[2].DecValue)
-    or (Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 + MaxFloatVariance) <= F2)
+    or (XAbs(F1 - F2) <= MaxFloatVariance);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1896,12 +1912,15 @@ end;
 function CmdIsNotEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isNotEqual var <value1> <value2>
   // var = 1 if <value1> <> <value2> else var = 0
 
   try
-    Bool := Abs(Params[1].DecValue - Params[2].DecValue) > MaxFloatVariance;
+    F1 := Params[1].DecValue;
+    F2 := Params[2].DecValue;
+    Bool := XAbs(F1 - F2) > MaxFloatVariance;
     Params[0].SetBool(Bool);
   except on E: EScriptError do
     // Float comparison failed, try string comparison
@@ -1914,7 +1933,7 @@ end;
 function CmdIsNumber(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 {$HINTS OFF} // Disable 'Value assigned to F is never used'
 var
-  F : Extended;
+  F : TX80;
 begin
   try
     F := Params[1].DecValue;
@@ -2164,7 +2183,7 @@ end;
 function CmdMultiply(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: multiply var <value>
   // multiply a variable by a value
@@ -2220,7 +2239,7 @@ begin
   // add spaces to the left of a variable
 
   Pad := '';
-  for I := Length(Params[0].Value) to Trunc(Params[1].DecValue - 1) do
+  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
   begin
     if(Length(Params) = 3) then
       Pad := Pad + Params[2].Value
@@ -2242,7 +2261,7 @@ begin
   // add spaces to the right of a variable
 
   Pad := '';
-  for I := Length(Params[0].Value) to Trunc(Params[1].DecValue - 1) do
+  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
   begin
     if(Length(Params) = 3) then
       Pad := Pad + Params[2].Value
@@ -2263,8 +2282,8 @@ begin
   // CMD: Center var <value> <pad>
   // add spaces to the right of a variable
 
-  j :=  Floor((Length(Params[0].Value) + 2) / 2);
-  k :=  Floor(Params[1].DecValue / 2);
+  j :=  Floor((Length(Params[0].Value) + 2) / 2); // port: native is exact here (n / 2)
+  k :=  XFloor(Params[1].DecValue / 2);
 
   Pad := '';
   for I := 0 to k - j do
@@ -2277,7 +2296,7 @@ begin
 
   S := Pad + Params[0].Value + Pad;
 
-  if(Length(S) < Params[1].DecValue) then
+  if(XFromInt64(Length(S)) < Params[1].DecValue) then
     if(Length(Params) = 3) then
       S := S + Params[2].Value
     else
@@ -2303,13 +2322,13 @@ begin
   if Length(Params[2].Value) = 1 then
     Begin
       S := '';
-      for I := 0 to Trunc(Params[1].DecValue - 1) do
+      for I := 0 to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
         S := S + Params[2].Value
     end
   else
     Begin
       C := 1;
-      for I := 0 to Trunc(Params[1].DecValue / 2 - 1) do
+      for I := 0 to Integer(XTrunc(Params[1].DecValue / 2 - 1)) do // Delphi: low 32 bits
       Begin
         L := L + Params[2].Value[C];
         R := Params[2].Value[C] + R;
@@ -2319,7 +2338,7 @@ begin
           c:= 1;
       End;
 
-      if Length(L + R) < Trunc(Params[1].DecValue) then
+      if Length(L + R) < XTrunc(Params[1].DecValue) then
         L:= L + Params[2].Value[C];
 
       S := L + R;
@@ -2503,33 +2522,33 @@ var
   F,
   Fraction,
   Point5,
-  Factor : Extended;
+  Factor : TX80;
   Precision : Integer;
   //CW : Word;
 begin
   // CMD: round var <precision>
 
   //CW := Default8087CW;
-  Set8087CW(Default8087CW);
+  XSet8087CW(XDefault8087CW); // was Set8087CW(Default8087CW)
 
   if (Length(Params) < 2) then begin
     Precision := 0;
     Factor := 1;
   end
   else begin
-    Precision := Trunc(Params[1].DecValue);
+    Precision := Integer(XTrunc(Params[1].DecValue)); // Delphi: low 32 bits
     Factor := RaiseToPower(10, Precision);
   end;
 
   F := Params[0].DecValue * Factor;
   //F := Round(F) / Factor;
-  Fraction := Frac(F);
-  Point5 := 0.5 - 1E-17; // add a little fuzz factor
+  Fraction := XFrac(F);
+  Point5 := XFromParts(QWord($FFFFFFFFFFFFFE8F), $3FFD); // 0.5 - 1E-17 as Delphi 2007 folded it (twxp.exe)
   // 1E-19
   if (Fraction >= Point5) then
-    F := (Int(F) + 1) / Factor
+    F := (XInt(F) + 1) / Factor
   else
-    F := Int(F) / Factor;
+    F := XInt(F) / Factor;
 
   UpdateParam(Params[0], F, Precision);
 
@@ -2795,11 +2814,11 @@ begin
   // EP
   LastPrecision := SetPrecision;
   SetPrecision := V1;
-  LastMultiplier := IntPower(10, SetPrecision);
+  LastMultiplier := XIntPower(10, SetPrecision);
   if SetPrecision = 0 then
     MaxFloatVariance := 0
   else
-    MaxFloatVariance := 0.5/LastMultiplier; // EP: Effectively half of the next decimal beyond Precision
+    MaxFloatVariance := XHalf/LastMultiplier; // EP: Effectively half of the next decimal beyond Precision
 
   Result := caNone;
 end;
@@ -3032,7 +3051,7 @@ end;
 function CmdSubtract(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: subtract var <value>
   // subtract a value from a variable
@@ -3293,7 +3312,7 @@ begin
     FontStyle := '';
     FontName := Params[2].Value;
     if Length(Params) > 3 then
-      FontSize := Floor(Params[3].DecValue)
+      FontSize := XFloor(Params[3].DecValue)
     else
       FontSize := 0;
 
@@ -3861,10 +3880,14 @@ begin
   // CMD: moduals var <value>
   // Get the remainder from variable divided by a value
 
-  F2 := floor(Params[1].DecValue);
+  F2 := XFloor(Params[1].DecValue);
   if (F2 = 0) then
     raise EScriptError.Create('Division by zero');
-  F1 := floor(Params[0].DecValue);
+  F1 := XFloor(Params[0].DecValue);
+  // port: IDIV faults on Low(Integer) mod -1 in the original (an "unknown" run-time error); not
+  // every target traps it
+  if (F1 = Low(Integer)) and (F2 = -1) then
+    raise EIntOverflow.Create('Integer overflow');
   UpdateParam(Params[0], F1 mod F2, TScript(Script).DecimalPrecision);
 
   Result := caNone;
@@ -4390,7 +4413,7 @@ begin
       //Params[0].Value := FormatDateTime('hh:nn:ss', Time - TTimerItem(TWXTimers[I]).Time);
       QueryPerformanceFrequency(Frequency);
       QueryPerformanceCounter(EndTime);
-      Params[0].DecValue :=  ((EndTime - TTimerItem(TWXTimers[I]).StartTime) / Frequency) * 1000;
+      Params[0].DecValue :=  ((XFromInt64(EndTime - TTimerItem(TWXTimers[I]).StartTime) / XFromInt64(Frequency)) * 1000);
       TTimerItem(TWXTimers[I]).Destroy;
       TWXTimers.Delete(I);
       break;
@@ -6072,6 +6095,7 @@ end;
 
 initialization
   SetRoundMode(rmDown); // EP - We want all floats rounded down (truncated).
+  XSetRoundMode(xrDown); // port: the same for the emulated x87 that runs script decimals
 
 finalization
   LastReadStrings.Free;

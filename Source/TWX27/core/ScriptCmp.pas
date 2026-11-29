@@ -189,7 +189,8 @@ uses
 {$ENDIF}
   Ansi,
   Encryptor,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
 type
@@ -798,7 +799,7 @@ var
   ID         : Integer;
   Found      : Boolean;
   CodeWord   : Word;
-  DecValue   : Extended;
+  DecValue   : TX80; // was Extended
 begin
   PType := 0;
 
@@ -884,7 +885,7 @@ begin
         NewVar := TVarParam.Create;
         NewVar.Name := Value;
         // EP - See if it could be a number
-        if TextToFloatDelphi(PChar(Value), DecValue) then // was SysUtils.TextToFloat
+        if XTextToFloat(PChar(Value), DecValue) then // was TextToFloat(PChar(Value), DecValue, fvExtended)
           NewVar.DecValue := DecValue;
 
         ID := FParamList.Add(NewVar);

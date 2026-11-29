@@ -32,7 +32,8 @@ uses
   Utility, // EP - Need to check if this is necessary
   SysUtils,
   Classes,
-  Math; // EP - For StringToFloat / FloatToInt conversions
+  Math, // EP - For StringToFloat / FloatToInt conversions
+  TWXExtended; // port: script decimals are the original's x87 Extended, in software
 
 type
   TCmdParam = class;
@@ -50,15 +51,15 @@ type
   TCmdParam = class(TObject)
   protected
     FStrValue     : string;
-    FDecValue     : Extended;
+    FDecValue     : TX80; // was Extended
     FSigDigits    : Byte;
     FIsNumeric    : Boolean;
     FNumChanged   : Boolean;
     FIsTemporary  : Boolean;
     procedure SetStrValue(S : string);
     function GetStrValue : string;
-    procedure SetDecValue(E : Extended);
-    function GetDecValue : Extended;
+    procedure SetDecValue(E : TX80);
+    function GetDecValue : TX80;
 
   public
     constructor Create; virtual;
@@ -66,7 +67,7 @@ type
 
     procedure SetBool(B : Boolean);
     property Value : string read GetStrValue write SetStrValue;
-    property DecValue : Extended read GetDecValue write SetDecValue;
+    property DecValue : TX80 read GetDecValue write SetDecValue;
     property SigDigits : Byte read FSigDigits write FSigDigits;
     property IsNumeric : Boolean read FIsNumeric; // write FIsNumeric;
     property IsTemporary : Boolean read FIsTemporary write FIsTemporary;
@@ -205,10 +206,10 @@ begin
   begin
     // EP: Perhaps this needs to be rounded first
     if FSigDigits = 0 then
-      FStrValue := IntToStr(Trunc(FDecValue))
+      FStrValue := IntToStr(XTrunc(FDecValue))
     else
     begin
-      Len := FloatToText(Buffer, FDecValue, ffFixed, 18, FSigDigits); // FPC: no TFloatValue overload, Value is Extended
+      Len := XFloatToText(Buffer, FDecValue, ffFixed, 18, FSigDigits); // was FloatToText(..., fvExtended, ...)
       SetString(FStrValue, Buffer, Len);
       FNumChanged := FALSE;
     end;
@@ -216,7 +217,7 @@ begin
   Result := FStrValue;
 end;
 
-procedure TCmdParam.SetDecValue(E: Extended);
+procedure TCmdParam.SetDecValue(E: TX80);
 begin
   FDecValue := E;
   FIsNumeric := TRUE;
@@ -225,11 +226,11 @@ end;
 
 function TCmdParam.GetDecValue;
 var
-  F : Extended;
+  F : TX80;
   DecPos: Integer;
 begin
   if FIsNumeric = FALSE then
-    if TextToFloatDelphi(PChar(FStrValue), F) then // was SysUtils.TextToFloat (FPC accepts inf/nan)
+    if XTextToFloat(PChar(FStrValue), F) then // was TextToFloat(PChar(FStrValue), F, fvExtended)
     begin
       FDecValue := F;
       DecPos := Pos('.', FStrValue);
