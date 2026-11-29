@@ -18,8 +18,12 @@ What lives here:
                      the Dialogs signatures, so call sites only change their `uses` line.
   * TScriptWindow    the script `window` object (was the TForm in gui/FormScript.pas). It keeps
                      the same public members core uses and forwards to an IScriptWindow created
-                     by the backend (none in headless: the state is kept, showing it is
-                     NotPorted).
+                     by the backend.
+  * TLogScriptWindow the headless script window (port-plan Phase 3: script `window` routes to the
+                     log): TNullGUI creates one per window. It writes the window's text to the log
+                     (ScriptWindowLog, stderr in twxpd) when the window is shown and whenever its
+                     text changes, one line per window line as the form shows it (`~X` colour
+                     codes removed). Position, style, font, image and draw have no text: NotPorted.
 }
 unit TWXGUIIntf;
 
@@ -90,6 +94,31 @@ type
     procedure PlaySound(const FileName: string);
   end;
 
+  // Headless script window: the text goes to the log (see the header).
+  TLogScriptWindow = class(TInterfacedObject, IScriptWindow)
+  private
+    FName, FCaption, FText, FLogged: string;
+    FWidth, FHeight: Integer;
+    FShown: Boolean;
+    procedure LogText;
+  public
+    constructor Create(const WindowName, Title: string; SizeX, SizeY: Integer);
+    procedure Show;
+    procedure SetCaption(const Value: string);
+    procedure SetSize(Width, Height: Integer);
+    procedure Position(const Alignment, Margin: string);
+    procedure Style(const ForeGround, Background: string);
+    procedure Font(const FontName, FontStyle: string; FontSize: Integer);
+    procedure Image(const ImageName: string; TileImage, StretchImage: Boolean);
+    procedure Draw(const Shape: string; const Params: array of Integer);
+    procedure Append(const Text: string);
+    procedure Clear;
+    procedure SetTextContent(const Value: string);
+    procedure Close;
+  end;
+
+  TLogLineProc = procedure(const Line: string);
+
   // Headless backend.
   TNullGUI = class(TInterfacedObject, ITWXGUI)
   private
@@ -146,6 +175,14 @@ type
 
 procedure SetTWXGUIBackend(const Backend: ITWXGUI);
 function TWXGUIBackend: ITWXGUI;
+
+// The lines of a script window's text as gui/FormScript.pas paints them: lines split at #13 (#10
+// removed), `~X` colour codes dropped, trailing blanks trimmed.
+function ScriptWindowLines(const Text: string): TStringList;
+
+var
+  // where TLogScriptWindow writes (WriteStdErr unless a test replaces it)
+  ScriptWindowLog: TLogLineProc = nil;
 
 // Dialogs facade (same signatures as Dialogs.MessageDlg / Dialogs.ShowMessage)
 function MessageDlg(const Msg: string; DlgType: TMsgDlgType; Buttons: TMsgDlgButtons; HelpCtx: Longint): Integer;
@@ -272,12 +309,152 @@ end;
 
 function TNullGUI.CreateScriptWindow(const WindowName, Title: string; SizeX, SizeY: Integer; OnTop, Scale: Boolean): IScriptWindow;
 begin
-  Result := nil; // TScriptWindow keeps the state; showing it is NotPorted
+  // port-plan Phase 3: script `window` routes to the log
+  Result := TLogScriptWindow.Create(WindowName, Title, SizeX, SizeY);
 end;
 
 procedure TNullGUI.PlaySound(const FileName: string);
 begin
   NotPorted('script sound (PlaySound): no sound backend in headless');
+end;
+
+// -------------------------------------------------------------------------- TLogScriptWindow
+
+function ScriptWindowLines(const Text: string): TStringList;
+var
+  Lines, Runs: TStringList;
+  S, Line: string;
+  I, Run: Integer;
+begin
+  // FormScript.TScriptWindow.Paint: S := StringReplace(Text, #13, ' '#13); ExtractStrings([#13]);
+  // per line '!' + line split at '~', each run drawn from its 2nd character (the 1st is the code)
+  Result := TStringList.Create;
+  Lines := TStringList.Create;
+  Runs := TStringList.Create;
+  try
+    S := StringReplace(StringReplace(Text, #10, '', [rfReplaceAll]), #13, ' ' + #13, [rfReplaceAll]);
+    ExtractStrings([#13], [], PChar(S), Lines);
+    for I := 0 to Lines.Count - 1 do
+    begin
+      Runs.Clear;
+      ExtractStrings(['~'], [], PChar('!' + Lines[I]), Runs);
+      Line := '';
+      for Run := 0 to Runs.Count - 1 do
+        Line := Line + Copy(Runs[Run], 2, MaxInt);
+      Result.Add(TrimRight(Line));
+    end;
+  finally
+    Lines.Free;
+    Runs.Free;
+  end;
+end;
+
+procedure LogLine(const Line: string);
+begin
+  if Assigned(ScriptWindowLog) then
+    ScriptWindowLog(Line)
+  else
+    WriteStdErr(Line);
+end;
+
+constructor TLogScriptWindow.Create(const WindowName, Title: string; SizeX, SizeY: Integer);
+begin
+  inherited Create;
+  FName := WindowName;
+  FCaption := Title;
+  FWidth := SizeX;
+  FHeight := SizeY;
+end;
+
+procedure TLogScriptWindow.LogText;
+var
+  Lines: TStringList;
+  I: Integer;
+begin
+  // only what a viewer would see change: a shown window whose text differs from the last logged
+  if not FShown or (FText = FLogged) then
+    Exit;
+  FLogged := FText;
+  Lines := ScriptWindowLines(FText);
+  try
+    LogLine('twxpd: script window "' + FName + '" text (' + IntToStr(Lines.Count) + ' lines):');
+    for I := 0 to Lines.Count - 1 do
+      LogLine('twxpd:   | ' + Lines[I]);
+  finally
+    Lines.Free;
+  end;
+end;
+
+procedure TLogScriptWindow.Show;
+begin
+  if not FShown then
+    LogLine('twxpd: script window "' + FName + '" shown: "' + FCaption + '", ' +
+      IntToStr(FWidth) + 'x' + IntToStr(FHeight));
+  FShown := TRUE;
+  LogText;
+end;
+
+procedure TLogScriptWindow.SetCaption(const Value: string);
+begin
+  if FShown and (Value <> FCaption) then
+    LogLine('twxpd: script window "' + FName + '" caption: "' + Value + '"');
+  FCaption := Value;
+end;
+
+procedure TLogScriptWindow.SetSize(Width, Height: Integer);
+begin
+  FWidth := Width;
+  FHeight := Height;
+end;
+
+procedure TLogScriptWindow.Position(const Alignment, Margin: string);
+begin
+  NotPorted('script window position: headless logs the text only');
+end;
+
+procedure TLogScriptWindow.Style(const ForeGround, Background: string);
+begin
+  NotPorted('script window style: headless logs the text only');
+end;
+
+procedure TLogScriptWindow.Font(const FontName, FontStyle: string; FontSize: Integer);
+begin
+  NotPorted('script window font: headless logs the text only');
+end;
+
+procedure TLogScriptWindow.Image(const ImageName: string; TileImage, StretchImage: Boolean);
+begin
+  NotPorted('script window image: headless logs the text only');
+end;
+
+procedure TLogScriptWindow.Draw(const Shape: string; const Params: array of Integer);
+begin
+  NotPorted('script window draw: headless logs the text only');
+end;
+
+procedure TLogScriptWindow.Append(const Text: string);
+begin
+  FText := FText + Text; // TScriptWindow.Append has removed the #10s
+  LogText;
+end;
+
+procedure TLogScriptWindow.Clear;
+begin
+  FText := '';
+  LogText;
+end;
+
+procedure TLogScriptWindow.SetTextContent(const Value: string);
+begin
+  FText := Value;
+  LogText;
+end;
+
+procedure TLogScriptWindow.Close;
+begin
+  if FShown then
+    LogLine('twxpd: script window "' + FName + '" closed');
+  FShown := FALSE;
 end;
 
 // ----------------------------------------------------------------------------- TScriptWindow

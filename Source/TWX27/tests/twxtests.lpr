@@ -20,7 +20,8 @@ uses
   TestEventLoop,
   TestTWXNet,
   TestTWXPlat,
-  TestDelphiIO
+  TestDelphiIO,
+  TestHeadless
 {$IFDEF UNIX}
   , TestTelnet // reads replies from a socketpair (AF_UNIX): Unix only
 {$ENDIF}
