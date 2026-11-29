@@ -1,8 +1,10 @@
 object frmHistory: TfrmHistory
   Left = 192
   Top = 127
-  Width = 540
-  Height = 365
+  Width = 532
+  Height = 319
+  ClientHeight = 319
+  ClientWidth = 532
   Caption = 'History'
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET

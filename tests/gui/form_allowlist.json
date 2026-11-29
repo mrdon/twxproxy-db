@@ -1,17 +1,67 @@
 {
  "comment": "Differences between the original .dfm files (e38486e) and the port's .lfm files that are legitimate. Read by tests/gui/check_forms.py; every entry needs a reason. Anything not listed here fails the check.",
  "allow": [
-  {"form": "*", "component": "frm*", "kind": "prop", "prop": "OldCreateOrder",
-   "reason": "VCL-only form streaming flag; the LCL has no such property (tests/gui/dfm2lfm.py)"},
-  {"form": "*", "component": "frm*", "kind": "prop", "prop": "TextHeight",
-   "reason": "VCL design-time text metric; the LCL has no such property (tests/gui/dfm2lfm.py)"},
-  {"form": "FormSetup", "component": "tab*", "kind": "prop", "prop": "Explicit*",
-   "reason": "Delphi 2006+ design-time explicit bounds of hidden tab sheets (all 0); not an LCL property"},
-  {"form": "FormHistory", "component": "memComHistory", "kind": "class-mapped",
-   "reason": "the LCL has no TRichEdit; the computer history is only used as a plain read-only line list (Lines.Add/Clear, Font, Color), which TMemo provides"},
-  {"form": "FormHistory", "component": "clrHistory", "kind": "prop", "prop": "Ctl3D",
-   "reason": "TColorDialog.Ctl3D does not exist in the LCL (the native dialog has no 3D option)"},
-  {"form": "FormMain", "component": "mnuPopup", "kind": "event", "prop": "OnChange",
-   "reason": "TMenu.OnChange is protected in the LCL's TPopupMenu (published only in TMainMenu), so the .lfm cannot stream it; TfrmMain.Create binds the same handler popupChanged in code"}
+  {
+   "form": "*",
+   "component": "frm*",
+   "kind": "prop",
+   "prop": "OldCreateOrder",
+   "reason": "VCL-only form streaming flag; the LCL has no such property (tests/gui/dfm2lfm.py)"
+  },
+  {
+   "form": "*",
+   "component": "frm*",
+   "kind": "prop",
+   "prop": "TextHeight",
+   "reason": "VCL design-time text metric; the LCL has no such property (tests/gui/dfm2lfm.py)"
+  },
+  {
+   "form": "FormSetup",
+   "component": "tab*",
+   "kind": "prop",
+   "prop": "Explicit*",
+   "reason": "Delphi 2006+ design-time explicit bounds of hidden tab sheets (all 0); not an LCL property"
+  },
+  {
+   "form": "FormHistory",
+   "component": "memComHistory",
+   "kind": "class-mapped",
+   "reason": "the LCL has no TRichEdit; the computer history is only used as a plain read-only line list (Lines.Add/Clear, Font, Color), which TMemo provides"
+  },
+  {
+   "form": "FormHistory",
+   "component": "clrHistory",
+   "kind": "prop",
+   "prop": "Ctl3D",
+   "reason": "TColorDialog.Ctl3D does not exist in the LCL (the native dialog has no 3D option)"
+  },
+  {
+   "form": "FormMain",
+   "component": "mnuPopup",
+   "kind": "event",
+   "prop": "OnChange",
+   "reason": "TMenu.OnChange is protected in the LCL's TPopupMenu (published only in TMainMenu), so the .lfm cannot stream it; TfrmMain.Create binds the same handler popupChanged in code"
+  },
+  {
+   "form": "FormHistory",
+   "component": "frmHistory",
+   "kind": "prop",
+   "prop": "*Width",
+   "reason": "the VCL streams a form's outer size as Width/Height (540 x 365: frame, caption and menu bar included); the LCL reads Width/Height as the client size, which made the window 8 px wider and about 50 px taller than the original. The .lfm holds the client size the original's children were laid out in (memMsgHistory 532 x 288 + pnlHistory 31 = 532 x 319); FormResize adds the designer's 8 px frame back for the Close button (gui/FormHistory.pas)"
+  },
+  {
+   "form": "FormHistory",
+   "component": "frmHistory",
+   "kind": "prop",
+   "prop": "*Height",
+   "reason": "see *Width: outer 365 in the VCL is client 319 in the LCL (memo 288 + bottom panel 31)"
+  },
+  {
+   "form": "FormAbout",
+   "component": "lbVersion",
+   "kind": "runtime",
+   "prop": "Caption",
+   "reason": "set at run time in FormShow (not in the .dfm/.lfm): the original shows 'TWX Proxy vversion.dll' (its Version identifier resolved to Windows.pas's DLL name constant); the port shows 'TWX Proxy v2.7.00a' from Core.ProgramVersion + release letter, as the telnet banner does (owner decision, docs/decisions.md)"
+  }
  ]
 }
