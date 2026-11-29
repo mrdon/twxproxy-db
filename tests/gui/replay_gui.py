@@ -267,7 +267,7 @@ def run_one(target, name, s, outdir, clock, key_timeout):
     cname = 'twxg-replay-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % PL.ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
-           '-e', 'HOME=/tmp/home', '-e', 'XDG_RUNTIME_DIR=/tmp/xdg', IMAGES[target],
+           '-e', 'HOME=/tmp/home', '-e', 'XDG_RUNTIME_DIR=/tmp/xdg', *PL.trace_env(), IMAGES[target],
            'python3', '-u', '/work/tests/gui/replay_gui.py', 'inner', '--target', target,
            '--srv', PL.rel(s['srv']), '--term', PL.rel(s['term']), '--out', PL.rel(outdir), '--clock', clock,
            '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid())]

@@ -227,12 +227,24 @@ def rel(p):
     return '/work/' + os.path.relpath(p, REPO)
 
 
+def trace_env():
+    """docker -e options that pass TWXP_TRACE / TWXP_TRACE_REDACT of the host's environment into the replay
+    container (a relative file lands in the proxy's program directory, out/.../prog/). Nothing is passed
+    when TWXP_TRACE is not set, so the default runs are unchanged. See docs/trace.md."""
+    if not os.environ.get('TWXP_TRACE'):
+        return []
+    r = ['-e', 'TWXP_TRACE=' + os.environ['TWXP_TRACE']]
+    if os.environ.get('TWXP_TRACE_REDACT'):
+        r += ['-e', 'TWXP_TRACE_REDACT=' + os.environ['TWXP_TRACE_REDACT']]
+    return r
+
+
 def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=None, fake_delay_seq=(),
             policy='coalesce', gap_ms=0.0, hold_ms=None, prefix='twxp2'):
     cname = '%s-%s-%s-%d' % (prefix, target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
-           '-e', 'HOME=/tmp/home', IMAGES[target],
+           '-e', 'HOME=/tmp/home', *trace_env(), IMAGES[target],
            'python3', '-u', '/work/tests/replay/port_lab.py', 'inner', '--target', target,
            '--srv', rel(s['srv']), '--term', rel(s['term']), '--out', rel(outdir), '--clock', clock,
            '--key-timeout', str(key_timeout), '--policy', policy, '--gap-ms', str(gap_ms), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]

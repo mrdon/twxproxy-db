@@ -344,6 +344,11 @@ and every run has `fake-result.json` and `drive-result.json` with status `ok`; 1
 | `make test-t1-wine` | T1 through the win64 `twxc.exe` under Wine, one container per pack, `JOBS` at once |
 | `make test-replay-gui` | GUI replays (`tests/gui/replay_gui.py`), one process per (target, session), `JOBS` at once |
 
+**Trace pass-through.** `TWXP_TRACE=trace.jsonl make test-replay-port` (and `test-replay-gui`) passes `TWXP_TRACE`
+(and `TWXP_TRACE_REDACT`) into every replay container (`port_lab.trace_env()`), so each run writes a debug trace
+(docs/trace.md) to `out/.../prog/trace.jsonl`. The results must not change: tracing is only a file written on the side.
+Unset, nothing is passed.
+
 `validate`, `goldens` and `regen` (recording side) still use the private compose project `twxreplay` (`tests/replay/compose.replay.yaml`), torn down at the end; it never touches the `twx` stack.
 
 ## Parallel runs
