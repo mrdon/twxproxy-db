@@ -247,6 +247,13 @@ const
 function NetPoll(TimeoutMs: Integer): Boolean;
 // number of sockets registered with the eventer (tests)
 function NetHandleCount: Integer;
+// The eventer's pollable descriptor, for a main loop (GUI) that sleeps in its own wait call and
+// runs NetPoll(0) when this becomes readable instead of polling every millisecond: the epoll fd
+// on Linux, the kqueue fd on BSD/macOS. THandle(-1) where the select eventer is used (Windows,
+// or Linux without epoll): there is nothing to wait on, poll NetPoll(0) instead. The descriptor
+// stays the same for the life of the program. kqueue applies watch changes only inside NetPoll,
+// so the loop must also call NetPoll(0) after it dispatched any event, not only on readiness.
+function NetWaitHandle: THandle;
 
 implementation
 
@@ -273,6 +280,12 @@ type
   TTWXKQueueEventer = class(TLKQueueEventer)
   protected
     procedure SetTimeout(const Value: Integer); override;
+  end;
+{$ENDIF}
+
+{$IFDEF LINUX}
+  // reaches the protected master descriptor (NetWaitHandle)
+  TTWXEpollAccess = class(TLEpollEventer)
   end;
 {$ENDIF}
 
@@ -482,6 +495,22 @@ begin
     Result := 0
   else
     Result := Eventer.Count;
+end;
+
+function NetWaitHandle: THandle;
+var
+  E: TLEventer;
+begin
+  E := NetEventer;
+  Result := THandle(-1);
+{$IF DEFINED(LINUX)}
+  // the master epoll set holds the edge-triggered set and the level-triggered read set
+  if (E is TLEpollEventer) then
+    Result := TTWXEpollAccess(E).FEpollMasterFD;
+{$ELSEIF DEFINED(BSD)}
+  if (E is TTWXKQueueEventer) then
+    Result := TTWXKQueueEventer(E).FQueue;
+{$ENDIF}
 end;
 
 // -------------------------------------------------------------------------- TCustomWinSocket

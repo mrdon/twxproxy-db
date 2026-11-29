@@ -52,11 +52,15 @@ type
     procedure TestFreeClientInsideErrorHandler;
     procedure TestBindFailureRaises;
     procedure TestNotConnectedSendsReturnZero;
+    procedure TestNetWaitHandle;
   end;
 
 implementation
 
 uses
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   TWXPlat;
 
 var
@@ -378,6 +382,37 @@ begin
   finally
     C.Free;
   end;
+end;
+
+procedure TTestTWXNet.TestNetWaitHandle;
+var
+  H: THandle;
+{$IFDEF UNIX}
+  P: TPollFd;
+{$ENDIF}
+begin
+  H := NetWaitHandle;
+  AssertEquals('stable', Int64(H), Int64(NetWaitHandle));
+{$IF DEFINED(LINUX) or DEFINED(BSD)}
+  AssertTrue('a pollable descriptor', H <> THandle(-1));
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  Pump('', 50);
+  AssertEquals(4, FClient.Socket.SendText('ping'));
+  // a GUI loop waits on the descriptor, then runs NetPoll(0)
+  P.fd := H;
+  P.events := POLLIN;
+  P.revents := 0;
+  AssertEquals('readable when data arrives', 1, fpPoll(@P, 1, 3000));
+  AssertTrue((P.revents and POLLIN) <> 0);
+  AssertTrue('NetPoll(0) dispatches it', NetPoll(0));
+  AssertTrue(Pump('srv-read'));
+  AssertEquals('ping', FServerGot);
+{$ELSE}
+  AssertTrue('select eventer: nothing to wait on', H = THandle(-1));
+{$ENDIF}
 end;
 
 initialization
