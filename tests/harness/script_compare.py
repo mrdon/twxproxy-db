@@ -49,6 +49,8 @@ SNORMS = {
     'SCRIPTS_DIR_CASE': 'the original\'s installed script directory is called Scripts, the port\'s scripts: the first path component of files scripts wrote there is compared case-folded',
     'DB_DISCOVERED_HEADER': 'structural mode: StarDock/Alpha Centauri/Rylos in the database header depend on which sectors a randomly roaming script visited: not compared; sectors known on only one side are not compared either',
     'DUMP_OWN_LINES': 'structural mode, script still running: a script menu dump is compared by its own lines only (active list, trigger group headers, variable names), not the individual triggers (which ones are armed depends on where the script is when the dump is taken) nor the game output that arrives meanwhile',
+    'DB_SAME_SERVER_DATA': 'database: sectors whose server-shown data (xdbmodel observations: display lines, density rows, port reports, CIM rows, plotted warps) was the same on both sides: every stored field compared across sides (not a tolerance: the count of sectors under the strict rule)',
+    'DB_OWN_SERVER_DATA': 'database: sectors whose server-shown data differed between the sides (a random walk went elsewhere, port stock regenerated): compared only against what the side\'s OWN server showed (check database-own, which covers every sector of both sides anyway); counted',
     'DBTIME': 'time stamps in the database (sector/port update, header last_port_cim) are wall-clock: compared only as zero / not zero',
     'DB_OFFSETS': 'record offsets inside the file (ships/traders/planets/vars lists) depend on write order: dropped, the lists themselves are compared',
     'PORT_REGEN_DB': 'product amounts of ports that are not at 100% regenerate with game time: only amounts of full products are compared',
@@ -234,6 +236,59 @@ def _strip_map(raw: bytes):
 # ---------------------------------------------------------------------------------------------------------------
 # normalisation and shapes
 # ---------------------------------------------------------------------------------------------------------------
+SNORMS['SCRIPT_ECHO_SPLIT'] = ('a script\'s echo line (e.g. Mombot\'s "{mombot} - No EP Haggle is running ...") reaches the '
+                              'terminal while the game server is in the middle of sending a command prompt: the echo then sits '
+                              'inside the prompt ("Command [TL=" + echo + "00:00:00]:[543] (?=Help)? : "); it is moved behind '
+                              'the prompt ONLY when that side\'s own recording tap shows the server sent that prompt in two '
+                              'pieces split exactly where the echo was inserted (a budget per prompt prefix, like DUP_PROMPT); '
+                              'server packetisation, not proxy behaviour (seen in mombot-main bot-base/mombot_running: the '
+                              'oracle\'s TWGS sent "Command [TL=" and the rest 10 ms apart, the port\'s in one piece); counted '
+                              'per side (SCRIPT_ECHO_SPLIT@oracle, SCRIPT_ECHO_SPLIT@port)')
+SNORMS['SCRIPT_ECHO_SPLIT@oracle'] = 'SCRIPT_ECHO_SPLIT moves on the oracle side'
+SNORMS['SCRIPT_ECHO_SPLIT@port'] = 'SCRIPT_ECHO_SPLIT moves on the port side'
+_PROMPT_RX = re.compile(C._GAME_PROMPT)
+
+
+def split_prompts(sd: Side) -> dict:
+    """{prompt prefix: n}: game prompts that this side's server sent in two (or more) tap events, keyed by the text of
+    the prompt before each event boundary inside it (SCRIPT_ECHO_SPLIT evidence)."""
+    if getattr(sd, '_split', None) is None:
+        out = {}
+        if list(sd.dir.glob('upstream-*.srv.jsonl')):
+            s = S.Stream(sd.dir, lambda x: x)
+            for m in _PROMPT_RX.finditer(s.text):
+                for k in range(m.start() + 1, m.end()):
+                    if s.cmap[k] != s.cmap[k - 1]:
+                        pre = s.text[m.start():k]
+                        out[pre] = out.get(pre, 0) + 1
+        sd._split = out
+    return sd._split
+
+
+def echo_split(t: str, sd: Side | None) -> str:
+    """SCRIPT_ECHO_SPLIT (see SNORMS): prompt prefix + echo line + rest of the prompt -> prompt + echo line, only as
+    often as the side's tap shows that prompt split after that prefix."""
+    if sd is None:
+        return t
+    budget = dict(split_prompts(sd))
+    if not budget:
+        return t
+
+    for pre in sorted(budget, key=len, reverse=True):
+        rx = re.compile(r'(?m)^' + re.escape(pre) + r'(\S[^\n]*\n)([^\n]*)')
+
+        def rep(m, pre=pre):
+            echo, rest = m.group(1), m.group(2)
+            if budget[pre] > 0 and _PROMPT_RX.fullmatch(pre + rest):
+                budget[pre] -= 1
+                shit('SCRIPT_ECHO_SPLIT')
+                shit('SCRIPT_ECHO_SPLIT@' + sd.name)
+                return pre + rest + echo
+            return m.group(0)
+        t = rx.sub(rep, t)
+    return t
+
+
 def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False) -> str:
     """Exact-mode normalisation. MENU_REDRAW evidence: `raw` (the bytes `t` was made from, e.g. a step's raw) or, for
     a text that starts at the side's post-login position (post_login=True), the side's whole terminal raw stream."""
@@ -245,7 +300,7 @@ def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False)
     else:
         C.redraw_context(None)
     try:
-        return case_norm(C.normalise(t))
+        return case_norm(C.normalise(echo_split(t, side)))
     finally:
         C.redraw_context(None)
 
@@ -266,11 +321,12 @@ _ROAM = [(re.compile(r'^Sector\s*:.*'), 'Sector : <D>'), (re.compile(r'^Ports\s*
          (re.compile(r'^Command \[TL=[^\]]*\]:\[#\] \(\?=Help\)\? : .+'), 'Command prompt + typed'), (re.compile(r'^Docking Log.*|^-=-=-.*|.* just left\.$|.* docked .* ago\.$|^No current ship docking log on file\.|^For finding this unused port.*'), 'Docking log')]
 
 
-def shape_tokens(t: str, roam=False) -> list[str]:
-    """Structural view of a text: lines with digits -> #, runs of blanks collapsed, repeats collapsed (RANDOM_GAME)."""
+def shape_tokens(t: str, roam=False, side: Side | None = None) -> list[str]:
+    """Structural view of a text: lines with digits -> #, runs of blanks collapsed, repeats collapsed (RANDOM_GAME).
+    `side`: the side the text is from (SCRIPT_ECHO_SPLIT evidence)."""
     lines = []
     after_offer = False
-    for ln in case_norm(C.normalise(t)).split('\n'):
+    for ln in case_norm(C.normalise(echo_split(t, side))).split('\n'):
         ln = re.sub(r'\d+(?:,\d{3})*', '#', ln.strip())
         ln = re.sub(r'\s+', ' ', ln)
         if not ln:
@@ -438,15 +494,15 @@ def check_terminal(case, o: Side, p: Side):
             raise Diff('terminal text differs after normalisation (%d vs %d chars):\n%s' % (len(a), len(b), udiff(a, b)))
     else:
         if getattr(case, 'roam', False):
-            sa, sb = shape_tokens(ta, True), shape_tokens(tb, True)
+            sa, sb = shape_tokens(ta, True, o), shape_tokens(tb, True, p)
             tail = (set(), set())
             if not case.cut:      # no cut: the text after the harness bounded the run (dumps, stop, quit) is in the window
-                tail = tuple(set(s_) - set(shape_tokens(pre, True)) for s_, pre in ((sa, o.text_before_mark('script_end')), (sb, p.text_before_mark('script_end'))))
+                tail = tuple(set(s_) - set(shape_tokens(pre, True, sd)) for s_, pre, sd in ((sa, o.text_before_mark('script_end'), o), (sb, p.text_before_mark('script_end'), p)))
             xa, xb = roam_equal(sa, sb, case=case, kind='terminal', tail=tail)
             if xa or xb:
                 raise Diff('terminal vocabulary differs (a line shape that recurs >= 3 times in one run never occurs in the other, or one that occurs in one run only and is no named random event of the case):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
             return
-        a, b = drop_one_sided(first_seen(shape_tokens(ta)), first_seen(shape_tokens(tb)), case, 'terminal')
+        a, b = drop_one_sided(first_seen(shape_tokens(ta, side=o)), first_seen(shape_tokens(tb, side=p)), case, 'terminal')
         if a != b:
             only_a = [x for x in a if x not in set(b)]
             only_b = [x for x in b if x not in set(a)]
@@ -775,8 +831,38 @@ def _canon_sector(s, full_check=True):
     return s
 
 
+def _model(sd: Side):
+    import xdbmodel
+    if not list(sd.dir.glob('upstream-*.srv.jsonl')):
+        raise Diff('%s: no upstream capture to model the database from' % sd.name)
+    return xdbmodel.replay(sd.dir)
+
+
+def check_database_own(case, o: Side, p: Side):
+    """Per side: the .xdb holds exactly what that side's OWN game server showed (tests/harness/xdbmodel.py replays the
+    side's server bytes from the recording tap through an independent model of the original's extractor): every field of
+    every sector (a sector the server never described must be blank), the StarDock / Alpha Centauri / Rylos header
+    fields and whether a port CIM happened; not modelled: sector variables (compared across sides in `database`), the
+    values of time stamps (set / not set is compared, DBTIME)."""
+    import xdbmodel
+    msgs, info = [], {}
+    for sd in (o, p):
+        m = _model(sd)
+        diffs = xdbmodel.compare(m, load_xdb(sd))
+        shit('DBTIME')
+        info['sectors_described_' + sd.name] = len(m.db)
+        if diffs:
+            msgs.append('%s: %d field(s) differ from what its own game server showed (sector, field, server says, database holds):\n  %s' % (
+                sd.name, len(diffs), '\n  '.join('%s %s: %r / %r' % d for d in diffs[:25])))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+    return info
+
+
 def check_database(case, o: Side, p: Side):
     do, dp = load_xdb(o), load_xdb(p)
+    import xdbmodel
+    mo, mp = _model(o), _model(p)
     ho, hp = dict(do['header']), dict(dp['header'])
     msgs = []
     for k in ho:
@@ -790,6 +876,21 @@ def check_database(case, o: Side, p: Side):
         elif ho[k] != hp[k]:
             msgs.append('header %s: oracle %r port %r' % (k, ho[k], hp[k]))
     diffs = []
+    # sectors whose server-shown data was the same on both sides: every stored field equal (time stamps only as set /
+    # not set, record offsets dropped; port amounts too, the servers showed the same ones), sector variables included
+    same = 0
+    for a, b in zip(do['sectors'], dp['sectors']):
+        i = a['index']
+        if xdbmodel.observations(mo, i) != xdbmodel.observations(mp, i):
+            continue
+        same += 1
+        fa, fb = xdbmodel.flat(xdbmodel.canon_db(a)), xdbmodel.flat(xdbmodel.canon_db(b))
+        fa['vars'], fb['vars'] = a['vars'], b['vars']
+        dd = {k: (fa[k], fb[k]) for k in fa if fa[k] != fb[k]}
+        if dd:
+            diffs.append('sector %d (same server data on both sides): %s' % (i, json.dumps(dd)[:300]))
+    shit('DB_SAME_SERVER_DATA', same)
+    shit('DB_OWN_SERVER_DATA', len(do['sectors']) - same)
     if case.db_exact:
         for a, b in zip(do['sectors'], dp['sectors']):
             ca, cb = _canon_sector(a), _canon_sector(b)
@@ -797,20 +898,6 @@ def check_database(case, o: Side, p: Side):
                 dd = {k: (ca[k], cb[k]) for k in ca if ca[k] != cb.get(k)}
                 diffs.append('sector %d: %s' % (a['index'], json.dumps(dd)[:300]))
     else:
-        def kinds(s):
-            k = []
-            if s['warps']:
-                k.append('warps')
-            if s['port']['name']:
-                k.append('port')
-            if s['density'] != -1:
-                k.append('density')
-            if s['explored']:
-                k.append('explored')
-            for f in ('planets', 'traders', 'ships', 'vars'):
-                if s[f]:
-                    k.append(f)
-            return k
         for a, b in zip(do['sectors'], dp['sectors']):
             ca, cb = _canon_sector(a), _canon_sector(b)
             # structural: warps and port identity wherever both sides know them; kinds of data otherwise
@@ -826,11 +913,13 @@ def check_database(case, o: Side, p: Side):
     if msgs:
         raise Diff('\n'.join(msgs))
     known = sum(1 for s in do['sectors'] if s['warps'])
-    return {'sectors_with_warps_oracle': known, 'sectors_with_warps_port': sum(1 for s in dp['sectors'] if s['warps'])}
+    return {'sectors_with_warps_oracle': known, 'sectors_with_warps_port': sum(1 for s in dp['sectors'] if s['warps']),
+            'sectors_same_server_data': same, 'rule': 'db_exact' if case.db_exact else 'same-server-data + own-server'}
 
 
 CHECKS = [('health-session', check_health_session), ('health-errors', check_health_errors), ('terminal', check_terminal),
-          ('upstream', check_upstream), ('sync', check_sync), ('totals', check_totals), ('consistency', check_consistency), ('dumps', check_dumps), ('files', check_files), ('database', check_database)]
+          ('upstream', check_upstream), ('sync', check_sync), ('totals', check_totals), ('consistency', check_consistency), ('dumps', check_dumps), ('files', check_files),
+          ('database', check_database), ('database-own', check_database_own)]
 
 
 def compare_case(case, d: Path) -> dict:

@@ -47,7 +47,14 @@ class Case:
     files: dict = field(default_factory=dict)          # extra files written into the proxy's scripts dir before the run
     files_compare: list = field(default_factory=list)  # script-written files to compare (glob, relative to the program dir)
     timeout: int = 900                                   # wall-clock budget of the session, seconds
-    db_exact: bool = False                               # compare the whole database (deterministic runs)
+    db_exact: bool = False                               # compare the whole database (deterministic runs: the case visits the same sectors on
+                                                         # both sides; set for every case except the five random walks 1_Scout, 1_Trade,
+                                                         # 2_WorldTrade, 2_MassUpgrade, 2_WorldSSM, whose databases differ in 50-570 sectors
+                                                         # in honest runs, 1_PortFast (its servers showed port 938 at 47% vs 46%
+                                                         # equipment in dbstrong-live-2: stock moves with game time) and
+                                                         # mombot_running (no recorded evidence yet); all set cases passed it in scripts-final, scripts-249789b,
+                                                         # strong-1, strong-2 and verifier-2/scripts-out). Every case also gets the
+                                                         # same-server-data rule and database-own (script_compare.check_database*)
     roam: bool = False                                   # structural, random roaming script: abstract descriptions, compare the recurring vocabulary only
     use_login: bool = False                              # store 'Use login script' (1_Login.ts) too: the proxy logs the player in itself at connect
     norms: list = field(default_factory=list)            # case-specific named normalisations [(name, regex, replacement)] (script-internal randomness)
@@ -198,7 +205,7 @@ def explorer_1scout(x: Ctx):
     finish(x)
 
 
-@case('explorer', '2_Probe', mode='exact', db_exact=False, timeout=900, cut=(r'Probe Self Destructs', 4),
+@case('explorer', '2_Probe', mode='exact', db_exact=True, timeout=900, cut=(r'Probe Self Destructs', 4),
       title='Pack2 2_Probe (ether probes, defaults): the first 4 probes')
 def explorer_2probe(x: Ctx):
     x.login()
@@ -266,7 +273,7 @@ def trader_worldtrade(x: Ctx):
 # =====================================================================================================================
 # evil-sst
 # =====================================================================================================================
-@case('evil-sst', '1_SST', mode='structural', timeout=900, norms=STEAL, cut=(r'You leave the port', 1), title='Pack1 1_SST with ships 1 and 2: until its first port visit ends (the script then waits for a Success!/Busted! text that the game does not print for a 0-hold steal)')
+@case('evil-sst', '1_SST', db_exact=True, mode='structural', timeout=900, norms=STEAL, cut=(r'You leave the port', 1), title='Pack1 1_SST with ships 1 and 2: until its first port visit ends (the script then waits for a Success!/Busted! text that the game does not print for a 0-hold steal)')
 def evil_1sst(x: Ctx):
     x.login()
     x.mark('script_start')
@@ -280,7 +287,7 @@ def evil_1sst(x: Ctx):
 SUCCESS = rb'Success!|Busted!'
 
 
-@case('evil-sst', '2_SST', mode='structural', timeout=900, norms=STEAL, cut=(r'Success!|Busted!', 1), title='Pack2 2_SST: other ship 2, haggling off: its first steal (the script then reports "Turn limit hit" in an unlimited-turn game and ends, on both proxies)')
+@case('evil-sst', '2_SST', db_exact=True, mode='structural', timeout=900, norms=STEAL, cut=(r'Success!|Busted!', 1), title='Pack2 2_SST: other ship 2, haggling off: its first steal (the script then reports "Turn limit hit" in an unlimited-turn game and ends, on both proxies)')
 def evil_2sst(x: Ctx):
     x.login()
     x.s.run('load', x.load, '2_SST')
@@ -317,7 +324,7 @@ def evil_worldssm(x: Ctx):
 # =====================================================================================================================
 # planet-builder (Colony Ship in orbit of planet 3, sector 185)
 # =====================================================================================================================
-@case('planet-builder', '2_BuyDown', mode='structural', timeout=900, title='Pack2 2_BuyDown from the planet surface, default product, quantity 150')
+@case('planet-builder', '2_BuyDown', db_exact=True, mode='structural', timeout=900, title='Pack2 2_BuyDown from the planet surface, default product, quantity 150')
 def planet_buydown(x: Ctx):
     x.login()
     land(x)
@@ -330,7 +337,7 @@ def planet_buydown(x: Ctx):
     finish(x)
 
 
-@case('planet-builder', '2_Col', mode='structural', timeout=900, cut=(r'Command \[TL=[^\]]*\]:\[1\]', 1),
+@case('planet-builder', '2_Col', db_exact=True, mode='structural', timeout=900, cut=(r'Command \[TL=[^\]]*\]:\[1\]', 1),
       title='Pack2 2_Col from the planet surface, turn limit 0, fuel from the port: until the first arrival at Terra (after that the script waits in a NavPoint menu on both proxies)')
 def planet_col(x: Ctx):
     x.login()
@@ -345,7 +352,7 @@ def planet_col(x: Ctx):
     finish(x)
 
 
-@case('planet-builder', '2_MassColonise', mode='structural', timeout=900, cut=(r'Command \[TL=[^\]]*\]:\[1\]', 1),
+@case('planet-builder', '2_MassColonise', db_exact=True, mode='structural', timeout=900, cut=(r'Command \[TL=[^\]]*\]:\[1\]', 1),
       title='Pack2 2_MassColonise from the command prompt in orbit (it refuses to start from the surface): until its first arrival at Terra (after that the script sits in a NavPoint menu on both proxies)')
 def planet_masscol(x: Ctx):
     x.login()
@@ -384,7 +391,7 @@ ZMOTTO.append(('RANDOM_BOT_VARS', r'(?m)^("\$(?:RND|Z_CODE)" = ")\d+"', r'\1#"')
 ZESC = [('LONE_ESC_POS', r'([^\x1b\r])\x1b([^\x1b\r]*\r)', r'\1\2<ESC1>')]
 
 
-@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE_LOGIN,
+@case('bot-base', 'z-login', db_exact=True, mode='structural', timeout=900, norms=ZMOTTO + ZESC, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE_LOGIN,
       title='Zedbot z-login with the stored login: its options screen (G saves z-globals.cfg), then run again after the reconnect it asks for')
 def bot_zlogin(x: Ctx):
     x.login()
@@ -397,7 +404,7 @@ def bot_zlogin(x: Ctx):
     finish(x, var_timeout=180.0)
 
 
-@case('bot-base', 'z-bot', mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
+@case('bot-base', 'z-bot', db_exact=True, mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
       title='Zedbot z-bot first start with the stored login: bot name, then startup until quiet')
 def bot_zbot(x: Ctx):
     x.login()
@@ -409,7 +416,7 @@ def bot_zbot(x: Ctx):
 MOMBOT_END = rb'You were not found in the player database'
 
 
-@case('bot-base', 'mombot', mode='structural', timeout=900, cut=(MOMBOT_END.decode(), 1),
+@case('bot-base', 'mombot', db_exact=True, mode='structural', timeout=900, cut=(MOMBOT_END.decode(), 1),
       title='Mombot 4.7 first start after a login with ENTER at the TWGS name prompt (name typed at the game\'s own prompt): bot name, game settings, X; its re-enter only sends the game letter, so the game asks "What is your name?" and gets "A" (same on both proxies; mombot_running logs in as a TWGS user does); run bounded at that point')
 def bot_mombot(x: Ctx):
     x.login()
@@ -496,7 +503,7 @@ def bot_mombot_running(x: Ctx):
     finish(x)
 
 
-@case('bot-base', 'z-bot_commands', mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
+@case('bot-base', 'z-bot_commands', db_exact=True, mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
       title='Zedbot after its startup: self-bot prompt (>) with help, help data, help movesys; then Wingman (second player, direct TWGS connection) sends "zed help" over subspace')
 def bot_zbot_commands(x: Ctx):
     x.login()
@@ -581,7 +588,7 @@ def corpus_files(pack: str, *names: str) -> dict:
 TWXS = lambda *n: corpus_files('twxs27', *n)      # noqa: E731
 
 
-@case('hostile', 'dny_quick_foton', mode='exact', timeout=400, files=TWXS('dny_quick_foton.ts'),
+@case('hostile', 'dny_quick_foton', db_exact=True, mode='exact', timeout=400, files=TWXS('dny_quick_foton.ts'),
       title='twxs27 dny_quick_foton (photon script) from the command prompt: every corpus photon script wants a Citadel/planet prompt and Hunter One has none, so it must refuse and halt the same way')
 def hostile_foton(x: Ctx):
     x.login()
@@ -591,7 +598,7 @@ def hostile_foton(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'Rin_burst_and_retreat', mode='structural', timeout=600, files=TWXS('Rin_burst_and_retreat.ts'),
+@case('hostile', 'Rin_burst_and_retreat', db_exact=True, mode='structural', timeout=600, files=TWXS('Rin_burst_and_retreat.ts'),
       title='twxs27 Rin_burst_and_retreat: from 239 burst into 435 (150 enemy fighters), attack wave 400, deploy 10 fighters, retreat')
 def hostile_burst(x: Ctx):
     x.login()
@@ -606,7 +613,7 @@ def hostile_burst(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'dny_killfig', mode='structural', timeout=600, files=TWXS('dny_killfig.ts'),
+@case('hostile', 'dny_killfig', db_exact=True, mode='structural', timeout=600, files=TWXS('dny_killfig.ts'),
       title='twxs27 dny_killfig against the alien trader sector 303 (M303, attack with 10 fighters, retreat, density scan)')
 def hostile_killfig(x: Ctx):
     x.login()
@@ -616,7 +623,7 @@ def hostile_killfig(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'dny_target', mode='structural', timeout=600, files=TWXS('dny_target.ts'),
+@case('hostile', 'dny_target', db_exact=True, mode='structural', timeout=600, files=TWXS('dny_target.ts'),
       title='twxs27 dny_target (attack script) on the enemy player Target One in 777: 10 fighters, one wave, retreat')
 def hostile_target(x: Ctx):
     x.login()
@@ -629,7 +636,7 @@ def hostile_target(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'dny_target_dollar', mode='structural', timeout=600, files=TWXS('dny_target.ts'),
+@case('hostile', 'dny_target_dollar', db_exact=True, mode='structural', timeout=600, files=TWXS('dny_target.ts'),
       title='twxs27 dny_target left at its open Target getInput prompt, then a lone $ typed: both proxies end the script (the key is input, not the terminal menu)')
 def hostile_target_dollar(x: Ctx):
     x.login()
@@ -645,7 +652,7 @@ def hostile_target_dollar(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'Al_Surround_Photon_2', mode='structural', timeout=600, files=TWXS('Al_Surround_Photon_2.cts'),
+@case('hostile', 'Al_Surround_Photon_2', db_exact=True, mode='structural', timeout=600, files=TWXS('Al_Surround_Photon_2.cts'),
       title='twxs27 Al_Surround_Photon_2 (DU Surround Photon, compiled): surround sector ON, start; it holo scans, visits 303/435/777 (fights the 150 fighters in 435), drops a fighter in each, returns and waits as the photon script')
 def hostile_surround_photon(x: Ctx):
     x.login()
@@ -656,7 +663,7 @@ def hostile_surround_photon(x: Ctx):
     finish(x)
 
 
-@case('hostile', '2_Ping', mode='structural', timeout=600,
+@case('hostile', '2_Ping', db_exact=True, mode='structural', timeout=600,
       title='Pack2 2_Ping (attack script) from 777 against Target One, safe pings: the first ping on GO, then one more on the trigger text "PING 1" typed into the subspace radio')
 def hostile_ping(x: Ctx):
     x.login()
@@ -679,7 +686,7 @@ def hostile_ping(x: Ctx):
     finish(x)
 
 
-@case('hostile', 'Al_Quick_Kill_2', mode='structural', timeout=600, files=TWXS('Al_Quick_Kill_2.cts'),
+@case('hostile', 'Al_Quick_Kill_2', db_exact=True, mode='structural', timeout=600, files=TWXS('Al_Quick_Kill_2.cts'),
       title='twxs27 Al_Quick_Kill_2 (DU Quick Kill, compiled) started in 303 next to the alien trader: Kill on Sight ON, target ALL; it reads ship/ranking data, announces on subspace and waits (it does not attack the alien: both proxies must agree on that)')
 def hostile_quick_kill(x: Ctx):
     x.login()

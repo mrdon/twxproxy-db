@@ -26,7 +26,8 @@ NORMS = {
     'TURNS': 'turns left depends on how many hops the (random) walk from the start sector took',
     'START': 'the start sector of the new player is random per login (replaced by <START> in start-dependent steps only)',
     'SHAPE': 'start-dependent sector displays are compared by structure: digits -> #, names -> <N>, warp lists collapsed, optional lines (Ports, Planets, Traders, Ships, Fighters, Beacon) dropped, planet class names generalised, new-planet resource table dropped',
-    'LIVE_NPC': 'live game events: Federation NPC ships move ("Federals:" blocks, "X warps into/out of the sector." messages with the prompt they reprint) and the game announces recovered turns',
+    'LIVE_NPC': 'live game events: Federation NPC ships move ("Federals:" blocks, "X warps into/out of the sector." messages with the prompt they reprint) and the game announces recovered turns; in the live comparison (test_live_compare) an event line is removed only when the side\'s OWN game server sent that line (recording tap), see LIVE_NPC_NO_EVIDENCE',
+    'LIVE_NPC_NO_EVIDENCE': 'LIVE_NPC event lines left in place because the side\'s own server never sent them (they are then compared like any other text); counted',
     'SHIPMAKER': 'the manufacturer name of the new player ship ("Martin Ind", "Provornyy", ...) is random per login',
     'VISITCOUNT': 'sector counts in the data-menu total depend on how many sectors the random start walk visited (checked against the run\'s own visit count instead)',
     'READ_BOUNDARY': 'text that moved across a step boundary (the terminal read ends at the expected prompt, later bytes land in the next step): tolerated only when the merged text of the neighbouring steps is identical',
@@ -36,11 +37,13 @@ NORMS = {
     'RELOGIN': 'after a bot logs the player out, the existing player re-enters at a (random) sector: replaced by <RELOGIN> in bot steps',
     'VISITED_MARK': 'parentheses around a warp in "Warps to Sector(s)" mark sectors the player has not visited yet: depends on the random start walk, removed (the warp numbers stay)',
     'PORT_REGEN': 'port stock below 100% regenerates with game time: product amounts of ports that are not full differ by the ticks that passed between the two runs',
-    'DUP_PROMPT': 'TWGS sometimes prints the same prompt twice in a row (a race inside the game server), on either side',
+    'DUP_PROMPT': 'a game command prompt (Command / Computer command) that the game erased for a live event and printed again ("prompt CR ESC[K <NPC event> ... prompt": once LIVE_NPC has removed the event line the prompt appears twice): one copy is dropped ONLY as often as the raw terminal bytes of the text show that very prompt followed by CR ESC[K; without the raw bytes the rule does not fire; counted per side (DUP_PROMPT@oracle, DUP_PROMPT@port). Seen in live-run6/9/10 port_report_299 ("Captain Wilson warps out of the sector.")',
+    'DUP_PROMPT@oracle': 'DUP_PROMPT drops on the oracle side',
+    'DUP_PROMPT@port': 'DUP_PROMPT drops on the port side',
     'WARP_ANIM': 'the warp animation frames (box-drawing bars) are cosmetic and timing dependent; removed',
     'PROGDIR': 'each side\'s program directory (oracle C:\\TWX27 under Wine, port /port/prog) in an absolute path inside a message is replaced by <PROGDIR> and the separators of that path become "/"; the owner decided the port keeps the native absolute path with the original\'s wording (docs/decisions.md 2026-11-29)',
     'START_PAD': 'the game pads its status line to a fixed width, so the trailing blanks of " Sect <N>|Turns ..." depend on how many digits the random sector has: trailing blanks of that line are removed',
-    'LIVE_NPC_TAIL': 'a Federation NPC event ("X warps into/out of the sector.") arrived during the step on one or both sides; the proxy redraws its menu prompt around it differently per timing: both texts are compared only up to the first such event line (counted per run)',
+    'LIVE_NPC_TAIL': 'a Federation NPC event ("X warps into/out of the sector.") that the side\'s OWN game server sent (the line is in its recording tap) arrived during the step on one or both sides; the proxy redraws its menu prompt around it differently per timing: both texts are compared line by line only up to the first such event line, and after it must still be equal without the event lines and bare menu prompt lines; an event line its own server never sent does not fire the rule (counted per run; it fired 0 times in the 11 recorded honest runs)',
     'CLOCK24': 'wall-clock times without AM/PM (hh:mm:ss, as scripts print them in their own output and variables; the TL=00:00:00 turn clock of the prompt is kept)',
     'NPC_SS': 'a bare "S: " subspace-composer line followed by a blank line is dropped (a Federation NPC move redraws the composer prompt on one side only)',
     'TWGS_REGISTRATION': 'a registered TWGS prints "Server registered to <host>" in its banner: the host is replaced by <REGISTERED> so that no registration detail reaches a report',
@@ -123,16 +126,45 @@ _NPC_EVENT = re.compile(r'\n*[^\n]*\b(warps into|warps out of|enters|leaves) the
 _FED_BLOCK = re.compile(r'^Federals: [^\n]*\n(?:[ ]{5,}[^\n]*\n)*', re.M)
 
 
+NPC_CTX: dict = {'srv': None}
+
+
+def npc_context(server_lines: set | None):
+    """LIVE_NPC evidence for the next normalise() calls: the lines of the side's own server text (an event line is
+    removed only when that server sent it), or None (no evidence available: the rule fires as before)."""
+    NPC_CTX['srv'] = {x.strip() for x in server_lines} if server_lines is not None else None
+
+
+def _npc_sub(rx, rep, t, line_of):
+    """re.sub that leaves a match alone when its event line is not in the side's server text (NPC_CTX)."""
+    srv = NPC_CTX['srv']
+    n = 0
+
+    def f(m):
+        nonlocal n
+        if srv is not None and line_of(m).strip() not in srv:
+            hit('LIVE_NPC_NO_EVIDENCE')
+            return m.group(0)
+        n += 1
+        return m.expand(rep)
+    return rx.sub(f, t), n
+
+
+_NPC_LINE_RX = re.compile(r'\n?([^\n]*\b(?:warps into|warps out of) the sector\.)\n\n?')
+_NPC_RECOVER = re.compile(r'\n(You recover \d+ of your turns\.)\n(?:\n(?:Command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? : )?)?')
+_NPC_ANIM = re.compile(r'(│[█ ]*│)\n([^\n]*\b(?:warps into|warps out of) the sector\.)\n\n\n\1')
+
+
 def norm_npc(t: str) -> str:
-    t, n = _NPC_EVENT.subn('', t)
+    t, n = _npc_sub(_NPC_EVENT, '', t, lambda m: m.group(0).strip('\n').split('\n')[0])
     hit('LIVE_NPC', n)
-    t, n = re.subn(r'\n?[^\n]*\b(?:warps into|warps out of) the sector\.\n\n?', '\n', t)
+    t, n = _npc_sub(_NPC_LINE_RX, '\n', t, lambda m: m.group(1))
     hit('LIVE_NPC', n)
-    t, n = re.subn(r'\nYou recover \d+ of your turns\.\n(?:\n(?:Command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? : )?)?', '\n', t)
+    t, n = _npc_sub(_NPC_RECOVER, '\n', t, lambda m: m.group(1))
     hit('LIVE_NPC', n)
-    t, n2 = re.subn(r'(│[█ ]*│)\n[^\n]*\b(?:warps into|warps out of) the sector\.\n\n\n\1', r'\1', t)
+    t, n2 = _npc_sub(_NPC_ANIM, r'\1', t, lambda m: m.group(2))
     hit('LIVE_NPC', n2)
-    t, n = _FED_BLOCK.subn('', t)
+    t, n = _npc_sub(_FED_BLOCK, '', t, lambda m: m.group(0).split('\n')[0])
     hit('LIVE_NPC', n)
     t, n = re.subn(r'(Ship Info\s*:\s*)[^\n]*?( Merchant Cruiser Ported)', r'\1<MAKER>\2', t)
     hit('SHIPMAKER', n)
@@ -149,22 +181,36 @@ _MENUS = 'Main|Data|Script|Port|Setup|Sector|Density|Explored|Figs|Planets|Kill|
 _MENU_DUP = re.compile(r'(?m)^((%s)> ?)\n(?=\1)' % _MENUS)
 _MENU_LINE = re.compile(r'(?m)^(%s)>' % _MENUS)
 _RAW_MENU = re.compile(rb'(?:\x1b\[[0-9;]*m)*(' + _MENUS.encode() + rb')(?:\x1b\[[0-9;]*m)*> (?:\x1b\[[0-9;]*m)*(\r\x1b\[K\x1b\[1A)?')
-REDRAW_CTX: dict = {'flags': None, 'side': None}
+REDRAW_CTX: dict = {'flags': None, 'side': None, 'erased': None}
+_GAME_PROMPT = r'(?:Computer command|Command) \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? ?:? ?'
+_RAW_ERASED = re.compile(r'(%s)\r\x00K' % _GAME_PROMPT)
+
+
+def erased_game_prompts(raw: bytes) -> dict:
+    """{prompt text: n}: game command prompts that the raw bytes show erased by the game (prompt, CR, ESC[K: the
+    server rewrites the line for a live event and then prints the prompt again)."""
+    t = raw.replace(b'\x1b[K', b'\x00K')
+    t = re.sub(rb'\x1b\[[0-9;?]*[A-Za-z]', b'', t).decode('cp437', 'replace')
+    out: dict = {}
+    for m in _RAW_ERASED.finditer(t):
+        out[m.group(1)] = out.get(m.group(1), 0) + 1
+    return out
 
 
 def redraw_context(raw: bytes | None, side: str | None = None, skip: dict | None = None):
-    """MENU_REDRAW evidence for the next normalise() calls: the raw terminal bytes the text was made from (or None:
-    the rule does not fire). For each menu prompt, in order, whether the proxy erased it for incoming server data.
+    """MENU_REDRAW and DUP_PROMPT evidence for the next normalise() calls: the raw terminal bytes the text was made
+    from (or None: neither rule fires). For each menu prompt, in order, whether the proxy erased it for incoming server
+    data; for each game command prompt text, how often the game erased it (DUP_PROMPT budget).
     `skip`: prompts of each kind that precede the text in `raw` (the text is a slice that starts later)."""
     if raw is None:
-        REDRAW_CTX.update(flags=None, side=side)
+        REDRAW_CTX.update(flags=None, side=side, erased=None)
         return
     flags: dict = {}
     for m in _RAW_MENU.finditer(raw):
         flags.setdefault(m.group(1).decode(), []).append(bool(m.group(2)))
     for k, n in (skip or {}).items():
         flags[k] = flags.get(k, [])[n:]
-    REDRAW_CTX.update(flags=flags, side=side)
+    REDRAW_CTX.update(flags=flags, side=side, erased=erased_game_prompts(raw))
 
 
 def menu_prompt_counts(t: str) -> dict:
@@ -205,9 +251,27 @@ def norm_misc(t: str) -> str:
     if n:
         t = re.sub(r'\n{3,}', '\n\n', t)
     hit('WARP_ANIM', n)
-    t, n = _DUP.subn('', t)
-    hit('DUP_PROMPT', n)
+    t = _dup_prompt(t)
     return t
+
+
+def _dup_prompt(t: str) -> str:
+    """DUP_PROMPT: a doubled game prompt line is dropped only as often as the raw bytes show the game erasing that very
+    prompt (REDRAW_CTX['erased']); without raw bytes the rule does not fire."""
+    budget = REDRAW_CTX.get('erased')
+    if not budget:
+        return t
+    budget = dict(budget)
+
+    def rep(m):
+        if budget.get(m.group(1), 0) > 0:
+            budget[m.group(1)] -= 1
+            hit('DUP_PROMPT')
+            if REDRAW_CTX['side']:
+                hit('DUP_PROMPT@' + REDRAW_CTX['side'])
+            return ''
+        return m.group(0)
+    return _DUP.sub(rep, t)
 
 
 def sub_sector(t: str, n, name: str) -> str:
@@ -238,9 +302,16 @@ def cim_amounts(row: str) -> str:
     return out
 
 
-def shape(t: str, start: int | None = None) -> str:
-    """Structure of a start-dependent game text: see NORMS['SHAPE']."""
-    t = normalise(t)
+def shape(t: str, start: int | None = None, raw: bytes | None = None, side: str | None = None) -> str:
+    """Structure of a start-dependent game text: see NORMS['SHAPE']. `raw`: the bytes the text was made from
+    (MENU_REDRAW / DUP_PROMPT evidence)."""
+    if raw is not None:
+        redraw_context(raw, side)
+    try:
+        t = normalise(t)
+    finally:
+        if raw is not None:
+            redraw_context(None)
     t = sub_sector(t, start, '<START>')
     lines = []
     for ln in t.split('\n'):
@@ -299,16 +370,30 @@ def first_line(s: str) -> str:
 _NPC_LINE = re.compile(r'\b(warps into|warps out of) the sector\.')
 
 
-def cut_at_npc(a: str, b: str):
-    """LIVE_NPC_TAIL: if either text holds an NPC move line, compare only the lines before the earlier one."""
-    la, lb = a.split('\n'), b.split('\n')
+_MENU_PROMPT_LINE = re.compile(r'^(%s)> ?$' % _MENUS)
 
-    def first(ls):
-        return next((i for i, ln in enumerate(ls) if _NPC_LINE.search(ln)), None)
-    fa, fb = first(la), first(lb)
+
+def cut_at_npc(a: str, b: str, srv_a: set | None = None, srv_b: set | None = None):
+    """LIVE_NPC_TAIL: if either text holds an NPC move line that the side's OWN game server sent (srv_a / srv_b: the
+    lines of the side's server text; without them the rule does not fire), the texts are compared line by line only
+    before the earlier such line; after it, both tails must still be equal once the NPC move lines and bare menu
+    prompt lines (the proxy's redraws around the event) are left out."""
+    la, lb = a.split('\n'), b.split('\n')
+    if srv_a is None or srv_b is None:
+        return a, b
+
+    def first(ls, srv):
+        return next((i for i, ln in enumerate(ls) if _NPC_LINE.search(ln) and ln.strip() in srv), None)
+    sa, sb = {x.strip() for x in srv_a}, {x.strip() for x in srv_b}
+    fa, fb = first(la, sa), first(lb, sb)
     ks = [k for k in (fa, fb) if k is not None]
     if not ks:
         return a, b
     k = min(ks)
     hit('LIVE_NPC_TAIL')
+
+    def rest(ls):
+        return [ln for ln in ls[k:] if ln.strip() and not _NPC_LINE.search(ln) and not _MENU_PROMPT_LINE.match(ln)]
+    if rest(la) != rest(lb):
+        return a, b
     return '\n'.join(la[:k]), '\n'.join(lb[:k])

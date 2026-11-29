@@ -34,6 +34,17 @@ par_project oracle P_ORA; par_project port P_PRT
 dcs() { local proj="$1" side="$2"; shift 2; TWX_LIVE_DIR="$RUNDIR/$side" TWX_UPSTREAM=twgs-tap TWX_PORT_EXTRA_SCRIPTS=/live/stage-scripts \
         docker compose "${CF[@]}" -p "$proj" "$@"; }
 
+collect() {   # collect CONTAINER PROGDIR TMP DEST: the session ends with `$ x` (the proxy exits and saves its settings,
+              # and its container stops): wait up to 30 s for that, then copy the state files out (docker cp works on a
+              # stopped container; a proxy that hangs at exit is copied as it is)
+  local id="$1" src="$2" tmp="$3" dst="$4" i
+  for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" = true ] || break; sleep 0.5; done
+  echo "proxy container running after the session: $(docker inspect -f '{{.State.Running}} exit={{.State.ExitCode}}' "$id" 2>/dev/null)"
+  rm -rf "$tmp"; mkdir -p "$tmp" "$dst"
+  docker cp "$id:$src/." "$tmp" >/dev/null 2>&1 || echo "docker cp from $id failed"
+  (cd "$tmp" && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null) | tar xf - -C "$dst" 2>/dev/null
+  rm -rf "$tmp"
+}
 side_oracle() {   # up -> ready -> reset TWGS -> session -> collect data
   local log="$RUNDIR/oracle.log" ora
   {
@@ -44,9 +55,7 @@ side_oracle() {   # up -> ready -> reset TWGS -> session -> collect data
     docker cp "$RUNDIR/oracle/stage-scripts/." "$ora":/wine/drive_c/TWX27/Scripts/
     dcs "$P_ORA" oracle exec -T twgs /opt/twgs/reset-twgs.sh ${TWGS_SCENARIO:-} | tail -1
     dcs "$P_ORA" oracle exec -T runner python3 /work/tests/harness/live_session.py --side oracle --out "/work/$LIVE/oracle"; echo "oracle session rc=$?"
-    sleep 1
-    mkdir -p "$LIVE/oracle/data"
-    docker exec "$ora" sh -c 'cd /wine/drive_c/TWX27 && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/oracle/data" 2>/dev/null
+    collect "$ora" /wine/drive_c/TWX27 "$RUNDIR/oracle/prog" "$LIVE/oracle/data"
   } >"$log" 2>&1
 }
 side_port() {
@@ -57,9 +66,7 @@ side_port() {
     for i in $(seq 1 60); do dcs "$P_PRT" port exec -T twx-port test -f /port/out/.ready 2>/dev/null && break; sleep 0.5; done
     dcs "$P_PRT" port exec -T twgs /opt/twgs/reset-twgs.sh ${TWGS_SCENARIO:-} | tail -1
     dcs "$P_PRT" port exec -T runner python3 /work/tests/harness/live_session.py --side port --out "/work/$LIVE/port"; echo "port session rc=$?"
-    sleep 1
-    mkdir -p "$LIVE/port/data"
-    docker exec "$prt" sh -c 'cd /port/prog && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null' | tar xf - -C "$LIVE/port/data" 2>/dev/null
+    collect "$prt" /port/prog "$RUNDIR/port/prog" "$LIVE/port/data"
     docker cp "$prt":/port/out/twxpd.stdout "$LIVE/port/twxpd.stdout" 2>/dev/null
     docker cp "$prt":/port/out/twxpd.stderr "$LIVE/port/twxpd.stderr" 2>/dev/null
     [ "$PORT_KIND" = gui ] && docker cp "$prt":/port/out/. "$LIVE/port/gui-out" 2>/dev/null   # provisioning screenshots, Xvfb/openbox log

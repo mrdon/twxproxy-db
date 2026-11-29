@@ -17,6 +17,8 @@ Stages (in this order; the bot stage ends the game session, so it is last):
   scripts   script menu and three shipped scripts (pro_ZTM4, 2_Query, ls_ShipManifest)
   bots      Zedbot and Mombot startup
   quit      leave the game and TWGS cleanly
+  exit      `$` `x`: exit the proxy program itself, so that both proxies save their settings (TWX2401.dat, twxp.cfg)
+            at the same point; the caller copies the program directory after the process ended
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ import twgame  # noqa: E402
 from tnclient import ExpectTimeout, strip_ansi, to_text  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
-ALL_STAGES = ['menus', 'connect', 'explore', 'data', 'scripts', 'bots', 'quit']
+ALL_STAGES = ['menus', 'connect', 'explore', 'data', 'scripts', 'bots', 'quit', 'exit']
 SIDES = {'oracle': ('ORACLE_HOST', 'twx-original', 'ORACLE_PORT'), 'port': ('PORT_HOST', 'twx-port', 'PORT_PORT')}
 QUIET = 6.0        # seconds without output that count as "the script has settled"
 
@@ -475,8 +477,25 @@ def stage_quit(s: L.Session):
     time.sleep(3)
 
 
+def stage_exit(s: L.Session):
+    c = s.c
+    if s.dead:
+        return
+
+    def leave():
+        L.menu_open(c)
+        c.send('x')
+        deadline = time.time() + 20
+        while not c.closed and time.time() < deadline:
+            c.read_idle(1.0, timeout=2)
+        if not c.closed:
+            raise L.StepFailed('the proxy did not close the connection within 20 s of `$` `x`')
+        return 'connection closed by the proxy'
+    s.run('proxy_exit', leave)
+
+
 STAGES = {'menus': stage_menus, 'connect': stage_connect, 'explore': stage_explore, 'data': stage_data,
-          'scripts': stage_scripts, 'bots': stage_bots, 'quit': stage_quit}
+          'scripts': stage_scripts, 'bots': stage_bots, 'quit': stage_quit, 'exit': stage_exit}
 
 
 def collect_taps(s: L.Session):
