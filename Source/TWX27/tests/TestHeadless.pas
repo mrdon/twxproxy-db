@@ -27,6 +27,7 @@ type
     procedure TestUnreadableSettingsFileStopsCleanly;
     procedure TestStopSignalsShutDownCleanly;
     procedure TestSectorsOutOfRangeRefused;
+    procedure TestIgnoredCreateOptionsWarn;
   end;
 
 implementation
@@ -314,6 +315,97 @@ begin
   end;
   RemoveDir(Dir);
 end;
+
+{$IFDEF UNIX}
+// Runs twxpd with Args in Dir; when `Wait` shows up on stderr, sends SIGTERM (Wait = '': waits for exit).
+function RunTwxpd(const Dir: string; Args: array of string; const Wait: string; out Err: string): Integer;
+var
+  Exe: string;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N, I: Integer;
+  Sent: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  P := TProcess.Create(nil);
+  try
+    P.Executable := Exe;
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    for I := Low(Args) to High(Args) do
+      P.Parameters.Add(Args[I]);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    Sent := (Wait = '');
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+      if not Sent and (Pos(Wait, Err) > 0) then
+      begin
+        fpKill(P.ProcessID, SIGTERM);
+        Sent := TRUE;
+      end;
+    until (N <= 0);
+    P.WaitOnExit;
+    Result := P.ExitStatus;
+    if not Sent then
+      Result := -1000;
+  finally
+    P.Free;
+  end;
+end;
+{$ENDIF}
+
+// --create and --listen-port do nothing for a database that exists; each says so on stderr.
+procedure TTestHeadless.TestIgnoredCreateOptionsWarn;
+{$IFDEF UNIX}
+var
+  Exe, Dir, Err: string;
+  Rc: Integer;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestIgnoredCreateOptionsWarn: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxwarn-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  try
+    // first run makes the database: no warning
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create', '--server-host', 'localhost', '--sectors', '20',
+      '--listen-port', '0'], 'tray icon', Err);
+    AssertEquals('first run exit code; output: ' + Err, 0, Rc);
+    AssertTrue('database made', FileExists(Dir + PathDelim + 'data' + PathDelim + 't.xdb'));
+    AssertEquals('no warning when the database is made: ' + Err, 0, Pos('ignored', Err));
+    // second run: both options are ignored
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create', '--listen-port', '5'], 'tray icon', Err);
+    AssertEquals('second run exit code; output: ' + Err, 0, Rc);
+    AssertTrue(Err, Pos('twxpd: --create ignored: database data\t.xdb already exists', Err) > 0);
+    AssertTrue(Err, Pos('twxpd: --listen-port ignored: database data\t.xdb already exists', Err) > 0);
+    // without --listen-port only the --create line
+    Rc := RunTwxpd(Dir, ['--db', 't', '--create'], 'tray icon', Err);
+    AssertEquals('third run exit code; output: ' + Err, 0, Rc);
+    AssertTrue(Err, Pos('--create ignored', Err) > 0);
+    AssertEquals(Err, 0, Pos('--listen-port ignored', Err));
+  finally
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 't.xdb');
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 't.cfg');
+    DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+    DeleteFile(Dir + PathDelim + 'twxp.cfg');
+    RemoveDir(Dir + PathDelim + 'data');
+    RemoveDir(Dir + PathDelim + 'scripts');
+    RemoveDir(Dir + PathDelim + 'logs');
+    RemoveDir(Dir);
+  end;
+end;
+{$ELSE}
+begin
+  WriteLn('  SKIPPED: TestHeadless TestIgnoredCreateOptionsWarn: Unix signals only');
+end;
+{$ENDIF}
 
 initialization
   RegisterTest(TTestHeadless);

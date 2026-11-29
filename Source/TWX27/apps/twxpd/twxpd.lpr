@@ -905,6 +905,16 @@ begin
 
   end;
 
+  // the Setup form is never run for a database that exists: say so for each option it would have used
+  if OptCreate and (TWXGUI.DatabaseName <> '') then
+  begin
+    WriteLn(StdErr, 'twxpd: --create ignored: database data\' + TWXGUI.DatabaseName +
+      '.xdb already exists (nothing is created or changed)');
+    if OptListenGiven then
+      WriteLn(StdErr, 'twxpd: --listen-port ignored: database data\' + TWXGUI.DatabaseName +
+        '.xdb already exists (use the original''s /p PORT to listen on another port)');
+  end;
+
   // the Program-tab options for an existing database (Setup form opened later, then OK)
   if not OptCreate and (OptAcceptExternal or OptExternalGiven) then
     PostEvent(HeadlessSetup.Run, nil);
