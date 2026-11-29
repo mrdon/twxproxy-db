@@ -1826,6 +1826,7 @@ begin
     end;
   finally
     ParamLine.Free;
+    ParamList.Free; // port: the original leaked it (one TStringList per compiled file)
   end;
 end;
 

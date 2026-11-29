@@ -114,7 +114,13 @@ begin
 end;
 
 destructor TGlobalVarItem.Destroy();
+var
+  I : Integer;
 begin
+  // port: the elements are the item's own deep copies (ScriptCmd CmdSaveGlobal), freed here once;
+  // the original kept references to the saving script's elements and freed only the list
+  for I := FArrayData.Count - 1 downto 0 do
+    TObject(FArrayData[I]).Free;
   FArrayData.Free;
 end;
 
