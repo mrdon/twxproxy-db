@@ -20,12 +20,17 @@ Mutations (the first five are those of the Phase 3 verifier, test-results/phase3
   M5  terminal: the port transcript doubled
   M6  one action by the port only: one new key chunk sent once in the middle of the window and one new line shown once
   M7  one extra "Main> " menu prompt line, with no server data around it, in the port's terminal text
+  D1-D8 the port's database (data/test.xdb): densities zeroed, explored flags cleared, a warp dropped, port
+      percentages changed, full product amounts changed (D1-D5: Phase 3 verifier run 2, verifier-2/tools/smut.py),
+      a density stored for a sector its server never described, a regenerating product amount changed, a port name
+      changed; a database mutation applies when it changed at least one sector
 """
 from __future__ import annotations
 
 import json
 import re
 import shutil
+import struct
 import sys
 import tempfile
 from collections import Counter
@@ -185,6 +190,108 @@ def m7(case, d):
     return True
 
 
+# ---- database mutations (D1-D5 are those of Phase 3 verifier run 2, test-results/phase3/verifier-2/tools/smut.py) ------
+def _xdb_mut(d, fn):
+    """Apply fn(buf, sector dump, sector offset) -> bool to the sectors of the port's test.xdb; True when one changed."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 't2'))
+    import xdb
+    import xdbdump
+    f = d / 'port' / 'proxy' / 'data' / 'test.xdb'
+    if not f.exists():
+        return False
+    b = bytearray(f.read_bytes())
+    dump = xdbdump.dump(bytes(b))
+    n = 0
+    for s in dump['sectors']:
+        if fn(b, s, xdb.sector_offset(s['index']), n):
+            n += 1
+    f.write_bytes(bytes(b))
+    return n > 0
+
+
+def d1(case, d):       # densities zeroed
+    def fn(b, s, o, n):
+        if s['density'] in (-1, 0):
+            return False
+        struct.pack_into('<i', b, o + 324, 0)
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d2(case, d):       # explored flags cleared
+    def fn(b, s, o, n):
+        if not s['explored']:
+            return False
+        b[o + 329] = 0
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d3(case, d):       # the last warp of up to 5 sectors dropped
+    def fn(b, s, o, n):
+        if s['warps'] < 3 or n >= 5:
+            return False
+        w = list(struct.unpack_from('<6H', b, o))
+        w[s['warps'] - 1] = 0
+        struct.pack_into('<6H', b, o, *w)
+        b[o + 328] = s['warps'] - 1
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d4(case, d):       # fuel ore percentage of up to 5 ports changed
+    def fn(b, s, o, n):
+        if not s['port']['name'] or n >= 5:
+            return False
+        b[o + 63] = (b[o + 63] + 1) % 101
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d5(case, d):       # amount of a full (100%) product of up to 5 ports changed
+    def fn(b, s, o, n):
+        pp = s['port']['product_percent']
+        if not s['port']['name'] or 100 not in pp or n >= 5:
+            return False
+        i = pp.index(100)
+        struct.pack_into('<H', b, o + 66 + 2 * i, (s['port']['product_amount'][i] + 1) % 65536)
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d6(case, d):       # a density reading in a sector the port's server never described
+    import xdbmodel
+    seen = set(xdbmodel.replay(d / 'port').db)
+    target = next((k for k in range(777, 1001) if k not in seen), None)
+
+    def fn(b, s, o, n):
+        if s['index'] != target:
+            return False
+        struct.pack_into('<i', b, o + 324, 1234)
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d7(case, d):       # amount of a product below 100% (regenerating stock) changed on one port
+    def fn(b, s, o, n):
+        pp = s['port']['product_percent']
+        if not s['port']['name'] or n >= 1 or min(pp) >= 100 or not s['port']['update'].strip('0'):
+            return False
+        i = pp.index(min(pp))
+        struct.pack_into('<H', b, o + 66 + 2 * i, (s['port']['product_amount'][i] + 17) % 65536)
+        return True
+    return _xdb_mut(d, fn)
+
+
+def d8(case, d):       # the name of one port changed (same length)
+    def fn(b, s, o, n):
+        if not s['port']['name'] or n >= 1:
+            return False
+        b[o + 17] = ord('X') if b[o + 17] != ord('X') else ord('Y')
+        return True
+    return _xdb_mut(d, fn)
+
+
 MUTATIONS = [('M1', 'port sends every key upstream twice', m1),
              ('M2', 'port sends nothing in the last quarter of its keys (session)', m2),
              ('M2w', 'port sends nothing in the last quarter of its keys (window)', lambda c, d: m2(c, d, True)),
@@ -192,7 +299,15 @@ MUTATIONS = [('M1', 'port sends every key upstream twice', m1),
              ('M4', 'terminal: lines that occur once removed', m4),
              ('M5', 'terminal: port output doubled', m5),
              ('M6', 'one action (key chunk + line) by the port only, once', m6),
-             ('M7', 'one extra Main> prompt with no cause', m7)]
+             ('M7', 'one extra Main> prompt with no cause', m7),
+             ('D1', 'database: densities zeroed', d1),
+             ('D2', 'database: explored flags cleared', d2),
+             ('D3', 'database: a warp dropped (up to 5 sectors)', d3),
+             ('D4', 'database: port percentages changed (up to 5 ports)', d4),
+             ('D5', 'database: full product amounts changed (up to 5 ports)', d5),
+             ('D6', 'database: density stored for a sector the server never described', d6),
+             ('D7', 'database: a regenerating (below 100%) product amount changed', d7),
+             ('D8', 'database: a port name changed', d8)]
 
 
 def run(root: Path, want: list, only: set, keep: Path | None):

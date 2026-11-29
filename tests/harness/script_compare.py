@@ -49,6 +49,8 @@ SNORMS = {
     'SCRIPTS_DIR_CASE': 'the original\'s installed script directory is called Scripts, the port\'s scripts: the first path component of files scripts wrote there is compared case-folded',
     'DB_DISCOVERED_HEADER': 'structural mode: StarDock/Alpha Centauri/Rylos in the database header depend on which sectors a randomly roaming script visited: not compared; sectors known on only one side are not compared either',
     'DUMP_OWN_LINES': 'structural mode, script still running: a script menu dump is compared by its own lines only (active list, trigger group headers, variable names), not the individual triggers (which ones are armed depends on where the script is when the dump is taken) nor the game output that arrives meanwhile',
+    'DB_SAME_SERVER_DATA': 'database: sectors whose server-shown data (xdbmodel observations: display lines, density rows, port reports, CIM rows, plotted warps) was the same on both sides: every stored field compared across sides (not a tolerance: the count of sectors under the strict rule)',
+    'DB_OWN_SERVER_DATA': 'database: sectors whose server-shown data differed between the sides (a random walk went elsewhere, port stock regenerated): compared only against what the side\'s OWN server showed (check database-own, which covers every sector of both sides anyway); counted',
     'DBTIME': 'time stamps in the database (sector/port update, header last_port_cim) are wall-clock: compared only as zero / not zero',
     'DB_OFFSETS': 'record offsets inside the file (ships/traders/planets/vars lists) depend on write order: dropped, the lists themselves are compared',
     'PORT_REGEN_DB': 'product amounts of ports that are not at 100% regenerate with game time: only amounts of full products are compared',
@@ -767,8 +769,38 @@ def _canon_sector(s, full_check=True):
     return s
 
 
+def _model(sd: Side):
+    import xdbmodel
+    if not list(sd.dir.glob('upstream-*.srv.jsonl')):
+        raise Diff('%s: no upstream capture to model the database from' % sd.name)
+    return xdbmodel.replay(sd.dir)
+
+
+def check_database_own(case, o: Side, p: Side):
+    """Per side: the .xdb holds exactly what that side's OWN game server showed (tests/harness/xdbmodel.py replays the
+    side's server bytes from the recording tap through an independent model of the original's extractor): every field of
+    every sector (a sector the server never described must be blank), the StarDock / Alpha Centauri / Rylos header
+    fields and whether a port CIM happened; not modelled: sector variables (compared across sides in `database`), the
+    values of time stamps (set / not set is compared, DBTIME)."""
+    import xdbmodel
+    msgs, info = [], {}
+    for sd in (o, p):
+        m = _model(sd)
+        diffs = xdbmodel.compare(m, load_xdb(sd))
+        shit('DBTIME')
+        info['sectors_described_' + sd.name] = len(m.db)
+        if diffs:
+            msgs.append('%s: %d field(s) differ from what its own game server showed (sector, field, server says, database holds):\n  %s' % (
+                sd.name, len(diffs), '\n  '.join('%s %s: %r / %r' % d for d in diffs[:25])))
+    if msgs:
+        raise Diff('\n'.join(msgs))
+    return info
+
+
 def check_database(case, o: Side, p: Side):
     do, dp = load_xdb(o), load_xdb(p)
+    import xdbmodel
+    mo, mp = _model(o), _model(p)
     ho, hp = dict(do['header']), dict(dp['header'])
     msgs = []
     for k in ho:
@@ -782,6 +814,21 @@ def check_database(case, o: Side, p: Side):
         elif ho[k] != hp[k]:
             msgs.append('header %s: oracle %r port %r' % (k, ho[k], hp[k]))
     diffs = []
+    # sectors whose server-shown data was the same on both sides: every stored field equal (time stamps only as set /
+    # not set, record offsets dropped; port amounts too, the servers showed the same ones), sector variables included
+    same = 0
+    for a, b in zip(do['sectors'], dp['sectors']):
+        i = a['index']
+        if xdbmodel.observations(mo, i) != xdbmodel.observations(mp, i):
+            continue
+        same += 1
+        fa, fb = xdbmodel.flat(xdbmodel.canon_db(a)), xdbmodel.flat(xdbmodel.canon_db(b))
+        fa['vars'], fb['vars'] = a['vars'], b['vars']
+        dd = {k: (fa[k], fb[k]) for k in fa if fa[k] != fb[k]}
+        if dd:
+            diffs.append('sector %d (same server data on both sides): %s' % (i, json.dumps(dd)[:300]))
+    shit('DB_SAME_SERVER_DATA', same)
+    shit('DB_OWN_SERVER_DATA', len(do['sectors']) - same)
     if case.db_exact:
         for a, b in zip(do['sectors'], dp['sectors']):
             ca, cb = _canon_sector(a), _canon_sector(b)
@@ -789,20 +836,6 @@ def check_database(case, o: Side, p: Side):
                 dd = {k: (ca[k], cb[k]) for k in ca if ca[k] != cb.get(k)}
                 diffs.append('sector %d: %s' % (a['index'], json.dumps(dd)[:300]))
     else:
-        def kinds(s):
-            k = []
-            if s['warps']:
-                k.append('warps')
-            if s['port']['name']:
-                k.append('port')
-            if s['density'] != -1:
-                k.append('density')
-            if s['explored']:
-                k.append('explored')
-            for f in ('planets', 'traders', 'ships', 'vars'):
-                if s[f]:
-                    k.append(f)
-            return k
         for a, b in zip(do['sectors'], dp['sectors']):
             ca, cb = _canon_sector(a), _canon_sector(b)
             # structural: warps and port identity wherever both sides know them; kinds of data otherwise
@@ -818,11 +851,13 @@ def check_database(case, o: Side, p: Side):
     if msgs:
         raise Diff('\n'.join(msgs))
     known = sum(1 for s in do['sectors'] if s['warps'])
-    return {'sectors_with_warps_oracle': known, 'sectors_with_warps_port': sum(1 for s in dp['sectors'] if s['warps'])}
+    return {'sectors_with_warps_oracle': known, 'sectors_with_warps_port': sum(1 for s in dp['sectors'] if s['warps']),
+            'sectors_same_server_data': same, 'rule': 'db_exact' if case.db_exact else 'same-server-data + own-server'}
 
 
 CHECKS = [('health-session', check_health_session), ('health-errors', check_health_errors), ('terminal', check_terminal),
-          ('upstream', check_upstream), ('sync', check_sync), ('totals', check_totals), ('consistency', check_consistency), ('dumps', check_dumps), ('files', check_files), ('database', check_database)]
+          ('upstream', check_upstream), ('sync', check_sync), ('totals', check_totals), ('consistency', check_consistency), ('dumps', check_dumps), ('files', check_files),
+          ('database', check_database), ('database-own', check_database_own)]
 
 
 def compare_case(case, d: Path) -> dict:
