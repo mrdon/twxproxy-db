@@ -13,9 +13,16 @@ What is reproduced (from tests/golden/make_t1_goldens.py, t1_inner.sh, fixtures/
   * cwd = stage root, argument  scripts\\<rel>.ts  (backslashes on every OS), scripts compiled in the
     generator's order, one stage per pack, so earlier outputs stay in the stage exactly as they did for
     the oracle (include lookup can see them);
-  * before each compile the script's output files are deleted from the stage: the file the original
-    names by truncating at the FIRST '.' of the argument (ls_X.010.ts -> ls_X.cts) and the file named
-    after the full stem (ls_X.010.cts).  The port may write either; the one that appears is compared.
+  * OUTPUT FILE NAME.  The original compiler writes the .cts next to the source, named by truncating the
+    argument at its FIRST '.', so a dotted script name collapses: scripts\\ls_Who.002.ts -> scripts/ls_Who.cts
+    (not ls_Who.002.cts).  Verified against the ORIGINAL twxc.exe (2.7.00a, Wine, twx/twx-original image):
+        wine twxc.exe scripts\\ls_Who.002.ts   ->  "Compiling script 'scripts\\ls_Who' ..."  ls_Who.cts   (4281 bytes)
+        wine twxc.exe scripts\\ls_MCIC.001.ts  ->  "Compiling script 'scripts\\ls_MCIC' ..." ls_MCIC.cts  (17860 bytes)
+    and no ls_Who.002.cts / ls_MCIC.001.cts appears (evidence: out/t1-oracle-name/evidence.txt; the golden
+    generator tests/golden/t1_inner.sh relies on the same rule).  The port must write EXACTLY that file:
+    before each compile the expected file is deleted, the set of .cts files in the stage is snapshotted, and
+    afterwards any other new or rewritten .cts (e.g. ls_Who.002.cts) is a WRONG_NAME failure, even if
+    the expected file is also there.  A .cts the compiler is not expected to produce at all is UNEXPECTED_CTS.
 
 Comparison:
   result=ok   port .cts must equal the golden byte for byte except offsets 11, 14, 15 (header padding,
@@ -141,6 +148,18 @@ def run_one(cmd, cwd, timeout, env, merge_stderr):
     return p.returncode, out, err or b""
 
 
+def cts_snapshot(stage):
+    """{path: (size, mtime_ns)} of every .cts under the stage (new or rewritten files differ from an earlier snapshot)"""
+    snap = {}
+    for d, _, fs in os.walk(stage):
+        for n in fs:
+            if n.lower().endswith(".cts"):
+                p = os.path.join(d, n)
+                st = os.stat(p)
+                snap[p] = (st.st_size, st.st_mtime_ns)
+    return snap
+
+
 def do_pack(pack, gen, mrows, a, runner):
     srcdir, overlays = gen.PACKS[pack]
     srcabs = os.path.join(REPO, srcdir)
@@ -186,15 +205,16 @@ def do_pack(pack, gen, mrows, a, runner):
         gold_err = os.path.join(GOLD, pack, base + ".err.txt")
         argp = "scripts\\" + rel.replace("/", "\\")
         sp = "scripts/" + rel
-        c1 = os.path.join(stage, sp.split(".")[0] + ".cts")
-        c2 = os.path.join(stage, sp[:-3] + ".cts")
-        for c in (c1, c2):
-            if os.path.exists(c):
-                os.remove(c)
+        want_cts = os.path.join(stage, sp.split(".")[0] + ".cts")     # the original's name: cut at the FIRST '.'
+        if os.path.exists(want_cts):
+            os.remove(want_cts)
+        before = cts_snapshot(stage)
         t = time.time()
         rc, out, err = run_one(runner + [a.twxc_abs, argp], stage, a.timeout, env, merge_stderr=not runner)
         el = round(time.time() - t, 2)
-        produced = next((c for c in (c1, c2) if os.path.isfile(c)), None)
+        produced = want_cts if os.path.isfile(want_cts) else None
+        stray = sorted(os.path.relpath(c, stage).replace(os.sep, "/") for c, sig in cts_snapshot(stage).items()
+                       if c != want_cts and before.get(c) != sig)
         txt_out = out.decode("latin-1")
         if produced:
             pdst = os.path.join(portdir, base + ".cts")
@@ -206,6 +226,10 @@ def do_pack(pack, gen, mrows, a, runner):
         kw = dict(seconds=el, exit=rc)
         if rc is None:
             res(rel, "TIMEOUT", False, "compiler did not exit within %ss (killed)" % a.timeout, **kw)
+            continue
+        if stray and m["result"] == "ok":
+            res(rel, "WRONG_NAME", False, "output file name differs from the original's %s: also/instead wrote %s" % (
+                os.path.relpath(want_cts, stage).replace(os.sep, "/"), ", ".join(stray)), **kw)
             continue
         if m["result"] == "ok":
             if not produced:
@@ -229,8 +253,9 @@ def do_pack(pack, gen, mrows, a, runner):
                     continue
             res(rel, "DIFFERENT", False, hint(g, p), **kw)
         else:
-            if produced:
-                res(rel, "UNEXPECTED_CTS", False, "oracle rejected this script but the port produced a .cts (exit %s)" % rc, **kw)
+            if produced or stray:
+                res(rel, "UNEXPECTED_CTS", False, "oracle rejected this script but the port produced a .cts (%s, exit %s)" % (
+                    ", ".join(stray) or os.path.basename(want_cts), rc), **kw)
                 continue
             want = norm_err(open(gold_err, "rb").read().decode("latin-1"))
             got = norm_err(txt_out, stage)
@@ -281,9 +306,9 @@ def main():
         shutil.rmtree(os.path.join(a.out_abs, "stage"), ignore_errors=True)
 
     statuses = ["IDENTICAL", "MASKED", "ERR_MATCH", "DIFFERENT", "NO_OUTPUT", "UNEXPECTED_CTS", "ERR_TEXT",
-                "TIMEOUT", "STALE", "NOT_IN_MANIFEST", "NOT_IN_CORPUS", "GOLDEN_BAD"]
+                "TIMEOUT", "WRONG_NAME", "STALE", "NOT_IN_MANIFEST", "NOT_IN_CORPUS", "GOLDEN_BAD"]
     short = {"IDENTICAL": "ident", "MASKED": "mask", "ERR_MATCH": "errOK", "DIFFERENT": "diff", "NO_OUTPUT": "noout",
-             "UNEXPECTED_CTS": "xcts", "ERR_TEXT": "errTx", "TIMEOUT": "t/o", "STALE": "stale",
+             "UNEXPECTED_CTS": "xcts", "ERR_TEXT": "errTx", "TIMEOUT": "t/o", "WRONG_NAME": "name", "STALE": "stale",
              "NOT_IN_MANIFEST": "nomf", "NOT_IN_CORPUS": "nocor", "GOLDEN_BAD": "gbad"}
     print("%-16s %5s %5s | " % ("pack", "rows", "pass") + " ".join("%5s" % short[s] for s in statuses))
     summary, total, passed = {}, 0, 0
