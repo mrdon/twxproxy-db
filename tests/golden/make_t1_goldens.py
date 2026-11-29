@@ -30,6 +30,15 @@ PACKS = {
     "twxs27":          ("corpus/scripts/twxs27", "SupG/SupGInclude=SupGInclude"),
     "source-twx27":    ("Source/TWX27/Scripts", ""),
 }
+# Packs that are NOT part of the default run (and so not in fixtures/golden/t1 until the owner
+# approves them): name them with --packs.  The default set above is unchanged.
+OPT_PACKS = {
+    # Mombot 5.0.1 source (corpus/scripts/mombot50/UPSTREAM). Pack root = upstream mombot5.0/, whose scripts
+    # say  include "source\\include\\x"  (upstream compile-all.sh runs with cwd = that root): staged as
+    # scripts\source\include\x, found through <cwd>\scripts\.  No overlays needed.
+    "mombot50":        ("corpus/scripts/mombot50", ""),
+}
+ALL_PACKS = dict(PACKS, **OPT_PACKS)
 INC_DIR = re.compile(r"include$", re.I)
 INC_RE = re.compile(rb'^\s*include\s+"([^"]*)"', re.I | re.M)
 
@@ -74,7 +83,7 @@ def classify(src, rels):
 
 
 def run_pack(pack, build, outdir, rawroot, rels):
-    src, overlays = PACKS[pack]
+    src, overlays = ALL_PACKS[pack]
     lst = os.path.join(rawroot, "lists")
     os.makedirs(lst, exist_ok=True)
     with open(os.path.join(lst, pack + ".txt"), "w", newline="\n") as f:
@@ -104,7 +113,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("outdir")
     ap.add_argument("--build", default="2.7.00a", choices=["2.7.00a", "2.6.21a"])
-    ap.add_argument("--packs", default=",".join(PACKS))
+    ap.add_argument("--packs", default=",".join(PACKS), help="comma list; default = the committed packs; optional: %s" % ",".join(OPT_PACKS))
     ap.add_argument("--jobs", type=int, default=5)
     a = ap.parse_args()
     outdir = os.path.abspath(a.outdir)
@@ -125,13 +134,13 @@ def main():
 def _run(a, outdir, rawroot, packs, t0):
     lists = {}
     for p in packs:
-        lists[p] = list_scripts(os.path.join(REPO, PACKS[p][0]))
+        lists[p] = list_scripts(os.path.join(REPO, ALL_PACKS[p][0]))
     with ThreadPoolExecutor(max(1, min(a.jobs, 8))) as ex:
         times = dict(zip(packs, ex.map(lambda p: run_pack(p, a.build, outdir, rawroot, lists[p]), packs)))
 
     rows, counts = [], {}
     for pack in packs:
-        src = os.path.join(REPO, PACKS[pack][0])
+        src = os.path.join(REPO, ALL_PACKS[pack][0])
         role = classify(src, lists[pack])
         for rel in lists[pack]:
             base = rel[:-3]
@@ -151,7 +160,7 @@ def _run(a, outdir, rawroot, packs, t0):
                 with open(os.path.join(outdir, "t1", pack, base + ".err.txt"), "wb") as f:
                     f.write(open(os.path.join(rawroot, "raw", pack, rel + ".out"), "rb").read())
             r, why = role[rel]
-            relsrc = PACKS[pack][0] + "/" + rel
+            relsrc = ALL_PACKS[pack][0] + "/" + rel
             rows.append((pack, relsrc, sha(os.path.join(src, rel)), r, why, res, csha, csize, summ.replace("\t", " ")))
             counts.setdefault(pack, {}).setdefault((r, res), 0)
             counts[pack][(r, res)] += 1
@@ -163,7 +172,7 @@ def _run(a, outdir, rawroot, packs, t0):
         f.write("oracle build: %s (image %s)\n" % (a.build, IMAGE))
         f.write("cwd of every compile: /s (program dir). Command: twxc.exe scripts\\<rel>.ts\n")
         for p in packs:
-            f.write("%s: /s/scripts = copy of %s; overlays: %s\n" % (p, PACKS[p][0], PACKS[p][1] or "none"))
+            f.write("%s: /s/scripts = copy of %s; overlays: %s\n" % (p, ALL_PACKS[p][0], ALL_PACKS[p][1] or "none"))
     wall = time.time() - t0
     print("build %s  wall %.1fs" % (a.build, wall))
     for p in packs:
