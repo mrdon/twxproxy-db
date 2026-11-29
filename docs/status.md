@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | live comparison 220 of 220; one script case fails (`z-login`, being fixed); no verifier run yet |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | live comparison 220 of 220; script cases 24 of 25 (`2_WorldTrade` intermittent, being analysed); no verifier run yet |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -108,20 +108,22 @@ Open, carried forward:
 
 ## Phase 3 evidence (2026-11-29)
 
-Not done: one script case fails and no verifier has run.
+Not done: one script case fails intermittently and no verifier has run.
 
 | Item | State | Evidence |
 |---|---|---|
 | Live comparison | 220 of 220 | `make verify-headless` on `7d3070e` plus the harness commits, orchestrator run (201 s of sessions); worker had 5 green runs in a row (`test-results/phase3/live-run{7..11}`). Earlier failures were harness faults or live randomness, now named normalisations (`PROGDIR`, `START_PAD`, `LIVE_NPC_TAIL`, `MENU_REDRAW`, `TRAILING_BLANKS`) |
 | Stored logins | match | original fills its own Setup form at image build, one snapshot per prepared player; port takes the same values on the command line; database headers identical (`test-results/phase3/creds/header-compare.json`) |
-| Scenario script tests | 17 of 18 cases pass | `make verify-scripts`; 4 full worker runs (`test-results/phase3/scripts/stability.md`); orchestrator re-ran bot-base, trader and evil-sst with the same result |
-| Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`: same terminal output, bytes to the game, files and database |
-| Structural cases | pass, weaker | trading, stealing, colonising and bot cases roam or roll dice, so they compare line shapes and key tokens; shapes seen fewer than 3 times are ignored |
-| `bot-base/z-login` | FAILS every run | on the port two compiled Zedbot scripts fail to load with "File is not a compiled TWX script"; fix in progress |
-| `trader/2_WorldTrade` | failed 1 of 5 runs | the original roamed between trades and the port did not; random or port not yet known |
+| Scenario script tests | 24 of 25 cases pass | `make verify-scripts` on `a5c4beb`, orchestrator run, 1245 s (`test-results/phase3/scripts-full-a5c4beb`); live comparison 220 of 220 in the same run |
+| Exact cases | pass | `pro_ZTM4` over all 1000 sectors (2671 warps identical), `1_ZTM`, `2_Probe`, `dny_quick_foton`: same terminal output, bytes to the game, files and database |
+| Structural cases | pass, weaker | trading, stealing, colonising, combat and bot cases roam or roll dice, so they compare line shapes and key tokens; shapes seen fewer than 3 times are ignored |
+| `bot-base/z-login` | passes | was a port bug: an unread I/O error from a missing script made every later file read a no-op (`56a9649`); the same class fixed across core and GUI (`0874a80`, `619ad54`) with oracle probes `tests/traps/probes/h_ioerr*.ts` |
+| `trader/2_WorldTrade` | FAILS in 2 of 6 runs | the original roamed between trades and the port did not; being analysed (random or port) |
+| `hostile` scenario | 7 cases pass | photon, fighter-clearing, attack-prompt and ping scripts; only one photon script fires and none kills the alien |
 | Two-player case | ran | Wingman sends `zed help` over subspace on a second connection (registered TWGS, 4 connections) |
+| Open timing difference | under investigation | the port sends a 527-key burst in about 1.5 s, the original in 0.9 s; tolerated in the z-login case as `LONE_ESC_POS` |
 
-Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both proxies against this TWGS), EP Haggle (ends at once on both), photon, kill and capture scripts (need the `hostile` scenario, being built), the stored login script `1_Login` (waits for a banner text this TWGS does not print).
+Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both proxies against this TWGS), EP Haggle (ends at once on both), a real kill or capture, the stored login script `1_Login` (waits for a banner text this TWGS does not print).
 
 ## Phase 4 evidence (2026-11-28)
 
