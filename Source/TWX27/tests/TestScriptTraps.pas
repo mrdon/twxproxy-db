@@ -57,6 +57,19 @@ begin
   Result := (Pos('sort', Line) = 1);
 end;
 
+// On Windows each drive keeps a current directory: after a script ran in a temporary program
+// directory that is then deleted, the temp drive's one is gone, and FPC's ForceDirectories (which
+// checks DirectoryExists('C:')) fails for every later temporary directory. Point it back at the
+// temp root.
+procedure ResetDriveDir;
+var
+  Cwd: string;
+begin
+  Cwd := GetCurrentDir;
+  SetCurrentDir(GetTempDir(FALSE));
+  SetCurrentDir(Cwd);
+end;
+
 procedure TTestScriptTraps.TestArithAgainstOracle;
 var
   Dir, Expected, Actual: string;
@@ -77,6 +90,8 @@ begin
     TWXInterpreter.Load(Dir + '\scripts\arith.cts', TRUE);
   finally
     FreeModules;
+    IOResult; // the script's failed `delete` left an I/O error pending (see RunProbe)
+    ResetDriveDir;
   end;
   Expected := ReadFileBytes(TrapsOracleDir + '/arith-out.txt');
   if FileExists(Dir + '/arith-out.txt') then
@@ -151,6 +166,9 @@ begin
     TWXInterpreter.Load(Dir + '\scripts\' + Name + '.ts', TRUE);
   finally
     FreeModules;
+    // a script's failed `delete` leaves the I/O error pending, as in the original: clear it
+    IOResult;
+    ResetDriveDir;
   end;
   // saveVar's INI file is <database>.cfg, '.cfg' with no database (as run_probes.sh collects it)
   if (Name = 'p_ini') and FileExists(Dir + '/.cfg') then
