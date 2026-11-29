@@ -44,7 +44,9 @@ NORMS = {
     'CLOCK24': 'wall-clock times without AM/PM (hh:mm:ss, as scripts print them in their own output and variables; the TL=00:00:00 turn clock of the prompt is kept)',
     'NPC_SS': 'a bare "S: " subspace-composer line followed by a blank line is dropped (a Federation NPC move redraws the composer prompt on one side only)',
     'TWGS_REGISTRATION': 'a registered TWGS prints "Server registered to <host>" in its banner: the host is replaced by <REGISTERED> so that no registration detail reaches a report',
-    'MENU_REDRAW': 'the proxy redraws its menu prompt when game text (a Federation NPC move, a late prompt) arrives while a menu is open, so a menu prompt line can appear twice on one side: a bare "X> " prompt line directly followed by another line starting with the same prompt is dropped',
+    'MENU_REDRAW': 'the proxy redraws its menu prompt when game text (a Federation NPC move, a late prompt) arrives while a menu is open, so a menu prompt line can appear twice on one side: a bare "X> " prompt line directly followed by another line starting with the same prompt is dropped ONLY when the raw terminal bytes show that very prompt was erased for incoming server data (prompt, CR, erase line, cursor up: the proxy\'s data redraw); without the raw bytes of the text the rule does not fire; counted per side (MENU_REDRAW@oracle, MENU_REDRAW@port)',
+    'MENU_REDRAW@oracle': 'MENU_REDRAW drops on the oracle side',
+    'MENU_REDRAW@port': 'MENU_REDRAW drops on the port side',
     'TRAILING_BLANKS': 'blank lines at the very end of a step text: where a read ends relative to the next prompt\'s line breaks (harness read boundary) is not a behaviour of either proxy',
     'COMMON_ROWS': 'CIM downloads list every visited sector; only rows for sectors visited in BOTH runs are compared',
 }
@@ -143,9 +145,56 @@ _ANIM = re.compile(r'^│[█ ]*│ *\n', re.M)
 _DUP = re.compile(r'^((?:Computer command|Command) \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? ?:? ?)\n(?=\1)', re.M)
 
 
+_MENUS = 'Main|Data|Script|Port|Setup|Sector|Density|Explored|Figs|Planets|Kill|Load Script'
+_MENU_DUP = re.compile(r'(?m)^((%s)> ?)\n(?=\1)' % _MENUS)
+_MENU_LINE = re.compile(r'(?m)^(%s)>' % _MENUS)
+_RAW_MENU = re.compile(rb'(?:\x1b\[[0-9;]*m)*(' + _MENUS.encode() + rb')(?:\x1b\[[0-9;]*m)*> (?:\x1b\[[0-9;]*m)*(\r\x1b\[K\x1b\[1A)?')
+REDRAW_CTX: dict = {'flags': None, 'side': None}
+
+
+def redraw_context(raw: bytes | None, side: str | None = None, skip: dict | None = None):
+    """MENU_REDRAW evidence for the next normalise() calls: the raw terminal bytes the text was made from (or None:
+    the rule does not fire). For each menu prompt, in order, whether the proxy erased it for incoming server data.
+    `skip`: prompts of each kind that precede the text in `raw` (the text is a slice that starts later)."""
+    if raw is None:
+        REDRAW_CTX.update(flags=None, side=side)
+        return
+    flags: dict = {}
+    for m in _RAW_MENU.finditer(raw):
+        flags.setdefault(m.group(1).decode(), []).append(bool(m.group(2)))
+    for k, n in (skip or {}).items():
+        flags[k] = flags.get(k, [])[n:]
+    REDRAW_CTX.update(flags=flags, side=side)
+
+
+def menu_prompt_counts(t: str) -> dict:
+    out: dict = {}
+    for m in _MENU_LINE.finditer(t.replace('\r', '\n')):
+        out[m.group(1)] = out.get(m.group(1), 0) + 1
+    return out
+
+
+def _menu_redraw(t: str) -> str:
+    flags = REDRAW_CTX['flags']
+    if flags is None:
+        return t
+    out = []
+    pos = 0
+    for m in _MENU_DUP.finditer(t):
+        k = len([x for x in _MENU_LINE.finditer(t, 0, m.start()) if x.group(1) == m.group(2)])
+        fl = flags.get(m.group(2), [])
+        if k < len(fl) and fl[k]:
+            out.append(t[pos:m.start()])
+            pos = m.end()
+            hit('MENU_REDRAW')
+            if REDRAW_CTX['side']:
+                hit('MENU_REDRAW@' + REDRAW_CTX['side'])
+    out.append(t[pos:])
+    return ''.join(out)
+
+
 def norm_misc(t: str) -> str:
-    t, n = re.subn(r'(?m)^((?:Main|Data|Script|Port|Setup|Sector|Density|Explored|Figs|Planets|Kill|Load Script)> ?)\n(?=\1)', '', t)
-    hit('MENU_REDRAW', n)
+    t = _menu_redraw(t)
     t2 = t.rstrip('\n') + ('\n' if t.endswith('\n') else '')
     if t2 != t:
         hit('TRAILING_BLANKS')

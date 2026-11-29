@@ -52,8 +52,10 @@ def _excerpt(t, n=700):
 HEAP_RX = re.compile(r'\n*Memory heap status:.*?(?=\n[A-Za-z]+> |\Z)', re.S)
 
 
-def n_text(t, heap=True):
+def n_text(t, heap=True, raw=None, side=None):
+    C.redraw_context(raw, side)        # MENU_REDRAW fires only on prompts the raw bytes show erased for server data
     t = C.normalise(t)
+    C.redraw_context(None)
     if heap:
         t, n = HEAP_RX.subn('\n<HEAPDUMP>', t)
         C.hit('HEAPDUMP', n)
@@ -94,7 +96,7 @@ def cmp_step(o, p, name, raw=False, shape_mode=False, start=None, transform=None
     if shape_mode:
         a, b = C.shape(to, o.facts.get('start_sector')), C.shape(tp, p.facts.get('start_sector'))
     else:
-        a, b = n_text(to), n_text(tp)
+        a, b = n_text(to, raw=so['raw'], side='oracle'), n_text(tp, raw=sp['raw'], side='port')
         if a != b:
             a, b = C.cut_at_npc(a, b)
     if a != b and not shape_mode and _merged_equal(o, p, name, transform, relogin):
@@ -116,9 +118,10 @@ def _merged_equal(o, p, name, transform=None, relogin=False):
         idx = [j for j, nm in enumerate(names) if nm.split('_')[0] == grp] if grp in ('ztm', 'query', 'manifest', 'zbot', 'mombot') else \
             list(range(max(0, i - 1), min(len(names), i + 2)))
         t = ''.join(r.steps[j]['text'] for j in idx)
+        raw = b''.join(r.steps[j]['raw'] for j in idx)
         if relogin and r.facts.get('relogin_sector') is not None:
             t = C.sub_sector(t, r.facts['relogin_sector'], '<RELOGIN>')
-        t = n_text(transform(t) if transform else t)
+        t = n_text(transform(t) if transform else t, raw=raw, side=r.side)
         return re.sub(r'\n{2,}', '\n', t)       # whitespace-only differences at a boundary
     a, b = merged(o), merged(p)
     return a is not None and a == b
