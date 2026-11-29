@@ -12,6 +12,10 @@ WinSock units; this unit may).
   SockSetNonBlocking  O_NONBLOCK / FIONBIO
   SockSetNoSigPipe    SO_NOSIGPIPE where it exists (macOS); Linux uses MSG_NOSIGNAL per send
   SockSendFlags       flags for send(): MSG_NOSIGNAL on Linux, 0 elsewhere
+  SockSetNoInherit    not inherited by child processes (the resolver helper, TWXProcPlat):
+                      FD_CLOEXEC on Unix, HANDLE_FLAG_INHERIT cleared on Windows (a socket
+                      handle a child inherited would keep the connection open after the
+                      program closed it)
   SockSetReuseAddr    SO_REUSEADDR on Unix only: a Winsock bind succeeds over TIME_WAIT
                       sockets, a Unix bind needs SO_REUSEADDR for that; on Windows the option
                       would allow port stealing, so it is not set there (as the original)
@@ -46,6 +50,7 @@ function SockSetNonBlocking(Sock: PtrInt): Boolean;
 procedure SockSetNoSigPipe(Sock: PtrInt);
 function SockSendFlags: Integer;
 procedure SockSetReuseAddr(Sock: PtrInt);
+procedure SockSetNoInherit(Sock: PtrInt);
 function SockWaitEventCreate: THandle;
 procedure SockWaitEventSelect(Sock: PtrInt; Ev: THandle);
 procedure SockWaitEventReset(Ev: THandle);
@@ -55,6 +60,7 @@ implementation
 
 uses
 {$IFDEF MSWINDOWS}
+  Windows,
   WinSock2,
 {$ENDIF}
 {$IFDEF UNIX}
@@ -225,5 +231,14 @@ end;
 begin
 end;
 {$ENDIF}
+
+procedure SockSetNoInherit(Sock: PtrInt);
+begin
+{$IFDEF MSWINDOWS}
+  SetHandleInformation(THandle(Sock), HANDLE_FLAG_INHERIT, 0);
+{$ELSE}
+  fpFcntl(cint(Sock), F_SETFD, 1); // FD_CLOEXEC
+{$ENDIF}
+end;
 
 end.
