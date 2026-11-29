@@ -113,8 +113,8 @@ class Session:
         lines = []
         for st in self.steps:
             e = dict(st)
-            e['raw'] = base64.b64encode(st.get('raw', b'')).decode()
-            e['sent'] = base64.b64encode(st.get('sent', b'')).decode()
+            e['raw'] = base64.b64encode(st.get('raw') or b'').decode()       # skipped steps carry '' instead of bytes
+            e['sent'] = base64.b64encode(st.get('sent') or b'').decode()
             steps.append(e)
             lines.append('=' * 78)
             lines.append('STEP %d  %s   (t=%ss)%s' % (st['id'], st['name'], st['t'],
@@ -162,7 +162,8 @@ def menu_help(c: TelnetClient, prompt: bytes, key: str) -> str:
 
 def parse_path(text: str) -> list[int]:
     """Course plotter output "449 > (152) > (53) > ... > 1" -> [449,152,53,...,1]."""
-    m = re.search(r'is:\s*\n([^\n]+)', text)
+    # the plotter wraps a long course (about 9 or more hops) onto further lines: take everything up to the blank line
+    m = re.search(r'is:\s*\n(.*?)(?:\n\s*\n|\Z)', text, re.S)
     if not m:
         raise StepFailed('no course in plotter output:\n' + text[-400:])
     return [int(n) for n in re.findall(r'\d+', m.group(1))]

@@ -95,6 +95,8 @@ def cmp_step(o, p, name, raw=False, shape_mode=False, start=None, transform=None
         a, b = C.shape(to, o.facts.get('start_sector')), C.shape(tp, p.facts.get('start_sector'))
     else:
         a, b = n_text(to), n_text(tp)
+        if a != b:
+            a, b = C.cut_at_npc(a, b)
     if a != b and not shape_mode and _merged_equal(o, p, name, transform, relogin):
         C.hit('READ_BOUNDARY')
         return
@@ -185,7 +187,7 @@ def _h_err(o, p):
             s = r.step(nm)
             if not s:
                 return []
-            return sorted({ln.strip() for ln in (s['text'] or '').split('\n') if any(k in ln for k in ERROR_PATTERNS)})
+            return sorted({C.norm_progdir(ln.strip()) for ln in (s['text'] or '').split('\n') if any(k in ln for k in ERROR_PATTERNS)})
         a, b = hits(o), hits(p)
         if a != b:
             out.append('step %s:\n  oracle: %s\n  port:   %s' % (nm, a, b))
@@ -253,7 +255,7 @@ def _walk1(o, p):
         if bad:
             msgs.append('%s: failed moves %s' % (r.side, bad))
     try:
-        cmp_step(o, p, 'plot_start_to_1', shape_mode=True, transform=lambda t: re.sub(r'\d+ > .*', 'PATH', t))
+        cmp_step(o, p, 'plot_start_to_1', shape_mode=True, transform=lambda t: re.sub(r'\d+ > .*?(?=\n\n)', 'PATH', t, flags=re.S))
     except Diff as e:
         msgs.append(str(e))
     if msgs:

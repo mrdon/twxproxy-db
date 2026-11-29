@@ -38,6 +38,14 @@ NORMS = {
     'PORT_REGEN': 'port stock below 100% regenerates with game time: product amounts of ports that are not full differ by the ticks that passed between the two runs',
     'DUP_PROMPT': 'TWGS sometimes prints the same prompt twice in a row (a race inside the game server), on either side',
     'WARP_ANIM': 'the warp animation frames (box-drawing bars) are cosmetic and timing dependent; removed',
+    'PROGDIR': 'each side\'s program directory (oracle C:\\TWX27 under Wine, port /port/prog) in an absolute path inside a message is replaced by <PROGDIR> and the separators of that path become "/"; the owner decided the port keeps the native absolute path with the original\'s wording (docs/decisions.md 2026-11-29)',
+    'START_PAD': 'the game pads its status line to a fixed width, so the trailing blanks of " Sect <N>|Turns ..." depend on how many digits the random sector has: trailing blanks of that line are removed',
+    'LIVE_NPC_TAIL': 'a Federation NPC event ("X warps into/out of the sector.") arrived during the step on one or both sides; the proxy redraws its menu prompt around it differently per timing: both texts are compared only up to the first such event line (counted per run)',
+    'CLOCK24': 'wall-clock times without AM/PM (hh:mm:ss, as scripts print them in their own output and variables; the TL=00:00:00 turn clock of the prompt is kept)',
+    'NPC_SS': 'a bare "S: " subspace-composer line followed by a blank line is dropped (a Federation NPC move redraws the composer prompt on one side only)',
+    'TWGS_REGISTRATION': 'a registered TWGS prints "Server registered to <host>" in its banner: the host is replaced by <REGISTERED> so that no registration detail reaches a report',
+    'MENU_REDRAW': 'the proxy redraws its menu prompt when game text (a Federation NPC move, a late prompt) arrives while a menu is open, so a menu prompt line can appear twice on one side: a bare "X> " prompt line directly followed by another line starting with the same prompt is dropped',
+    'TRAILING_BLANKS': 'blank lines at the very end of a step text: where a read ends relative to the next prompt\'s line breaks (harness read boundary) is not a behaviour of either proxy',
     'COMMON_ROWS': 'CIM downloads list every visited sector; only rows for sectors visited in BOTH runs are compared',
 }
 HITS: dict[str, int] = {}
@@ -50,6 +58,7 @@ def hit(name: str, n: int = 1):
 _CLOCK = [
     (re.compile(r'\b\d{1,2}:\d{2}:\d{2} ?[AP]M\b'), '<TIME>'),
     (re.compile(r'\b\d{1,2}:\d{2} ?[AP]M\b'), '<TIME>'),
+    (re.compile(r'(?<!TL=)(?<!\d)\d{2}:\d{2}:\d{2}(?!\d)'), '<TIME24>'),
     (re.compile(r'\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}, \d{4}\b'), '<DATE>'),
     (re.compile(r'\b\d{1,2}/\d{1,2}/\d{2,4}\b'), '<DATE>'),
     (re.compile(r'\b\d{1,2}-\d{1,2}-\d{4}\b'), '<DATE>'),
@@ -60,11 +69,24 @@ def norm_clock(t: str) -> str:
     for rx, rep in _CLOCK:
         t, n = rx.subn(rep, t)
         if n:
-            hit('CLOCK', n)
+            hit('CLOCK24' if rep == '<TIME24>' else 'CLOCK', n)
+    return t
+
+
+_PROGDIR = re.compile(r'(?:C:\\TWX27|/port/prog)((?:[\\/][^\s"\']*)?)')
+
+
+def norm_progdir(t: str) -> str:
+    """PROGDIR: the program directory prefix of an absolute path (and that path's separators), nothing else."""
+    t, n = _PROGDIR.subn(lambda m: '<PROGDIR>' + m.group(1).replace('\\', '/'), t)
+    hit('PROGDIR', n)
     return t
 
 
 def norm_common(t: str) -> str:
+    t = norm_progdir(t)
+    t, n = re.subn(r'([Ss]erver registered to|[Rr]egistered to) [^\s\r\n.]+(\.[A-Za-z0-9-]+)*', r'\1 <REGISTERED>', t)
+    hit('TWGS_REGISTRATION', n)
     t, n = re.subn(r'Active connection detected from: [\d.]+', 'Active connection detected from: <IP>', t)
     hit('CLIENTIP', n)
     t, n = re.subn(r'You are logging to file: logs\\<DATE> ', 'You are logging to file: logs\\<LOGDATE> ', t)
@@ -122,6 +144,14 @@ _DUP = re.compile(r'^((?:Computer command|Command) \[TL=[^\]]*\]:\[\d+\] \(\?=He
 
 
 def norm_misc(t: str) -> str:
+    t, n = re.subn(r'(?m)^((?:Main|Data|Script|Port|Setup|Sector|Density|Explored|Figs|Planets|Kill|Load Script)> ?)\n(?=\1)', '', t)
+    hit('MENU_REDRAW', n)
+    t2 = t.rstrip('\n') + ('\n' if t.endswith('\n') else '')
+    if t2 != t:
+        hit('TRAILING_BLANKS')
+        t = t2
+    t, n = re.subn(r'(?m)^S: \n\n', '', t)
+    hit('NPC_SS', n)
     t, n = _ANIM.subn('', t)
     if n:
         t = re.sub(r'\n{3,}', '\n\n', t)
@@ -138,6 +168,8 @@ def sub_sector(t: str, n, name: str) -> str:
         return t
     t, k = re.subn(r'(\[|Sect |[Ss]ector\s*:?\s*)%d\b' % n, r'\g<1>' + name, t)
     hit('START', k)
+    t, k = re.subn(r'(?m)^( Sect %s\W[^\n]*?) +$' % re.escape(name), r'\1', t)
+    hit('START_PAD', k)
     return t
 
 
@@ -213,3 +245,21 @@ def udiff(a: str, b: str, na='oracle', nb='port', n=3, limit=60) -> str:
 
 def first_line(s: str) -> str:
     return (s or '').strip().splitlines()[0] if (s or '').strip() else ''
+
+
+_NPC_LINE = re.compile(r'\b(warps into|warps out of) the sector\.')
+
+
+def cut_at_npc(a: str, b: str):
+    """LIVE_NPC_TAIL: if either text holds an NPC move line, compare only the lines before the earlier one."""
+    la, lb = a.split('\n'), b.split('\n')
+
+    def first(ls):
+        return next((i for i, ln in enumerate(ls) if _NPC_LINE.search(ln)), None)
+    fa, fb = first(la), first(lb)
+    ks = [k for k in (fa, fb) if k is not None]
+    if not ks:
+        return a, b
+    k = min(ks)
+    hit('LIVE_NPC_TAIL')
+    return '\n'.join(la[:k]), '\n'.join(lb[:k])
