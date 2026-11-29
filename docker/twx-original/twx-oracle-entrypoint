@@ -30,8 +30,23 @@ mkdir -p data logs      # (Scripts/ comes from the MSI; do not create a second, 
 if [ "$TWX_KEEP_DATA" != 1 ]; then
   rm -rf data/* logs/* twxp.cfg *.dat
 fi
+# --- restore the baked, original-written program state instead of provisioning through the Setup form,
+# when the requested configuration equals the baked defaults (twx-bake-snapshot) and no data is to be kept.
+snap="/opt/twx-snap/$TWX_SERVER_HOST"; use_snap=0
+if [ "${TWX_NO_SNAPSHOT:-0}" != 1 ] && [ "$TWX_KEEP_DATA" != 1 ] && [ -f /opt/twx-snap/defaults.env ] && [ -d "$snap" ]; then
+  ( B_BUILD=$TWX_BUILD B_DB=$TWX_DB B_SP=$TWX_SERVER_PORT B_LP=$TWX_LISTEN_PORT B_SEC=$TWX_SECTORS
+    B_AE=${TWX_ACCEPT_EXTERNAL:-} B_EA=${TWX_EXTERNAL_ADDRESS:-}
+    . /opt/twx-snap/defaults.env
+    [ "$TWX_BUILD" = "$B_BUILD" ] && [ "$TWX_DB" = "$B_DB" ] && [ "$TWX_SERVER_PORT" = "$B_SP" ] &&
+    [ "$TWX_LISTEN_PORT" = "$B_LP" ] && [ "$TWX_SECTORS" = "$B_SEC" ] &&
+    [ "$TWX_ACCEPT_EXTERNAL" = "$B_AE" ] && [ "$TWX_EXTERNAL_ADDRESS" = "$B_EA" ] ) 2>/dev/null && use_snap=1
+fi
+if [ "$use_snap" = 1 ]; then
+  cp -a "$snap"/data/. data/ && cp -a "$snap/TWX2401.dat" "$snap/twxp.cfg" . && log "restored baked program state ($TWX_SERVER_HOST)"
+fi
 db_file="data/${TWX_DB}.xdb"
 if [ -e "$db_file" ] || [ -e "data/${TWX_DB}.XDB" ]; then mode=B; args=("${TWX_DB}.xdb"); else mode=A; args=(); fi
+[ "$use_snap" = 1 ] && { mode=B; args=(); }   # the original re-opens its last database by itself (an argument would change the name's case in its banner)
 log "build=$TWX_BUILD dir=$dir db=$TWX_DB mode=$mode server=$TWX_SERVER_HOST:$TWX_SERVER_PORT listen=$TWX_LISTEN_PORT"
 
 # --- TWXP.exe ---
@@ -39,7 +54,11 @@ wine ./twxp.exe "${args[@]}" "$@" >/work/out/twxp-wine.log 2>&1 &
 twxp_pid=$!
 trap 'log "stopping"; kill "$twxp_pid" 2>/dev/null; wineserver -k 2>/dev/null; exit 0' TERM INT
 
+if [ "$use_snap" = 1 ]; then
+  twx_wait_port "$TWX_LISTEN_PORT" 60 || { log "restored start is not listening"; exit 1; }
+else
 twx-provision "$mode" || { log "provisioning failed (see /work/out/provision-failure.png)"; exit 1; }
+fi
 
 if [ "$TWX_AUTOCONNECT" = 1 ]; then
   log "connecting to game server via tray menu"

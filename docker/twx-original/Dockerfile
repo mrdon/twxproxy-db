@@ -58,10 +58,16 @@ RUN set -eux; \
     done; \
     rm -f /opt/msi/*.msi
 
-COPY twx-lib.sh twx-oracle-entrypoint twx-provision twx-healthcheck twx-screenshot \
+COPY twx-lib.sh twx-bake-snapshot twx-oracle-entrypoint twx-provision twx-healthcheck twx-screenshot \
      twx-copy-data twx-xdb-header twxc twx-tray \
      twx-export-twx twx-import-twx twx-setup-logging twx-play-cap twx-reset-cwd twx-dismiss-errors /usr/local/bin/
 RUN chmod +x /usr/local/bin/twx-* /usr/local/bin/twxc
+
+# Provisioned program state, produced ONCE by the original itself (Setup form via xdotool, then Setup OK with the
+# database open so that it writes TWX2401.dat, then a clean exit) and restored by file copy at start when the
+# requested configuration equals the baked defaults. One snapshot per server host (stored in the .xdb header).
+# Fails the build if the settings file is missing or a restored copy does not come up. See twx-bake-snapshot.
+RUN twx-bake-snapshot
 
 # Scratch area for twxc output; mount a volume here to collect results.
 RUN mkdir -p /work/out

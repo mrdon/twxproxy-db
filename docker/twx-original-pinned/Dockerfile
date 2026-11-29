@@ -19,6 +19,7 @@
 # preload and preloads libfaketime only into the loader. Wine's timers use the real monotonic
 # clock (FAKETIME_DONT_FAKE_MONOTONIC=1), so every timer, delay and socket timeout still works.
 
+ARG BASE=twx/twx-original
 ARG LIBFAKETIME_VERSION=0.9.12
 ARG LIBFAKETIME_URL=https://github.com/wolfcw/libfaketime/archive/refs/tags/v0.9.12.tar.gz
 ARG LIBFAKETIME_SHA256=4fc32218697c052adcdc5ee395581f2554ca56d086ac817ced2be0d6f1f8a9fa
@@ -40,7 +41,7 @@ RUN set -eux; \
     mkdir -p /out; cp src/libfaketime.so.1 /out/; \
     file /out/libfaketime.so.1 2>/dev/null || true
 
-FROM twx/twx-original
+FROM ${BASE}
 ARG LIBFAKETIME_VERSION
 LABEL org.opencontainers.image.description="twx-original with libfaketime ${LIBFAKETIME_VERSION} (i386, loader only)"
 COPY --from=faketime-build /out/libfaketime.so.1 /opt/faketime32/libfaketime.so.1

@@ -1,0 +1,79 @@
+#!/bin/bash
+# twx-bake-snapshot : IMAGE BUILD step. Lets the ORIGINAL itself produce the provisioned program state once, so that
+# starts with the default configuration restore it by file copy instead of clicking through the Setup form.
+#
+# For each server host a test uses (the host is stored in the .xdb header): start the original exactly like the
+# entrypoint does (Setup form driven by xdotool creates data\test.xdb and applies the Program-tab settings), then
+# open Setup again through the tray menu and press OK with the database open: that save makes the original write
+# TWX2401.dat (accept external connections + the address list). The original does not write it earlier (it saves
+# it only on Setup OK with a database open, and on exit). Then exit through the tray menu and keep what the
+# original left: data/test.xdb, TWX2401.dat, twxp.cfg. Nothing is written or patched by hand. The build fails if
+# the settings file is missing, or if a restored copy does not come up listening with the setting ticked.
+# logs/ is not kept: the log file name carries the date of the START.
+set -u
+export DISPLAY=:99 WINEPREFIX=/wine WINEDEBUG=-all
+. /usr/local/bin/twx-lib.sh
+export TWX_BUILD=2.7.00a TWX_DB=test TWX_SERVER_PORT=23 TWX_LISTEN_PORT=2300 TWX_SECTORS=1000 TWX_ACCEPT_EXTERNAL=1 \
+       TWX_EXTERNAL_ADDRESS="172.* 10.* 192.168.*" TWX_AUTOCONNECT=0 TWX_KEEP_DATA=0 TWX_NO_SNAPSHOT=1
+dir="$(twx_build_dir "$TWX_BUILD")"
+snap=/opt/twx-snap
+HOSTS="${TWX_SNAPSHOT_HOSTS:-twgs twgs-tap gameserver}"
+die() { echo "twx-bake-snapshot: FAILED: $*" >&2; twx-screenshot /tmp/bake-failure.png >&2 || true; exit 1; }
+mkdir -p "$snap" /work/out
+cat > "$snap/defaults.env" <<EOF
+TWX_BUILD=$TWX_BUILD
+TWX_DB=$TWX_DB
+TWX_SERVER_PORT=$TWX_SERVER_PORT
+TWX_LISTEN_PORT=$TWX_LISTEN_PORT
+TWX_SECTORS=$TWX_SECTORS
+TWX_ACCEPT_EXTERNAL=$TWX_ACCEPT_EXTERNAL
+TWX_EXTERNAL_ADDRESS="$TWX_EXTERNAL_ADDRESS"
+EOF
+
+stop_all() { kill "$ent" 2>/dev/null; wait "$ent" 2>/dev/null; wineserver -k 2>/dev/null; sleep 1; pkill Xvfb 2>/dev/null; sleep 0.5; }
+wait_ready() { for i in $(seq 1 400); do [ -f /work/out/.ready ] && return 0; kill -0 "$ent" 2>/dev/null || return 1; sleep 0.3; done; return 1; }
+
+for h in $HOSTS; do
+  echo "== bake $h"
+  export TWX_SERVER_HOST="$h"
+  ( cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat )
+  twx-oracle-entrypoint >/tmp/bake-$h.log 2>&1 & ent=$!
+  wait_ready || { cat /tmp/bake-$h.log; die "provisioning for $h"; }
+  ls "$dir"/*.dat >/dev/null 2>&1 && echo "  (settings file already there after provisioning)"
+  twx-tray setup
+  twx_wait_window Setup 20 >/dev/null || die "Setup form did not reopen"
+  sleep 1.5
+  twx_click 709 394                                   # OK with the database open: the original saves TWX2401.dat
+  for i in $(seq 1 50); do [ -s "$dir/TWX2401.dat" ] && break; sleep 0.2; done
+  [ -s "$dir/TWX2401.dat" ] || die "the original did not write TWX2401.dat for $h"
+  twx_wait_port "$TWX_LISTEN_PORT" 20 || die "not listening after Setup OK"
+  twx-tray exit; sleep 3                              # clean exit: the original saves again and closes the database
+  kill -0 "$ent" 2>/dev/null && sleep 2
+  stop_all
+  [ -s "$dir/data/test.xdb" ] && [ -s "$dir/TWX2401.dat" ] && [ -s "$dir/twxp.cfg" ] || die "missing state files for $h"
+  rm -rf "$snap/$h"; mkdir -p "$snap/$h/data"
+  cp -a "$dir/data/test.xdb" "$snap/$h/data/"
+  cp -a "$dir/TWX2401.dat" "$dir/twxp.cfg" "$snap/$h/"
+  # data\ may hold other files the original wrote next to the .xdb (e.g. test.cfg): keep them all
+  for f in "$dir"/data/*; do [ -e "$snap/$h/data/$(basename "$f")" ] || cp -a "$f" "$snap/$h/data/"; done
+  rm -f /work/out/.ready
+  (cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat)
+
+  # verify the restored copy: starts listening, with Accept external connections ticked and the address on screen
+  echo "== verify restore $h"
+  export TWX_NO_SNAPSHOT=0
+  twx-oracle-entrypoint >/tmp/verify-$h.log 2>&1 & ent=$!
+  wait_ready || { cat /tmp/verify-$h.log; die "restored start for $h did not come up"; }
+  grep -q "restored" /tmp/verify-$h.log || die "entrypoint did not use the snapshot for $h"
+  twx-tray setup; twx_wait_window Setup 20 >/dev/null || die "Setup form did not open on the restored copy"
+  sleep 1.5
+  twx_click 527 41; sleep 0.6                          # Program tab
+  [ "$(twx_cb 490 304)" = 1 ] || die "restored copy: Accept external connections is not ticked ($h)"
+  xdotool key Escape; sleep 0.3
+  export TWX_NO_SNAPSHOT=1
+  stop_all
+  rm -f /work/out/.ready
+  (cd "$dir" && rm -rf data/* logs/* twxp.cfg *.dat)
+done
+( cd "$snap" && find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS )
+cat "$snap/SHA256SUMS"
