@@ -886,6 +886,8 @@ begin
     AssertTrue(TWXFiles.FileExists('x\..\in3.txt'));
     AssertTrue(TWXFiles.FileExists('..\..\w\sub\in3.txt'));
   finally
+    // Windows keeps a current directory per drive: leave the temp one first (TestModules.RestoreCurrentDir)
+    SetCurrentDir(GetTempDir(FALSE));
     SetCurrentDir(Old);
   end;
   AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\nox\..\sub\in3.txt'));
