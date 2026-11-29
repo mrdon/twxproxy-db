@@ -435,9 +435,11 @@ var
   Res: Integer;
 begin
   // With I/O checking off, a failed operation leaves InOutRes set until IOResult is read, and
-  // the next file operation does nothing. The original behaves the same way: in arith.ts a
-  // failed `delete` makes the following getScriptVersion fail (oracle output stops at
-  // inoutres_start=1, while the same getScriptVersion before the delete prints 6).
+  // the next file operation does nothing. In arith.ts a failed `delete` makes the following
+  // getScriptVersion fail in the original too (oracle output stops at inoutres_start=1, while the
+  // same getScriptVersion before the delete prints 6): there it is the {$I+} check that raises,
+  // Delphi's routines do not skip ({$I-} code that must run anyway clears it first, see
+  // TScriptCmp.LoadFromFile and TTestCompilerStrings.TestLoadAfterMissingCts).
   Dir := MakeTempDir('twxio');
   WriteFileBytes(Dir + '/exists.bin', 'TWX');
   AssignFile(F, Dir + '/missing.bin');

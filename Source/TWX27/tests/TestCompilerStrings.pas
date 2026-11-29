@@ -39,6 +39,7 @@ type
     procedure TestBomIsPartOfFirstLine;
     procedure TestHighBitIncludeText;
     procedure TestIncludeNameWithoutDir;
+    procedure TestLoadAfterMissingCts;
   end;
 
 implementation
@@ -281,6 +282,48 @@ begin
   finally
     Back.Free;
   end;
+end;
+
+procedure TTestCompilerStrings.TestLoadAfterMissingCts;
+var
+  Cmp, Back: TScriptCmp;
+  Msg: string;
+  Res, Size: Integer;
+begin
+  // Zedbot z-login: load "_ck_equip_haggle_tracker.cts" (missing), then load "scripts\z-figmon.cts".
+  // Oracle ({$I-}): the missing file fails with the header error and its I/O error stays pending;
+  // the next load still works (Delphi's Reset/BlockRead run anyway, FPC's skip while InOutRes <> 0),
+  // and the error is still pending after it (a later {$I+} getScriptVersion fails). Probed under
+  // Wine: load missing, load good (writes a file: it ran), load missing, load good, getScriptVersion
+  // stops the script.
+  WriteBytes('scripts/good.ts', 'echo "hi"'#13#10);
+  AssertEquals('', Compile('good', Cmp));
+  Size := Cmp.CodeSize;
+  Cmp.Free;
+  Msg := '';
+  Back := TScriptCmp.Create(FRef);
+  try
+    try
+      Back.LoadFromFile('nothere.cts');
+    except
+      on E: Exception do
+        Msg := E.Message;
+    end;
+  finally
+    Back.Free;
+  end;
+  try
+    AssertEquals('File is not a compiled TWX script', Msg);
+    Back := Reload('good.cts');
+    try
+      AssertEquals('code loaded', Size, Back.CodeSize);
+    finally
+      Back.Free;
+    end;
+  finally
+    Res := IOResult; // never leave it pending for the next test
+  end;
+  AssertTrue('the failed load''s I/O error is still pending', Res <> 0);
 end;
 
 initialization
