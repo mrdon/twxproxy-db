@@ -102,7 +102,7 @@ def main():
                      'identical': same, 'detail': diff}
         print('%s %-55s args=%s rc=%s setup=%s written=%s %s %s' % ('PASS' if same else 'FAIL', rel, args, rc, up,
                                                                     written, diff, q[:80]), flush=True)
-        if a.quit == 'app' and rc == 'killed' and len(rows) == 1:
+        if rc == 'killed' and len(rows) == 1:
             break           # the quit path does not work: no point in killing 22 more
     (out / 'report.json').write_text(json.dumps(rows, indent=1))
     ok = rows and all(r['identical'] for r in rows.values())
