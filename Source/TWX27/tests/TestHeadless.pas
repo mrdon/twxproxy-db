@@ -1,5 +1,6 @@
 { The headless program's own behaviour (port-plan Phase 3): script windows routed to the log
-  (core/TWXGUIIntf.pas TLogScriptWindow). }
+  (core/TWXGUIIntf.pas TLogScriptWindow); twxpd's start-up failure on a settings file it cannot
+  read (tests/traps/settings-garbage), run as a process. }
 unit TestHeadless;
 
 interface
@@ -9,6 +10,7 @@ uses
   Classes,
   fpcunit,
   testregistry,
+  process,
   TWXGUIIntf;
 
 type
@@ -19,6 +21,7 @@ type
   published
     procedure TestWindowLinesAsTheFormPaintsThem;
     procedure TestScriptWindowTextGoesToTheLog;
+    procedure TestUnreadableSettingsFileStopsCleanly;
   end;
 
 implementation
@@ -92,6 +95,85 @@ begin
     W.Free;
   end;
   AssertEquals('twxpd: script window "status" closed', Logged[0]);
+end;
+
+function ReadAll(const Name: string): string;
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(Name, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(Result, F.Size);
+    if (F.Size > 0) then
+      F.ReadBuffer(Result[1], F.Size);
+  finally
+    F.Free;
+  end;
+end;
+
+procedure WriteAll(const Name, Data: string);
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(Name, fmCreate);
+  try
+    if (Length(Data) > 0) then
+      F.WriteBuffer(Data[1], Length(Data));
+  finally
+    F.Free;
+  end;
+end;
+
+// The original, given this TWX2401.dat (which it wrote itself), shows "Exception EReadError in module
+// twxp.exe at ...: Error reading TModGUI.StartupScripts.Strings: Invalid property path." and exits
+// with 1, the file unchanged, never listening (tests/traps/settings-garbage/oracle-report.txt).
+procedure TTestHeadless.TestUnreadableSettingsFileStopsCleanly;
+var
+  Exe, Dir, Garbage, Err: string;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N: Integer;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  Garbage := ExpandFileName('tests/traps/settings-garbage/TWX2401-garbage.dat');
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestUnreadableSettingsFileStopsCleanly: no up-to-date ', Exe);
+    Exit;
+  end;
+  AssertTrue(Garbage, FileExists(Garbage));
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxheadless-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir + PathDelim + 'data');
+  WriteAll(Dir + PathDelim + 'TWX2401.dat', ReadAll(Garbage));
+  P := TProcess.Create(nil);
+  try
+    P.Executable := Exe;
+    P.Parameters.Add('--dir');
+    P.Parameters.Add(Dir);
+    P.Options := [poUsePipes, poStderrToOutPut];
+    P.Execute;
+    Err := '';
+    repeat
+      N := P.Output.Read(Buf, SizeOf(Buf));
+      if (N > 0) then
+        Err := Err + Copy(Buf, 0, N);
+    until (N <= 0);
+    P.WaitOnExit;
+    AssertEquals('exit code (the original''s Halt(1)); output: ' + Err, 1, P.ExitStatus);
+  finally
+    P.Free;
+  end;
+  AssertTrue(Err, Pos('twxpd: Exception EReadError while reading the settings file TWX2401.dat: ', Err) > 0);
+  AssertTrue(Err, Pos('StartupScripts.Strings', Err) > 0);
+  AssertTrue(Err, Pos('moved away', Err) > 0);
+  AssertEquals('no unhandled exception: ' + Err, 0, Pos('unhandled', LowerCase(Err)));
+  AssertEquals('the settings file is left as it is', ReadAll(Garbage), ReadAll(Dir + PathDelim + 'TWX2401.dat'));
+  AssertFalse('nothing else written', FileExists(Dir + PathDelim + 'twxp.cfg'));
+  DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+  RemoveDir(Dir + PathDelim + 'data');
+  RemoveDir(Dir + PathDelim + 'scripts');
+  RemoveDir(Dir + PathDelim + 'logs');
+  RemoveDir(Dir);
 end;
 
 initialization

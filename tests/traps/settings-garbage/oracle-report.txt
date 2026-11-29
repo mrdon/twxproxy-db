@@ -1,0 +1,47 @@
+=== case winedbg
+  before: 2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  NOT listening after 20 s
+  windows:
+      1     'Program Error'
+      1     'Wine Debugger'
+  still running after the dialog was answered
+  after:  2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  data: total 12
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:36 .
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:36 ..
+  wine log:
+    wine: Unhandled exception 0x0eedfade in thread 24 at address 7B686957 (thread 0024), starting debugger...
+  AeDebug: 
+  AeDebug: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\AeDebug
+  AeDebug:     Auto    REG_SZ    1
+  AeDebug:     Debugger    REG_SZ    c:\nodebugger.exe %ld %ld
+  AeDebug: 
+=== case nodebugger
+  before: 2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  NOT listening after 20 s
+  windows:
+      1     'Application Error'
+  still running after the dialog was answered
+  after:  2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  data: total 12
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:36 .
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:37 ..
+  wine log:
+    wine: Unhandled exception 0x0eedfade in thread 24 at address 7B686957 (thread 0024), starting debugger...
+  AeDebug: 
+  AeDebug: HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\AeDebug
+  AeDebug:     Auto    REG_SZ    1
+  AeDebug:     Debugger    REG_SZ    c:\nodebugger.exe %ld %ld
+  AeDebug: 
+=== case nodebugger
+  before: 2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  NOT listening after 20 s
+  windows:
+      1     'Application Error'
+  wine exit code: 1
+  after:  2c708ff53b6670d65c15b0d981654463  TWX2401.dat
+  data: total 12
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:38 .
+  data: drwxr-xr-x 1 root root 4096 Nov 29 14:38 ..
+  wine log:
+    wine: Unhandled exception 0x0eedfade in thread 24 at address 7B686957 (thread 0024), starting debugger...

@@ -110,6 +110,8 @@ var
   OptExternalAddress: string = '';
   OptExternalGiven: Boolean = FALSE;
   HeadlessSetup: THeadlessSetup;
+  // what the start-up was doing, for the message when it fails (StartupFailed)
+  StartupStage: string = '';
 
 function ParamCountX: Integer;
 begin
@@ -227,7 +229,9 @@ begin
 
   CreateModules;
 
+  StartupStage := 'reading the settings file ' + SetupFile;
   PersistenceManager.LoadStateValues;
+  StartupStage := '';
   TWXGUI.DatabaseName := '';
   TWXGUI.ListenPort := 0;
   TWXGUI.StartupScripts := TStringList.Create;
@@ -688,6 +692,24 @@ begin
   end;
 end;
 
+// An exception that escapes the start-up (before the event loop). TWXP.dpr has no handler there:
+// the Delphi RTL's top-level handler shows "Exception <class> in module twxp.exe at <address>.
+// <message>" and ends the program with exit code 1, nothing saved (tests/traps/settings-garbage:
+// a TWX2401.dat whose TModGUI section holds StartupScripts.Strings, which the original itself can
+// write, stops it that way at every start). twxpd says the same on stderr and exits with 1; the
+// settings file is not touched.
+procedure StartupFailed(E: Exception);
+begin
+  if (StartupStage <> '') then
+    WriteStdErr('twxpd: Exception ' + E.ClassName + ' while ' + StartupStage + ': ' + E.Message)
+  else
+    WriteStdErr('twxpd: Exception ' + E.ClassName + ' during start-up: ' + E.Message);
+  if (Pos('settings file', StartupStage) > 0) then
+    WriteStdErr('twxpd: the original stops here too and starts again only once ' + SetupFile +
+      ' is moved away (the settings are then the defaults); the file is left as it is');
+  Halt(1);
+end;
+
 // --------------------------------------------------------------------------------- selftest
 
 function SelfTest: Integer;
@@ -787,6 +809,7 @@ begin
 
   InstallSignals;
   HeadlessSetup := THeadlessSetup.Create;
+  try
   InitProgram;
 
   // --db NAME: the database to open (the original's "NAME.xdb" argument)
@@ -858,6 +881,10 @@ begin
   // nil streams the bytes of the original's successful saves (docs/decisions.md)
   TWXGUI.StartupScripts := nil;
   CreateConfig();
+  except
+    on E: Exception do
+      StartupFailed(E);
+  end;
 
   try
     try
