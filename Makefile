@@ -102,5 +102,5 @@ test-replay-oracle: image-twx-original-pinned ## T3/T5/T6: replay every committe
 	$(REPLAY_TC)
 	$(REPLAY_PY) oracle --n $(REPLAY_N)
 
-test-replay-port: ## same replays through the port (needs Phase 2)
-	@echo "test-replay-port: not implemented until Phase 2 (contract: tests/replay/README.md, 'Contract for the port run')"; exit 1
+test-replay-port: build ## same replays through the port's twxpd (linux, and win64 under Wine)
+	python3 tests/replay/port_lab.py run --target linux --target win64
