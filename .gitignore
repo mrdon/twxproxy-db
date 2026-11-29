@@ -355,3 +355,5 @@ __history/
 # Local secrets (TWGS registration keys): never commit
 /.env
 /.env.*
+# The host-wide test slot limiter (the lib/ rule above is for build output)
+!/tests/lib/
