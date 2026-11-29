@@ -1,0 +1,38 @@
+Mombot 5.0.x (MoM Bot), source and compiled runtime parts
+repository : https://github.com/TW2002/mombot  (default branch: main)
+commit     : 764a9029b4b6f662b69937a7d3182d722535d45a
+commit date: 2026-11-27T19:30:50-05:00  ("Merge remote-tracking branch 'origin/main'")
+fetched    : 2026-11-28 (plain `git -c core.hooksPath=/dev/null clone`; nothing from the clone was executed)
+version    : source/mombot.ts sets bot~major_version "5", bot~minor_version "0.1" (5.0.1)
+licence    : GNU GPL v3 (upstream LICENSE = mombot5.0/license, identical; kept as license and _root/LICENSE)
+imported by: corpus/import-mombot50.sh (re-runnable; bytes untouched, LF as upstream; corpus/** is -text)
+
+Pack root = upstream directory mombot5.0/ (so source/include/... is where the scripts'
+`include "source\include\x"` lines expect it, relative to the Scripts dir).
+Repo-root LICENSE and README.md are under _root/ (README.md would collide with
+mombot5.0/readme.md on case-insensitive file systems).
+
+Taken (642 files, 30,387,729 bytes, plus UPSTREAM and UPSTREAM.sha256):
+  mombot5.0/source/**  every .ts (230) and the committed .cts (189), help/*.txt (205), aliases.cfg, mombot.cfg,
+                       the two .md logs (include_collapse_log.md, source_complete_recovery_log.md), 2 placeholder.file
+  mombot5.0/{compile-all.sh,compile-sync.sh,bot_structure.txt,"Directory Structure.txt",CHANGES_FROM_4.7BETA.md,
+             refactor-queue-inline-include-cleanup.md,readme.md,license,mombot-scripting-wiki/}
+Left out:
+  mombot4.01p/, mombot4.7beta/   older trees (4.7 compiled pack already exists as mombot47)
+  mombot5.0/Release/mombot.zip   9 MB release zip (derived: compiled .cts + help + 3 MB html reference)
+  mombot5.0/momwiki-includes/    generated wiki (html, python generator)
+  mombot5.0/.recovery_work/, .recovery_sample/   recovery scratch trees (25 MB, duplicates of source/)
+  mombot5.0/source/{Installer,MakeBot,MakeMSI,CompileMSI.cmd,MakeMSI.exe.lnk,source.sln}, Mombot.sln   installer / C# packaging tools
+  page.wav (x2)                  binary sound
+  publish-mombot.sh, sync-live.sh, .gitignore, .github/   release/CI plumbing
+  source/modes/cashing/wsst.t.o  stray 56 KB source fragment (not a .ts, referenced by no script); hidden by the repo
+                                 `*.o` ignore rule (the only file in the pack that rule matches)
+Nothing a script needs at compile time (source/include/*.ts) or run time (help/, *.cfg) was left out.
+Note: the committed .cts have header version 8 (188) and 7 (1) = TWX 3.0 output, not loadable by 2.7.
+
+compile layout upstream (compile-all.sh, read not run): cwd = mombot5.0 root, compiler argument source/<...>.ts,
+targets = source/mombot.ts + every .ts under source/{commands,modes,daemons,preload,startups} except wsst2.ts
+(source/include/*.ts are only reached through include; "include" lines are written relative to that root).
+
+sha256 of every file: UPSTREAM.sha256 (sorted by byte order, "sha256sum" format)
+sha256 of UPSTREAM.sha256 itself: 73e1cdae3a84ed37a71272d1cd81f8a66225ab04d51b4b47bbdee0c813816365

@@ -1,0 +1,21 @@
+                     
+   
+                <<<< salesman >>>>
+   
+     Visits all ports in grid and buys fuel
+     and sells/buys organics and equipment.
+      
+     salesman [min port product] ({neg}otiate OR {hold}byhold)
+     {docim} {upgradefuel}
+              
+     Options: 
+        {neg/hold}    Determines planet negotiate or hold selling
+        {docim}       Does cim before starting route
+        {upgradefuel} Max fuel sellers (requires buyfuel)
+          {haggle}    Uses native haggle for trading
+        {nohaggle}    Doesnt haggle when buying product
+         {buyfuel}    Buys fuel during travels
+        {sellfuel}    Sells fuel during travels
+            {grid}    Surround grid as you go
+             {rob}    Rob ports after buying down
+         {upgrade}    Max org/equ sellers; fuel sellers with buyfuel
