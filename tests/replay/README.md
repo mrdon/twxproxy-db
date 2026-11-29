@@ -339,10 +339,22 @@ and every run has `fake-result.json` and `drive-result.json` with status `ok`; 1
 | `make image-twx-original-pinned` | builds `twx/twx-original-pinned` (part of `make images`) |
 | `make replay-record` | OWNER APPROVAL (`OWNER_APPROVED=yes`): records the sessions against real TWGS into `out/replay/rec` |
 | `make replay-goldens` | OWNER APPROVAL: validates the recordings (5 identical replays each) and writes `fixtures/golden/replay` |
-| `make test-replay-oracle` | `REPLAY_N` (default 2) replays of every committed session through the pinned oracle, byte-compared with `expected/`; first checks `MANIFEST.tsv`; exit 1 on any difference. Restarts the oracle per replay (about 14 s each; ls_CLV about 40 s) |
-| `make test-replay-port` | replays every session through `twxpd` (linux, and win64 under Wine) and compares with `expected/` |
+| `make test-replay-oracle` | `REPLAY_N` (default 2) replays of every committed session through the pinned oracle, byte-compared with `expected/`; first checks `MANIFEST.tsv`; exit 1 on any difference. Every replay is its own container (see "Parallel runs"), `JOBS` at once |
+| `make test-replay-port` | replays every session through `twxpd` (linux, and win64 under Wine) and compares with `expected/`; one `port_lab.py` process per (target, session), `JOBS` at once |
+| `make test-t1-wine` | T1 through the win64 `twxc.exe` under Wine, one container per pack, `JOBS` at once |
+| `make test-replay-gui` | GUI replays (`tests/gui/replay_gui.py`), one process per (target, session), `JOBS` at once |
 
-The compose project is `twxreplay` (`tests/replay/compose.replay.yaml`), torn down at the end of every target; it never touches the `twx` stack.
+`validate`, `goldens` and `regen` (recording side) still use the private compose project `twxreplay` (`tests/replay/compose.replay.yaml`), torn down at the end; it never touches the `twx` stack.
+
+## Parallel runs
+
+TWGS accepts one connection at a time, but that is a limit of ONE TWGS instance. Nothing is shared between test instances, so any number can run at once on one host, from several checkouts, by several agents.
+
+- **Naming and cleanup.** Everything a parallel run creates is named `twxpar-<id>-...` (`<id>` = `$PAR_ID` or random) and labelled `twxpar=1 twxpar.run=<id>`; compose stacks use the project name `twxpar-<id>-<part>`. The runner removes exactly those at exit, on Ctrl-C and on TERM (`tests/harness/par.py`, `par.sh`). The shared `twx` project is not used. Outputs go to `out/par/<target>/<id>/` (own log per instance).
+- **No network for replays.** The original's welcome banner prints the terminal's address, and the goldens contain `10.77.0.10`. Per-instance Docker networks cannot all have that subnet, so the oracle replay runs fake server, original (Xvfb + Wine) and terminal driver in ONE container (`oracle_inner.py`) with `10.77.0.10` as an alias on `lo` and `gameserver` as that address in `/etc/hosts` (the same design `port_lab.py` uses for `twxpd`). No network, no published port, nothing to collide: the container count is the only limit. Each replay starts a fresh original, as the lab's restart did.
+- **Compose stacks** (`verify-headless`, `test-oracle`) get one private project per part, hence one Docker network each, drawn from Docker's address pool (about 30 networks on a default install): 2 for `verify-headless`, up to 4 for `test-oracle`.
+- **`JOBS`** (env or `--jobs`) is the number of instances at once. Default: a quarter of the cores, at most 8. `JOBS=1` is serial. Units that fail never stop the others; the report lists every unit in a fixed order, then the exit status is 1 if any failed.
+- **Original start-up.** The original's image bakes the provisioned program state (`docker/twx-original/twx-bake-snapshot`): the original itself creates `data\test.xdb` through the Setup form at build time and writes `TWX2401.dat` when Setup OK is pressed with the database open; both are restored by file copy at start when the requested configuration equals the baked defaults (otherwise the GUI provisioning runs as before). A start takes about 1 s instead of 12 s.
 
 ## Contract for the port run (`make test-replay-port`, Phase 2)
 
@@ -380,6 +392,24 @@ read count depends on arrival TIMING, not only on the bytes:
 - With `split:64` and a **5 ms gap** every piece is its own read in both proxies. The oracle is stable (5/5 identical runs in all 7
   sessions; `menu-with-server-data` and `script-dny_quicklogs` stall at the same byte every run, `script-ls_Ports` emits the same 35
   extra bytes the linux port showed at gap 0), and BOTH port builds are byte-identical to it in every compared file of every session.
+
+Measured (2026-11-28/29; oracle 5 runs per session and policy in project `twxsplit`, port 1 run per cell, 3 for `split:64` gap 5;
+"stable" = the oracle's 5 runs byte-identical; port columns count the oracle-stable sessions the port matches byte for byte in
+every compared file):
+
+| policy | oracle stable | oracle = coalesce golden | port linux = oracle | port win64 (Wine) = oracle |
+|---|---|---|---|---|
+| `coalesce` (goldens) | 7/7 | 7/7 | 7/7 | 7/7 |
+| `recorded`, gap 0 | 7/7 | 7/7 | 7/7 | 7/7 |
+| `recorded`, gap 5 ms | 7/7 | 7/7 | 7/7 | 7/7 |
+| `split:64`, gap 0 | 7/7 | 7/7 | 4/7 (menu-with-server-data stalls, dny_quicklogs, ls_Ports differ; varies run to run) | 7/7 |
+| `split:64`, gap 5 ms | 7/7 (2 stall, 1 diverges, every run alike) | 3/7 | 7/7 (3 of 3 runs) | 7/7 (3 of 3 runs) |
+| `split:16`, gap 0 | 6/7 (ls_Ports: 3 variants) | 6/7 | 2/6 | 6/6 (and ls_Ports equals one oracle variant) |
+| `split:16`, gap 5 ms | 7/7 (6 diverge or stall: IAC sequences cut between reads) | 1/7 | 7/7 | 7/7 |
+| `split:1`, gap 0 | 3/7 | 3/3 of the stable | 0/3 (an IAC cut between reads, from byte 4 of p2s) | 3/3 |
+
+`split:16` with gaps shows the other per-read effect the README described above: an IAC command cut over two reads is misparsed
+(ProcessTelnet keeps no state between reads); the oracle and both port builds misparse it identically.
 
 So the port's read path matches the original read for read; what differs at gap 0 is only how much has arrived when the handler runs.
 Winsock semantics reproduced in `core/TWXNet.pas` (`RecvDone`, `PostedReadEvent`): an FD_READ is posted on arrival while reads are
