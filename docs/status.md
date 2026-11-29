@@ -126,15 +126,15 @@ Verifier run 2 also failed (2026-11-29, commit `1e0aa8b`, artifacts `test-result
 | # | Finding | Kind | State |
 |---|---|---|---|
 | 1 | Script cases: a corrupted port database (explored flags, densities, a warp, port amounts) still passes unless the case compares databases exactly (only `1_ZTM`); the mutation self-test has no database mutation | test weakness | in progress |
-| 2 | Mombot startup not demonstrated (re-login loop on both proxies) | gate not met | in progress |
-| 3 | `$ T D D` after `$ T D E` deletes the database in the port; the original keeps the file because its edit menu leaks the file handle and Windows will not delete an open file | port differs from an original bug | open, owner decision |
+| 2 | Mombot startup not demonstrated (re-login loop on both proxies) | gate not met | case added (`89a64a1`): the test had not given TWGS a login name, which Mombot needs to re-enter the game; `bot-base/mombot_running` starts Mombot 4.7 and runs help, status, time and holo on both proxies, 3 worker runs passed; 1 orchestrator run failed on where a script echo lands when the server splits a prompt across packets (comparison rule in progress) |
+| 3 | `$ T D D` after `$ T D E` deletes the database in the port; the original keeps the file because its edit menu leaks the file handle and Windows will not delete an open file | port differs from an original bug | kept (owner's bug-compatibility rule, `docs/decisions.md`) |
 | 4 | This file said `2_Probe` and `dny_quick_foton` compare the database exactly; they do not | doc error | corrected below |
 | 5 | Live comparison blind spots: doubled game prompt dropped without raw evidence; database of sectors only one run visited; settings and config files after the session; session log past the preamble; bytes to the game outside script windows | test weakness | in progress |
-| 6 | SIGHUP kills `twxpd` without saving; SIGQUIT ignored | port | in progress |
-| 7 | `--create` / `--listen-port` silently ignored when the database exists; `--sectors 99999999` wraps; `--user-data --version` rejected | port | in progress |
+| 6 | SIGHUP kills `twxpd` without saving; SIGQUIT ignored | port | fixed (`2ac55a3`) |
+| 7 | `--create` / `--listen-port` silently ignored when the database exists; `--sectors 99999999` wraps; `--user-data --version` rejected | port | fixed (`399617f`, `5bbc0be`, `682ff30`) |
 | 8 | Plan says "logging to stdout/file"; `twxpd` writes all its own messages to stderr and has no daemon log file | plan mismatch | open |
 | 9 | Truncated `.xdb`: both programs read past the end (different garbage; both crash on a truncated 60,000-sector file) | not a difference in defined behaviour | noted |
-| 10 | `docs/not-ported.md` planned OPENINSTANCE for "Phase 3/4" | doc error | in progress |
+| 10 | `docs/not-ported.md` planned OPENINSTANCE for "Phase 3/4" | doc error | fixed (`a57c012`) |
 
 Not checked by run 2: macOS and native Windows `twxpd`, `.TWX` export/import and `.cap` contents through `twxpd`, several terminals at once by hand, a soak run.
 
@@ -174,4 +174,5 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | Not ported | sound, update check, tray-icon picker off Windows | `docs/not-ported.md` |
 | macOS (Cocoa) | builds and runs on arm64 and x86_64 | CI run 46254924558 on branch `ci/gui-macos`: replay goldens 7 of 7, settings goldens 9 of 9, scripted session through the real Setup form and the status-item menu, median added latency about 2 ms; screenshots in `test-results/phase4/macos-*` (License window shot missing). Replays were provisioned with `twxpd --create`, not the Setup form |
 | macOS open items | open | font choice (Arial Narrow is the only face with 0 clipped captions), where the `.app` keeps its data, signing and notarisation, no Alt mnemonics on Cocoa |
-| T7 with the GUI, verifier | not started | |
+| T7 with the GUI | 220 of 220 through the Qt6 GUI under Xvfb, provisioned through the real Setup form | `make verify-gui` (orchestrator run on `4189ae1`; worker runs `test-results/phase4/gui-live-2`, `-3`); `make verify-gui-scripts` trader, explorer and hostile 15 of 15 (worker run `gui-live-scripts-3`); bot, planet and steal scenarios not yet run through the GUI |
+| Phase 4 verifier | not started | |
