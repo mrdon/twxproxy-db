@@ -9,6 +9,22 @@
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
+## Test targets and how long they take (2026-11-29)
+
+All targets run in parallel on private instances (`JOBS`, default 8). The one-connection limit of TWGS is per instance. The original starts from state baked at image build (about 1 s) instead of clicking through Setup (about 12 s).
+
+| Target | What it checks | Time now | Before |
+|---|---|---|---|
+| `make test` | lint, unit tests, T1 twice, T2, T4, probes | about 1 min | same |
+| `make test-replay-port` | 14 replays plus 14 fragmented-data replays, port vs goldens | 85 s | 1.6 min for the first 14 alone |
+| `make test-replay-oracle` | the goldens still reproduce from the original | 29 s (orchestrator run) | 4.5 min |
+| `make test-t1-wine` | T1 with the Windows build under Wine | 53 s (orchestrator run) | 3.5 min |
+| `make -f build-gui.mk test-replay-gui` | replay goldens through the GUI, linux and win64 | 52 s (worker run) | serial |
+| `make verify-headless` | live comparison, port vs original on TWGS | about 3 min (worker run) | 6.5 min |
+| `make test-oracle` | oracle session, `.TWX` and `.cap` checks | about 3.5 min (worker run) | 9 to 10 min |
+
+Known: under heavy mixed load, two win64 fragmented-data port replays failed once with `twxpd.exe` exiting 1 silently (being diagnosed). The live comparison still fails 2 to 4 checks per run (see Phase 3).
+
 ## Phase 0 evidence (2026-11-28)
 
 Done on 2026-11-28: the gate command passes and verifier run 3 could not make any part of the gate fail. The gaps listed at the end of this section remain open and are carried forward.
