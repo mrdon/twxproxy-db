@@ -65,3 +65,5 @@
 # Port: keep test inputs/outputs byte-exact (CRLF etc.)
 corpus/** -text
 fixtures/** -text
+tests/traps/expected/** -text
+tests/traps/probes/** -text
