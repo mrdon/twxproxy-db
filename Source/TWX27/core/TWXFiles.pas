@@ -296,6 +296,40 @@ begin
 end;
 {$ENDIF}
 
+{$IFDEF UNIX}
+// A name the oracle's file system layer (Wine) refuses: a control byte or one of < > " | ? *
+// (out/probes names: write and writeEx fail with their error, rename, makeDir and every query do
+// nothing). ':' is allowed (Wine creates 'a:b.txt').
+function InvalidSeg(const Seg: string): Boolean;
+var
+  I: Integer;
+begin
+  for I := 1 to Length(Seg) do
+    if (Seg[I] < ' ') or (Pos(Seg[I], '<>"|?*') > 0) then
+      Exit(TRUE);
+  Result := FALSE;
+end;
+
+const
+  // put in front of a refused path: everything under /dev/null fails (ENOTDIR) on every Unix, for root
+  // too, and the prefix survives the RTL's cut of long text-file names at 255 bytes, so nothing is
+  // created, renamed or found; ShownPath takes it out of messages
+  INVALID_PREFIX = '/dev/null/:refused:/';
+
+function ShownPath(const Real: string): string;
+begin
+  if (Copy(Real, 1, Length(INVALID_PREFIX)) = INVALID_PREFIX) then
+    Result := Copy(Real, Length(INVALID_PREFIX) + 1, MaxInt)
+  else
+    Result := Real;
+end;
+{$ELSE}
+function ShownPath(const Real: string): string;
+begin
+  Result := Real;
+end;
+{$ENDIF}
+
 function OracleErrorText(WinCode: Integer): string;
 begin
   // FormatMessage texts of the oracle (Wine 10), as Delphi's SysErrorMessage returns them
@@ -333,6 +367,8 @@ function OSErrorToWin(OSError: Integer; const RealPath: string): Integer;
 var
   Dir: string;
 begin
+  if (Copy(RealPath, 1, Length(INVALID_PREFIX)) = INVALID_PREFIX) and (OSError <> 0) then
+    Exit(123); // a refused name: ERROR_INVALID_NAME
   case OSError of
     0: Result := 0;
     ESysENOENT:
@@ -483,6 +519,7 @@ begin
   else
     Result := Seg;
 end;
+
 {$ENDIF}
 
 function ResolvePath(const Path: string): string;
@@ -490,11 +527,12 @@ function ResolvePath(const Path: string): string;
 var
   I, Start: Integer;
   Seg, Found: string;
-  Missing: Boolean;
+  Missing, Invalid: Boolean;
 begin
   Result := '';
   if (Path = '') then
     Exit;
+  Invalid := FALSE;
 
   I := 1;
   if IsSep(Path[1]) then
@@ -512,6 +550,7 @@ begin
       Inc(I);
     Seg := Copy(Path, Start, I - Start);
 
+    Invalid := Invalid or InvalidSeg(Seg);
     if (Seg = '.') or (Seg = '..') or (not Missing and PathExists(JoinPath(Result, Seg))) then
       Result := JoinPath(Result, Seg)
     else if Missing then
@@ -539,6 +578,8 @@ begin
         Result := Result + '/';
     end;
   end;
+  if Invalid then
+    Result := INVALID_PREFIX + Result;
 end;
 {$ELSE}
 begin
@@ -562,6 +603,8 @@ begin
     Result := ResolvePath(Copy(Path, 1, I));
     Result := Result + CreateName(Copy(Path, I + 1, Length(Path)));
   end;
+  if InvalidSeg(Copy(Path, I + 1, Length(Path))) and (Copy(Result, 1, Length(INVALID_PREFIX)) <> INVALID_PREFIX) then
+    Result := INVALID_PREFIX + Result;
 end;
 {$ELSE}
 begin
@@ -978,7 +1021,7 @@ begin
     if TraceOn then
       Trace.Rec('file.read', ['file', FileName, 'resolved', Real, 'ok', FALSE, 'oserror', Err,
         'text', OSErrorMessage(Err, Real)]);
-    raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(Real), OSErrorMessage(Err, Real)]);
+    raise EFOpenError.CreateFmt('Cannot open file "%s". %s', [ExpandFileName(ShownPath(Real)), OSErrorMessage(Err, Real)]);
   end;
 
   try
@@ -1018,7 +1061,7 @@ begin
     if TraceOn then
       Trace.Rec('file.write', ['file', FileName, 'resolved', Real, 'ok', FALSE, 'oserror', Err,
         'text', OSErrorMessage(Err, Real)]);
-    raise EFCreateError.CreateFmt('Cannot create file "%s". %s', [Real, OSErrorMessage(Err, Real)]);
+    raise EFCreateError.CreateFmt('Cannot create file "%s". %s', [ShownPath(Real), OSErrorMessage(Err, Real)]);
   end;
   if TraceOn then
     Trace.Rec('file.write', ['file', FileName, 'resolved', Real, 'ok', TRUE, 'bytes', Length(S)]);

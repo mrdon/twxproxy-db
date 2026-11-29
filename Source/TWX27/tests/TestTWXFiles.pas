@@ -51,6 +51,7 @@ type
     procedure TestIniNulEndsNamesAndValues;
     procedure TestIniSectionNamesTrimmed;
     procedure TestIniLoneCREndsLine;
+    procedure TestRefusedNames;
   end;
 
 implementation
@@ -801,6 +802,66 @@ begin
   finally
     Ini.Free;
   end;
+end;
+
+// Names with a control byte or one of < > " | ? * are refused as the oracle (Wine) refuses them (oracle
+// probes out/probes/names, 2026-11-29): nothing is created, renamed or found; ':' is allowed. Windows
+// refuses them itself (ResolvePath is the identity there), so this runs on every OS.
+procedure TTestTWXFiles.TestRefusedNames;
+const
+  Bad: array[0..9] of string = ('a?b.txt', 'a*b.txt', 'a<b', 'a>b', 'a"b', 'a|b', 'a'#1'b', 'a'#9'b', 'a'#13'b', 'a'#31'b');
+var
+  I: Integer;
+  P, Msg: string;
+  F: TextFile;
+  SR: TSearchRec;
+  L: TStringList;
+begin
+  MakeFile('w/src.txt', 's');
+  for I := Low(Bad) to High(Bad) do
+  begin
+    P := Win(FRoot) + '\w\' + Bad[I];
+    AssignFile(F, ResolveCreatePath(P));
+    {$I-}
+    Rewrite(F);
+    AssertTrue('create ' + IntToStr(I), IOResult <> 0);
+    AssignFile(F, ResolvePath(P));
+    Append(F);
+    AssertTrue('append ' + IntToStr(I), IOResult <> 0);
+    {$I+}
+    AssertFalse('mkdir ' + IntToStr(I), CreateDir(ResolvePath(P)));
+    AssertFalse('mkdir in ' + IntToStr(I), ForceDirectories(ResolvePath(P + '\x')));
+    AssertFalse('rename ' + IntToStr(I), TWXFiles.RenameFile(Win(FRoot) + '\w\src.txt', P));
+    AssertFalse('exists ' + IntToStr(I), TWXFiles.FileExists(P));
+    AssertFalse('dir ' + IntToStr(I), DirectoryExists(ResolvePath(P)));
+  end;
+  // the directory holds only what it held
+  AssertEquals(0, TWXFiles.FindFirst(Win(FRoot) + '\w\*', faAnyFile and not faDirectory, SR));
+  AssertEquals('src.txt', SR.Name);
+  AssertTrue(TWXFiles.FindNext(SR) <> 0);
+  TWXFiles.FindClose(SR);
+  // wildcards are still wildcards in a mask
+  AssertEquals(0, TWXFiles.FindFirst(Win(FRoot) + '\w\s?c.*', faAnyFile, SR));
+  TWXFiles.FindClose(SR);
+  // the error text names the path as given and says why, as the oracle's Wine does
+  L := TStringList.Create;
+  try
+    Msg := '';
+    try
+      LoadTextFile(L, Win(FRoot) + '\w\a?b.ts');
+    except
+      on E: EFOpenError do
+        Msg := E.Message;
+    end;
+    AssertTrue(Msg, Pos('w' + PathDelim + 'a?b.ts". Invalid name', Msg) > 0);
+  finally
+    L.Free;
+  end;
+  // ':' is not refused (Wine creates 'a:b.txt')
+{$IFDEF UNIX}
+  AssertTrue(TWXFiles.RenameFile(Win(FRoot) + '\w\src.txt', Win(FRoot) + '\w\a:b.txt'));
+  AssertTrue(TWXFiles.FileExists(Win(FRoot) + '\w\a:b.txt'));
+{$ENDIF}
 end;
 
 initialization
