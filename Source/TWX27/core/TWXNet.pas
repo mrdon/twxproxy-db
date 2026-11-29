@@ -82,6 +82,7 @@ type
     FDead: Boolean;              // reset seen: no more reads (CheckError path)
     FReadPosted: Boolean;        // a re-posted FD_READ is queued
     FReadBlocked: Boolean;       // FD_READ delivered, no recv yet (Winsock: not re-enabled)
+    FTraceId: Integer;           // the connection id in the trace file (TWXTrace), 0 = none yet
     procedure SetRemote(const Addr: Pointer);
   protected
     procedure Event(SocketEvent: TSocketEvent); virtual;
@@ -305,6 +306,7 @@ implementation
 
 uses
   TWXPlat,
+  TWXTrace,
   lEvents,
   lCommon,
   Sockets,
@@ -934,6 +936,51 @@ begin
 {$ENDIF}
 end;
 
+// -------------------------------------------------------------------------------------- trace
+// The network hooks of the trace file (docs/trace.md): the narrowest points, every socket passes them.
+// conn is the socket's id in the trace, role says what it is: 'server' (the connection to the game
+// server), 'client' (a terminal that connected to the proxy), 'listener'.
+
+function NetRole(S: TCustomWinSocket): string;
+begin
+  if (S is TServerClientWinSocket) then
+    Result := 'client'
+  else if (S is TClientWinSocket) then
+    Result := 'server'
+  else if (S is TServerWinSocket) then
+    Result := 'listener'
+  else
+    Result := 'socket';
+end;
+
+function NetConn(S: TCustomWinSocket): Integer;
+begin
+  if (S.FTraceId = 0) then
+    S.FTraceId := Trace.NewConnId;
+  Result := S.FTraceId;
+end;
+
+procedure NetTrace(S: TCustomWinSocket; const Ev: string; const KV: array of const);
+begin
+  Trace.Rec2(Ev, ['conn', NetConn(S), 'role', NetRole(S), 'remote',
+    S.FRemoteAddress + ':' + IntToStr(S.FRemotePort)], KV);
+end;
+
+procedure NetTraceData(S: TCustomWinSocket; const Ev: string; const KV: array of const; const Buf; Len: Integer);
+var
+  Role: string;
+begin
+  Role := NetRole(S);
+  // --trace-redact: what goes to the game server and what a terminal types
+  Trace.Data2(Ev, ['conn', NetConn(S), 'role', Role], KV, Buf, Len, (Role = 'server') or (Role = 'client'));
+end;
+
+const
+  SocketEventNames: array[TSocketEvent] of string =
+    ('lookup', 'connecting', 'connect', 'disconnect', 'listen', 'accept', 'write', 'read');
+  ErrorEventNames: array[TErrorEvent] of string =
+    ('general', 'send', 'receive', 'connect', 'disconnect', 'accept', 'lookup');
+
 // -------------------------------------------------------------------------- TCustomWinSocket
 
 constructor TCustomWinSocket.Create(ASocket: PtrInt);
@@ -953,6 +1000,8 @@ begin
   Unregister;
   if (FSocket <> -1) then
   begin
+    if TraceOn then
+      NetTrace(Self, 'net.close', ['how', 'destroyed']);
     CloseSocket(FSocket);
     FSocket := -1;
   end;
@@ -968,12 +1017,16 @@ end;
 
 procedure TCustomWinSocket.Event(SocketEvent: TSocketEvent);
 begin
+  if TraceOn and (SocketEvent <> seWrite) then
+    NetTrace(Self, 'net.event', ['event', SocketEventNames[SocketEvent]]);
   if Assigned(FOnSocketEvent) then
     FOnSocketEvent(Self, Self, SocketEvent);
 end;
 
 procedure TCustomWinSocket.Error(ErrorEvent: TErrorEvent; var ErrorCode: Integer);
 begin
+  if TraceOn then
+    NetTrace(Self, 'net.error', ['event', ErrorEventNames[ErrorEvent], 'code', ErrorCode]);
   if Assigned(FOnErrorEvent) then
     FOnErrorEvent(Self, Self, ErrorEvent, ErrorCode);
 end;
@@ -981,7 +1034,11 @@ end;
 procedure TCustomWinSocket.RaiseIfError(ErrorCode: Integer; const Op: string);
 begin
   if (ErrorCode <> 0) then
+  begin
+    if TraceOn then
+      NetTrace(Self, 'net.exception', ['code', ErrorCode, 'api', Op]);
     raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''%s''', [ErrorCode, Op]);
+  end;
 end;
 
 procedure TCustomWinSocket.Register(WatchRead, WatchWrite: Boolean);
@@ -1033,6 +1090,8 @@ begin
   if (FSocket = -1) then
     Exit;
   Unregister;
+  if TraceOn then
+    NetTrace(Self, 'net.close', ['how', 'disconnect']);
   CloseSocket(FSocket);
   FSocket := -1;
   FConnected := FALSE;
@@ -1160,6 +1219,14 @@ begin
   if (Count <= 0) then
     Exit;
   Result := fpSend(FSocket, @Buf, Count, SockSendFlags);
+  if TraceOn then
+  begin
+    // the bytes the socket took (a partial send is shown with requested > len)
+    if (Result >= 0) then
+      NetTraceData(Self, 'net.send', ['requested', Count], Buf, Result)
+    else
+      NetTrace(Self, 'net.send_failed', ['requested', Count]); // the error code follows in net.error (not read here: errno must stay as send left it)
+  end;
   if (Result < 0) then
   begin
     Result := -1; // SOCKET_ERROR
@@ -1199,6 +1266,16 @@ begin
     Exit;
   end;
   Result := fpRecv(FSocket, @Buf, Count, 0);
+  if TraceOn then
+  begin
+    // exactly what recv returned, before anything looks at it
+    if (Result > 0) then
+      NetTraceData(Self, 'net.recv', ['asked', Count], Buf, Result)
+    else if (Result = 0) then
+      NetTrace(Self, 'net.recv_eof', ['asked', Count])
+    else
+      NetTrace(Self, 'net.recv_failed', ['asked', Count]); // would-block or the error in net.error
+  end;
   RecvDone(Result > 0);
   if (Result < 0) then
   begin
@@ -1281,6 +1358,8 @@ begin
   if (FSocket < 0) then
   begin
     FSocket := -1;
+    if TraceOn then
+      NetTrace(Self, 'net.open_failed', ['why', 'cannot create socket']);
     raise ESocketError.Create('Cannot create socket');
   end;
   SockSetNonBlocking(FSocket);
@@ -1289,6 +1368,8 @@ begin
   FHost := Host;
   FAddress := Address;
   FPort := Port;
+  if TraceOn then
+    NetTrace(Self, 'net.open', ['host', Host, 'address', Address, 'port', Port]);
   FLookingUp := TRUE;
   Event(seLookup);
   // WSAAsyncGetHostByName: the result arrives as a message
@@ -1352,6 +1433,9 @@ var
 begin
   if (FSocket = -1) then
     Exit;
+  if TraceOn then
+    NetTrace(Self, 'net.lookup', ['name', FHost, 'address', FAddress, 'ip', IP, 'ok', IP <> '',
+      'elapsed_ms', ElapsedMs]);
   if (IP = '') then
   begin
     // CMLookupComplete with an error: Error(eeLookup), Disconnect
@@ -1405,6 +1489,8 @@ end;
 
 procedure TClientWinSocket.ConnectFailed(ErrorCode: Integer);
 begin
+  if TraceOn then
+    NetTrace(Self, 'net.connect_failed', ['code', ErrorCode]);
   FConnecting := FALSE;
   if (FConnectTimer <> nil) then
     FConnectTimer.Enabled := FALSE;
@@ -1542,17 +1628,23 @@ begin
   begin
     Err := SockToWSAError(SockLastError);
     CloseSocket(S);
+    if TraceOn then
+      NetTrace(Self, 'net.listen_failed', ['port', Port, 'api', 'bind', 'code', Err]);
     raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''bind''', [Err]);
   end;
   if (fpListen(S, 5) <> 0) then // SOMAXCONN on Winsock 1.1 = 5
   begin
     Err := SockToWSAError(SockLastError);
     CloseSocket(S);
+    if TraceOn then
+      NetTrace(Self, 'net.listen_failed', ['port', Port, 'api', 'listen', 'code', Err]);
     raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''listen''', [Err]);
   end;
   SockSetNonBlocking(S);
   FSocket := S;
   FConnected := TRUE;
+  if TraceOn then
+    NetTrace(Self, 'net.listen', ['port', Port]);
   Register(TRUE, FALSE);
   Event(seListen);
 end;
@@ -1571,13 +1663,19 @@ begin
   FillChar(Addr, SizeOf(Addr), 0);
   C := fpAccept(FSocket, @Addr, @Len);
   if (C < 0) then
+  begin
+    if TraceOn then
+      NetTrace(Self, 'net.accept_failed', ['oserror', SockLastError]);
     Exit;
+  end;
   SockSetNonBlocking(C);
   SockSetNoSigPipe(C);
   SockSetNoInherit(C);
   Client := TServerClientWinSocket.Create(C, Self);
   Client.SetRemote(@Addr);
   Client.Register(TRUE, FALSE);
+  if TraceOn then
+    NetTrace(Client, 'net.accept', ['listener', NetConn(Self)]);
   Event(seAccept);
   // TServerClientWinSocket.Create: if FConnected then Event(Self, seConnect)
   Client.Event(seConnect);
