@@ -6,7 +6,7 @@ conditions they need, instead of only a brand-new-player game. Each scenario is 
 
 ```
 make reset-twgs SCENARIO=trader      # (see "Makefile" below)  ==  /opt/twgs/reset-twgs.sh trader
-/opt/twgs/reset-twgs.sh --list       # base (default), bot-base, evil-sst, explorer, planet-builder, trader
+/opt/twgs/reset-twgs.sh --list       # base (default), bot-base, evil-sst, explorer, hostile, planet-builder, trader
 /opt/twgs/reset-twgs.sh              # unchanged: the pristine new-game snapshot
 ```
 
@@ -20,6 +20,7 @@ game letter): see each player below. `Turns left : Unlimited` everywhere except 
 | `planet-builder` | `Planet Boss` / `planpw` | Colony Ship in 185, citadel planet 3 in 185 | colonising, planet upgrades/transport |
 | `explorer` | `Scout One` / `scoutpw` | Pathfinder, sector 5 (FedSpace); limited turns | ZTM, scouting, probes, scanners |
 | `bot-base` | `Botmaster` / `botpw` (CEO), `Wingman` / `wingpw` | both in sector 543; corp 1 "Bot Corp" | Mombot, Zedbot, two-player/corp scripts |
+| `hostile` | `Hunter One` / `huntpw`, enemy `Target One` / `targpw` | Hunter One in sector 239 (deep space); targets in 303, 435, 777 | photon, kill, capture, attack scripts |
 
 Other credentials: corp 1 password `botcorp`; ship and planet names are in each scenario file
 (`scenarios/<name>.json`, with the sector map in its comments).
@@ -47,7 +48,7 @@ coordinator supplied. "ok" = the scenario provides it; the second column says wh
 | `pro_EprobeRemote`, `tt_q_probe`, `ram_Prober`, `2_Probe` | ether probes | `explorer` |
 | `ck_saveme`, `ck_callsaveme`, `oz_twarp_saveme_botver`, Mombot `saveme`, `call`, `citkill`, `evac` | two corp members, a planet with a citadel (TransWarp level for evacuation), TransWarp ship | `bot-base` (corp 1, citadel level 4 with TransWarp, Type 2 ship) |
 | Gridders: `ls_PassiveGridder`, `ram_Unfigged_Gridder`, `ram_Twarp_Grid`, `ls_PGRiDDER06`, `dny_*gridder`, Mombot `ugrid`/`pgrid`/`mow`/`surround` | fighters, mines, beacons, ZTM done | `bot-base` and `explorer` carry fighters/mines/beacons; there is no enemy: run against an empty universe |
-| Photon scripts (`oz_foton`, `ck_superphoton`, `dny_quick_foton`), `kill`, `cap`, `foton` | an enemy; photon missiles (the ship editor can set them) | not built: nothing to attack in an empty universe (see section 5) |
+| Photon scripts (`oz_foton`, `ck_superphoton`, `dny_quick_foton`), `kill`, `cap`, `foton` | an enemy; photon missiles (the ship editor can set them) | `hostile` (10 photons, an alien trader, an enemy player and enemy fighters, all adjacent) |
 | Mombot (`__mom_bot.cts`, the compiled 4.7 pack) | login name/password/game letter in the proxy setup; a bot name entered at first start; it then reads ship info, game settings, ship settings, StarDock and class 0 sectors, quits and re-enters the game (so it needs the password); corp for other users; EP Haggle script for trading | `bot-base` (Botmaster). Proxy side: the stored credentials. |
 | Zedbot / Z-Bot, `z-login` | `z-globals.cfg` (ALIAS, SHIPNAME, PLANETNAME, CORPNAME, CORPPW, SSCHANNEL, AUTOLOAD); z-login can create or join a corp, names the ship/planet, sets the subspace channel | `bot-base` (corp 1 already exists with CEO Botmaster, password `botcorp`; Wingman is a second member). Proxy side: the stored credentials and `z-globals.cfg`. |
 | `1_Login`, `1_KeepAlive`, `z-login`, `Al_Auto_Login`, `tt_auto_extern_login` | stored login; a game that accepts the name | every scenario (names/passwords above) |
@@ -172,6 +173,28 @@ every game delay off (ship move constant 250 ms), max course length 40. See `TED
   Everything that attacks or needs another real player is out of scope.
 - Time/random: bot replies include timestamps; haggle; planet stock/treasury; anything the bot times with the clock.
 
+### 2.6 `hostile`
+
+- Player `Hunter One` (password `huntpw`): 1,000,000 credits, alignment 0, 2,000 experience, ship "Hunter One"
+  (Provornyy **Missile Frigate**, the class that allows the most photons): 50 empty holds, **5,000 fighters** (class
+  maximum), **400 shields** (class maximum), **10 photon missiles** (class maximum), holo scanner, 5 ether probes.
+  Start sector **239**: deep space, no port, warps 303 / 435 / 777, all of them deep space without ports. Home planet in sector 9.
+- Targets, each in a different neighbour of 239:
+  - **303**: Alien Trader `Target Trader` (the standard TEDIT Aliens editor, record 1): ship "Easy Mark"
+    (Martel Matra Merchant Freighter), 30 fighters, no shields, 20 holds, 50,000 credits, alignment -500 (evil). The sector
+    display shows `Aliens  : Annoyance Target Trader, w/ 30 ftrs, in Easy Mark (...)`; `A` offers
+    `Attack Target Trader's Merchant Freighter (5,000-30) (Y/N) [N]?`. Aliens never move (`alien_move_odds` 255).
+    Sector 303 has more warps (239, 507, 610, 874).
+  - **435**: 150 DEFENSIVE fighters owned by the enemy player `Target One` (`Fighters: 150 (belong to Target One) [Defensive]`).
+    Entering 435 starts a fight with them: use it for fighter-kill and fighter-clearing scripts.
+  - **777**: the enemy player `Target One` (password `targpw`, alignment -300, 50,000 credits, 100 experience) in his weak ship
+    "Target Skiff" (Merchant Cruiser, 20 fighters, 20 holds, no shields), shown as `Traders : Menace 1st Class Target One, w/ 20 ftrs, in
+    Target Skiff (...)` (a player ship offline, attackable and capturable). He can also log in (`tedit.py play` does, the proof checks his `I`).
+- Holo scan from 239 shows all three at once (`S` `H`), which is what scan/kill scripts start from.
+- Not verified: the outcome of attacks (random), whether `kill`/`cap` scripts behave as in a real game. Photon firing itself was not run (the
+  proof stops at the attack prompt and declines it).
+- Reset between runs: any attack changes the game.
+
 ## 3. Cross-cutting facts for the script tests
 
 - **First prompt after login**: players start at the sector command prompt after the login chain; `Wingman` and
@@ -225,7 +248,7 @@ only when its own scenario file changes, except that a change to `tedit.py` or t
 
 - **Gold items** (not a Gold game): Gold ships/planets/aliens, `Interdicting`, planetary transport level, Quasar settings,
   max bank credits. Nothing in the scenario list needs them.
-- **Enemies**: CORRECTED 2026-11-29, see TEDIT.md section 15.3: the standard TEDIT Aliens editor (`A`) can create an attackable Alien Trader in this non-Gold game (verified in play), so attack/capture/photon scripts do have a target; no scenario builds one yet. The original (wrong) statement: TEDIT can create Ferrengi/alien/rogue records only for Gold; there are no other traders to attack. Photon,
+- **Enemies**: CORRECTED 2026-11-29, see TEDIT.md section 15.3: the standard TEDIT Aliens editor (`A`) can create an attackable Alien Trader in this non-Gold game (verified in play), so attack/capture/photon scripts do have a target; the `hostile` scenario (2.6) builds one. The original (wrong) statement: TEDIT can create Ferrengi/alien/rogue records only for Gold; there are no other traders to attack. Photon,
   `kill`, `cap`, `citkill` against a real target are not testable here. The closest state is a second *player* (not hostile).
   The ship editor can set photon missiles, but this game has no target.
 - **Turn count in unlimited-turn mode** cannot be set (reads 0): that is why `explorer` is limited-turn.

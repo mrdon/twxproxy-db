@@ -1,0 +1,32 @@
+// hostile: combat scripts (photon, kill, capture, attack, steal-from-ship, fighter drops).
+// Sector 239 (deep space, no port, 3 warps: 303, 435, 777; all neighbours deep space, no ports) is where the
+// player "Hunter One" starts. Adjacent targets:
+//   303: an Alien Trader (TEDIT Aliens editor): "Target Trader", 30 fighters, no shields, 20 holds, 50,000 credits, evil
+//   435: 150 DEFENSIVE fighters owned by the enemy player "Target One"
+//   777: "Target One" himself in his weak ship "Target Skiff" (20 fighters, no shields), a second real player
+{
+  "name": "hostile",
+  "extends": "common.json",
+  "players": [
+    {
+      "name": "Hunter One", "password": "huntpw", "ship_name": "Hunter One", "planet_name": "Hunter Home",
+      "user": {"sector": 239, "credits": 1000000, "experience": 2000, "alignment": 0},
+      "ship": {"class": [3, 17], "holds": 50, "fighters": 5000, "shields": 400, "scanner": "holo", "photons": 10,
+               "etherprobes": 5},
+      "planet": {"class": 0, "sector": 9, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    },
+    {
+      "name": "Target One", "password": "targpw", "ship_name": "Target Skiff", "planet_name": "Target Home",
+      "user": {"sector": 777, "credits": 50000, "experience": 100, "alignment": -300},
+      "ship": {"class": [1, 17], "holds": 20, "fighters": 20, "shields": 0},
+      "planet": {"class": 0, "sector": 9, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    }
+  ],
+  "sectors": [
+    {"sector": 435, "fighters": 150, "fighter_owner": "player:Target One"}
+  ],
+  "aliens": [
+    {"id": 1, "name": "Target Trader", "ship_name": "Easy Mark", "class": [8, 3], "location": 303,
+     "fighters": 30, "shields": 0, "holds": 20, "credits": 50000, "alignment": -500}
+  ]
+}

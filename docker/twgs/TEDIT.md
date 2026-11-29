@@ -448,3 +448,15 @@ S; `aliens: [{"id": 1, "name": "Target Trader", "location": S, "fighters": 30, "
 all have something to hit). `tedit.py` needs an `aliens` section (keys above) with read-back verification like the
 other sections; the record lives in `GAMEA/ALIENS.DAT`, inside the snapshot tar. Keep the registration out of it: the
 scenario works single-connection.
+
+### 15.4 Built: scenario `hostile` (2026-11-29)
+`tedit.py` now has the `aliens` scenario section (`alien_open/alien_edit/alien_verify/alien_show`, CLI `tedit.py show alien N`) with
+read-back verification. Flow in TEDIT: `A`, record number (+ENTER), `A` initialize if `Unused Alien`; `A` name = `A`, `N` to the
+"Use System generated Alien Name (Y/N)" question, then the text; `B` ship name works the same way; `C` class then make; `D E F G H I J K`
+are numeric (`D` location, `E` fighters, `F` shields, `G` corbomite, `H` holds, `I` credits, `J` alignment, `K` experience). The in-game
+display of the alien's ship class shows what `C` set; the ship NAME is not shown to the attacker. The scenario file's keys are `id`, `name`,
+`ship_name`, `class` ([type, make]), `location`, `fighters`, `shields`, `corbomite`, `holds`, `credits`, `alignment`, `experience`.
+Per-class ship limits matter: the number prompts stop at the class maximum and a value with too many digits is cut off (the
+photon prompt `(0 to 5)` of an Imperial StarShip took `10` as `1`). Photon maximum per class (TEDIT `5`): Missile Frigate 10, most others 5
+(Escape Pod/Merchant Cruiser/Scout were not checked); the Missile Frigate also allows 5,000 fighters, 400 shields, 60 holds.
+Not used: Ferrengi records (the `A` attack answers "nothing here to attack", 15.3) and the Gold editors.

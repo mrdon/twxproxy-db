@@ -1,0 +1,30 @@
+// Proof for `hostile`: the hunter's armed ship, the three adjacent targets seen by a holo scan, the attack prompt
+// against the alien (declined: the proof leaves the game state alone apart from moving there and back).
+{
+  "sessions": [
+    {
+      "player": "Hunter One",
+      "steps": [
+        {"title": "info screen", "send": "I",
+         "must": ["Missile Frigate", "Current Sector\\s*:\\s*239", "Fighters\\s*:\\s*5,000", "Shield points\\s*:\\s*400", "Photon Missiles\\s*:\\s*10", "Credits\\s*:\\s*1,000,000", "Turns left\\s*:\\s*Unlimited"]},
+        {"title": "sector display", "send": "D", "must": ["Sector  : 239 in", "Warps to Sector\\(s\\) :  \\(303\\) - \\(435\\) - \\(777\\)"]},
+        {"title": "long range scan menu", "send": "S", "until": "Select \\(H\\)olo Scan or \\(D\\)ensity Scan or \\(Q\\)uit\\? \\[D\\] "},
+        {"title": "holo scan of the three neighbours", "send": "H",
+         "must": ["Sector  : 303 in .*Aliens  : .*Target Trader, w/ 30 ftrs", "Merchant Freighter",
+                  "Sector  : 435 in .*Fighters: 150 \\(belong to Target One\\) \\[Defensive\\]",
+                  "Sector  : 777 in .*Traders : .*Target One, w/ 20 ftrs", "Target Skiff"]},
+        {"title": "move to the alien's sector", "send": "M303\r", "must": ["Sector  : 303 in", "Aliens  : .*Target Trader, w/ 30 ftrs"]},
+        {"title": "attack prompt", "send": "A", "until": "\\(Y/N\\) \\[N\\]\\? ", "must": ["Attack Target Trader's Merchant Freighter \\(5,000-30\\)"]},
+        {"title": "decline", "send": "N"},
+        {"title": "back to the start sector", "send": "M239\r", "must": ["Sector  : 239 in"]}
+      ]
+    },
+    {
+      "player": "Target One",
+      "steps": [
+        {"title": "info screen", "send": "I", "must": ["Current Sector\\s*:\\s*777", "Fighters\\s*:\\s*20", "Credits\\s*:\\s*50,000", "Alignment=-300"]},
+        {"title": "sector display", "send": "D", "must": ["Sector  : 777 in", "Warps to Sector\\(s\\) :"]}
+      ]
+    }
+  ]
+}

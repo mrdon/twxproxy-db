@@ -11,7 +11,7 @@ Stdlib only, expect-driven, fails loudly with the unconsumed tail.
   tedit.py extern                          # run the daily maintenance (EXTERN)
   tedit.py play scenarios/trader.json --out DIR   # run scenarios/trader.proof.json as the player(s), save transcripts
   tedit.py dump-universe out.json          # sectors (warps, port #) and ports (class, stock)
-  tedit.py show user 1 | ship 1 | planet 3 | port 5 | sector 299 | general1|general2|general3|timing
+  tedit.py show user 1 | ship 1 | planet 3 | port 5 | alien 1 | sector 299 | general1|general2|general3|timing
 
 Full map of the editor: TEDIT.md. Scenario format: SCENARIOS.md.
 
@@ -684,6 +684,81 @@ class Editor:
         self.t.expect(MAIN)
         return scr
 
+    # -- Aliens (main menu A; the standard editor of the non-Gold game, TEDIT.md 15.3) ----------
+    ALIEN = r'Alien Edit: \(\?\) \(<>\) \(Q=Quit\) \[Q\] : '
+    ALIEN_FIELDS = {'fighters': 'E', 'shields': 'F', 'corbomite': 'G', 'holds': 'H', 'credits': 'I',
+                    'alignment': 'J', 'experience': 'K', 'location': 'D'}
+
+    def alien_open(self, number):
+        self.t.send('A')
+        self.t.expect(r'Alien Ship ID: \(0=Abort\)')
+        return self._enter(number, self.ALIEN)
+
+    def alien_leave(self):
+        self.t.send('Q')
+        self.t.expect(MAIN)
+
+    def alien_show(self, number):
+        scr = self.alien_open(number)
+        self.alien_leave()
+        return scr
+
+    def alien_edit(self, number, **fields):
+        """Create (initialize) alien record `number` if unused, then set name, ship_name, class ([type, make])
+        and the numeric fields. Order: class before the rest. Returns the last screen."""
+        if self.read_only:
+            fields = {}
+        scr = self.alien_open(number)
+        if 'Unused Alien' in scr:
+            if self.read_only:
+                raise VerifyError('alien record %d is unused' % number)
+            self.t.send('A')
+            scr = self.t.expect(self.ALIEN)
+        if 'name' in fields:
+            self.t.send('A')
+            self.t.expect(r'Alien Name \(Y/N\) \[[YN]\] ?: ?')
+            self.t.send('N')
+            self.t.expect(r'Input the New Alien name: ?')
+            self.t.send(fields['name'] + '\r')
+            scr = self.t.expect(self.ALIEN)
+        if 'ship_name' in fields:
+            self.t.send('B')
+            self.t.expect(r'Ship name \(Y/N\) \[[YN]\] ?: ?')
+            self.t.send('N')
+            self.t.expect(r'Input the New [^\n]*: ?')
+            self.t.send(fields['ship_name'] + '\r')
+            scr = self.t.expect(self.ALIEN)
+        if 'class' in fields:
+            self.t.send('C')
+            self.t.expect(r'New Ship Class\?[^\n]*\] ?: ?')
+            self._enter(fields['class'][0], r'New Ship Make\?[^\n]*\] ?: ?')
+            scr = self._enter(fields['class'][1], self.ALIEN)
+        for name, val in fields.items():
+            if name in self.ALIEN_FIELDS:
+                scr = self._field(self.ALIEN_FIELDS[name], val, self.ALIEN)
+        return scr
+
+    def alien_verify(self, number, **fields):
+        scr = self.alien_edit(number, **fields)
+        kv = parse_screen(scr)
+        if 'name' in fields:
+            self._check('alien %d name' % number, fields['name'], kv['A'])
+        if 'ship_name' in fields:
+            self._check('alien %d ship name' % number, fields['ship_name'], kv['B'])
+        if 'class' in fields:
+            shown = kv['C']
+            for want in (SHIP_MAKES[fields['class'][1]], SHIP_TYPES[fields['class'][0]]):
+                if want not in shown:
+                    raise VerifyError('alien %d class: %r not in %r' % (number, want, shown))
+        for name, val in fields.items():
+            if name in self.ALIEN_FIELDS:
+                got = kv[self.ALIEN_FIELDS[name]]
+                if name == 'location':
+                    got = got.replace('Sect', '')
+                self._check('alien %d %s' % (number, name), val, got)
+        self.alien_leave()
+        return kv
+
     # -- verification helper ------------------------------------------------
     def _check(self, what, want, got):
         if isinstance(want, bool):
@@ -809,7 +884,7 @@ def load(path):
         for k, v in sc.items():
             if k == 'general':
                 merged['general'] = {**base.get('general', {}), **v}
-            elif k in ('players', 'corps', 'ports', 'sectors', 'extra_ships'):
+            elif k in ('players', 'corps', 'ports', 'sectors', 'extra_ships', 'aliens'):
                 merged[k] = base.get(k, []) + v
             else:
                 merged[k] = v
@@ -863,6 +938,10 @@ def apply_scenario(sc, log=None, verify_only=False, game_check=True):
                 ed.ship_create(num, xs['name'], owner_no)
             ed.ship_verify(num, **fields)
             print('extra ship #%d "%s" (owner %s) verified in TEDIT: %s' % (num, xs['name'], xs['owner'], fields))
+        for al in sc.get('aliens', []):
+            fields = {k: v for k, v in al.items() if k != 'id'}
+            ed.alien_verify(al['id'], **fields)
+            print('alien #%d "%s" verified in TEDIT: %s' % (al['id'], al.get('name', '?'), fields))
         for pt in sc.get('ports', []):
             sec = pt['sector']
             scr = ed.sector_show(sec)
@@ -1003,6 +1082,7 @@ def main():
             elif w == 'port': print(ed.port_show(n))
             elif w == 'sector': print(ed.sector_show(n))
             elif w == 'corp': print(ed.corp_show(n))
+            elif w == 'alien': print(ed.alien_show(n))
             else: raise SystemExit('unknown: ' + w)
 
 
@@ -1033,6 +1113,8 @@ def dump_state(sc):
                 out.append('== planet %d\n%s' % (pn, mask(ed.planet_show(pn))))
         for xs in sc.get('extra_ships', []):
             out.append('== ship %d\n%s' % (xs['number'], mask(ed.ship_show(xs['number']))))
+        for al in sc.get('aliens', []):
+            out.append('== alien %d\n%s' % (al['id'], mask(ed.alien_show(al['id']))))
         for c in sc.get('corps', []):
             out.append('== corp %d\n%s' % (c['number'], mask(ed.corp_show(c['number']))))
         for pt in sc.get('ports', []):

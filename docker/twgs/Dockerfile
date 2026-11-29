@@ -61,8 +61,10 @@ COPY scenarios/explorer.json /opt/twgs/scenarios/explorer.json
 RUN /opt/twgs/build-scenario.sh explorer
 COPY scenarios/bot-base.json /opt/twgs/scenarios/bot-base.json
 RUN /opt/twgs/build-scenario.sh bot-base
+COPY scenarios/hostile.json /opt/twgs/scenarios/hostile.json
+RUN /opt/twgs/build-scenario.sh hostile
 # Proof scripts (tedit.py play): scripted sessions per scenario, kept out of the scenario layers above.
-COPY scenarios/trader.proof.json scenarios/evil-sst.proof.json scenarios/planet-builder.proof.json scenarios/explorer.proof.json scenarios/bot-base.proof.json /opt/twgs/scenarios/
+COPY scenarios/trader.proof.json scenarios/evil-sst.proof.json scenarios/planet-builder.proof.json scenarios/explorer.proof.json scenarios/bot-base.proof.json scenarios/hostile.proof.json /opt/twgs/scenarios/
 
 EXPOSE 23 2003
 
