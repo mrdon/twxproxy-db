@@ -114,7 +114,7 @@ jobs:
       - name: Tools (fpc version, make, python)
         run: |
           if [ "${{ matrix.variant }}" = native ]; then
-            fpc -iV | tee /dev/stderr | grep -qx 3.2.2 || { echo "FPC is not exactly 3.2.2"; exit 1; }
+            v=$(fpc -iV); echo "fpc $v"; [ "$v" = 3.2.2 ] || { echo "FPC is not exactly 3.2.2"; exit 1; }
             fpc -iTO -iTP; ls /c/FPC/3.2.2/bin/i386-win32 | grep -iE 'make|^ld|^as|ppcx64' || true
           fi
           for m in make mingw32-make gmake; do command -v $m && { echo "MAKE=$m" >> "$GITHUB_ENV"; break; }; done

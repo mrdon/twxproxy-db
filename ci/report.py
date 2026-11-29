@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--json", required=True)
     ap.add_argument("--note", default="")
     a = ap.parse_args()
+    os.makedirs(os.path.dirname(a.json) or ".", exist_ok=True)
     try:
         with open(a.log, encoding="latin-1") as f:
             log = f.read()
