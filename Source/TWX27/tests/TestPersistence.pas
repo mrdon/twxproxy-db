@@ -501,10 +501,14 @@ begin
         Fail('T4 ' + Rel + ': neither a 2.7.00a TWX2401.dat nor a 2.6.21a TWX27.dat');
     end;
     AssertEquals('every listed file was exercised', Rels.Count, RoundTripped + Loaded);
+    // whole line at once: stdout is block-buffered when redirected, and the NotPorted lines other
+    // code writes to stderr must not land inside it (ci/report.py reads this line)
+    Flush(Output);
     if T4Overridden then
       WriteLn('  T4: ', Rels.Count, ' files exercised: ', RoundTripped, ' round-tripped, ', Loaded, ' loaded (override directories)')
     else
       WriteLn('  T4: ', Rels.Count, ' files exercised: ', RoundTripped, ' round-tripped, ', Loaded, ' loaded');
+    Flush(Output);
   finally
     Rels.Free;
   end;
