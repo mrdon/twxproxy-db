@@ -106,7 +106,7 @@ def main():
     # every `SKIPPED:` line the steps printed (ci/run_checks.py repeats them at the end; duplicates collapse)
     skips = []
     for ln in log.split("\n"):
-        m = re.search(r"SKIPPED:\s*(.*\S)", ln)
+        m = None if ln.startswith("T2: ") else re.search(r"SKIPPED:\s*(.*\S)", ln)   # T2's summary only repeats skips
         if m:
             t = re.sub(r"\s+\[x\d+\]$", "", m.group(1))
             if t not in skips:

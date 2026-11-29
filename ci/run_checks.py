@@ -35,7 +35,7 @@ def main():
             line = raw.decode("latin-1")
             sys.stdout.write(line if line.endswith("\n") else line + "\n")
             sys.stdout.flush()
-            m = SKIP.search(line)
+            m = None if line.startswith("T2: ") else SKIP.search(line)   # T2's summary line only names skips already printed
             if m:
                 skips[m.group(1)] = skips.get(m.group(1), 0) + 1
         rc = p.wait()
