@@ -1,0 +1,14 @@
+C0 start saveGlobal array
+C0 listGlobals n=1 v=1
+C0 [1] name=[$ARR] value=[0]
+C0 .
+C0 end
+C1 start loadGlobal array, size only
+C1 arr=[0]
+C1 .
+C1 end
+C2 start loadGlobal array, element
+C2 [1]=[a]
+C2 .
+C2 end
+done

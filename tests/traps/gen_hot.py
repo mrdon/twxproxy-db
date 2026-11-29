@@ -279,6 +279,76 @@ def gen_glob():
     return made
 
 
+def gen_globarr_port():
+    """d_globarr: array globals as the PORT defines them (owner decision 2026-11-29; the original crashes on
+    the first loadGlobal of an array, see h_globarr). Expectations: port-defined/ (never from the oracle).
+    Each case is its own sub-script, so a loaded copy always comes from a script other than the saving one."""
+    def show(var, idx):
+        return ['write $f $xid & " %s%s=[" & %s%s & "]"' % (var, i, var, i) for i in idx]
+    lst = ["listGlobals $gn $gv", 'write $f $xid & " listGlobals n=" & $gn', "setVar $i 1",
+           "while ($i <= $gn)", '  write $f $xid & " [" & $i & "] name=[" & $gn[$i] & "] value=[" & $gv[$i] & "]"',
+           "  add $i 1", "end"]
+    A = [
+        ("static 1-d array saved, source script ends", ["clearGlobals", "setArray $a 3", 'setVar $a "top"',
+                                                         'setVar $a[1] "a"', 'setVar $a[2] "b"', 'setVar $a[3] "c"',
+                                                         "saveGlobal $a"] + lst),
+        ("loaded in a fresh script", ["loadGlobal $a"] + show("$a", ["", "[1]", "[2]", "[3]"])),
+        ("static size is restored (index 4 out of range stops the script)", ["loadGlobal $a", 'setVar $x $a[4]',
+                                                                             'write $f $xid & " not reached"']),
+        ("modify the source after saving", ["setArray $b 2", 'setVar $b[1] "x"', 'setVar $b[2] "y"', "saveGlobal $b",
+                                            'setVar $b[1] "changed"', 'write $f $xid & " source [1]=[" & $b[1] & "]"',
+                                            "loadGlobal $b"] + show("$b", ["[1]", "[2]"])),
+        ("the global kept the saved values", ["loadGlobal $b"] + show("$b", ["[1]", "[2]"])),
+        ("multi-dimensional static array", ["setArray $m 2 3", 'setVar $m[1][1] "m11"', 'setVar $m[1][3] "m13"',
+                                            'setVar $m[2][2] "m22"', "saveGlobal $m"]),
+        ("multi-dimensional loaded", ["loadGlobal $m"] + show("$m", ["[1][1]", "[1][2]", "[1][3]", "[2][1]", "[2][2]",
+                                                                    "[2][3]"])),
+        ("dynamic, sparse and nested elements", ['setVar $d "dtop"', 'setVar $d[7] "seven"', 'setVar $d[100] "hundred"',
+                                                 'setVar $d[k] "kay"', 'setVar $d[7][2] "nested"',
+                                                 'setVar $d[7][2][x] "deeper"', "saveGlobal $d"]),
+        ("dynamic loaded", ["loadGlobal $d"] + show("$d", ["", "[7]", "[100]", "[k]", "[7][2]", "[7][2][x]", "[8]"])),
+        ("load into a variable that already has elements (they are replaced)",
+         ['setVar $d[old] "o"', 'setVar $d[7] "mine"', "loadGlobal $d"] + show("$d", ["[7]", "[k]", "[old]"])),
+        ("load into a static array of another size", ["setArray $b 5", 'setVar $b[5] "five"', "loadGlobal $b"]
+         + show("$b", ["[1]", "[2]"]) + ['setVar $x $b[5]', 'write $f $xid & " not reached"']),
+        ("scalar global into an array variable (value set, elements kept, as the original)",
+         ['load "scripts\\x_d_globarr_b.ts" C11S', "setArray $s 2", "setVar $k1 1", "setVar $k2 2", 'setVar $s[$k1] "e1"',
+          'setVar $s[$k2] "e2"', 'setVar $s "before"', "loadGlobal $s",
+          'write $f $xid & " $s=[" & $s & "] [1]=[" & $s[$k1] & "] [2]=[" & $s[$k2] & "]"']),
+        ("array global into a scalar variable", ['setVar $a "plain"', "loadGlobal $a"] + show("$a", ["", "[1]", "[3]"])),
+        ("two scripts hold copies at once", ["loadGlobal $a", 'setVar $a[1] "first"',
+                                             'load "scripts\\x_d_globarr_b.ts" C13B',
+                                             'write $f $xid & " back: [1]=[" & $a[1] & "]"']),
+        ("re-save replaces the stored copy", ["setArray $a 1", 'setVar $a[1] "only"', "saveGlobal $a"] + lst),
+        ("loaded after the re-save", ["loadGlobal $a"] + show("$a", ["[1]"]) + ['setVar $x $a[2]',
+                                                                              'write $f $xid & " not reached"']),
+        ("save, load, re-save in a loop (copies freed)", ["setVar $n 0", "while ($n < 50)", "  setArray $l 2 2",
+                                                          '  setVar $l[2][2] $n', "  saveGlobal $l", "  loadGlobal $l",
+                                                          "  saveGlobal $l", "  add $n 1", "end", "loadGlobal $l"]
+         + show("$l", ["[2][2]"])),
+        ("clearGlobals frees them; loadGlobal then keeps the variable", ["clearGlobals", 'setVar $a "kept"',
+                                                                          "loadGlobal $a"] + show("$a", [""]) + lst),
+        # the compiler creates an element for every CONSTANT index a script uses ($c[1] below), before the
+        # script runs: so $c has element 1 when it is saved, and the global carries it (value 0)
+        ("a variable the script indexes with constants has those elements when saved",
+         ['setVar $c "cv"', "saveGlobal $c", "setArray $c 2", 'setVar $c[1] "e1"', 'setVar $c[2] "e2"',
+          "loadGlobal $c"] + show("$c", ["", "[1]", "[2]"])),
+    ]
+    cases = [("C%d" % i, d, b) for i, (d, b) in enumerate(A)]
+    made = case_probe("d_globarr", "PORT-DEFINED saveGlobal/loadGlobal of array variables (expectations: port-defined/)",
+                      cases)
+    # C13B: loaded by C13 while C13 holds its copy, from its own file (loading the file a running script
+    # came from stops that script first: TModInterpreter.Load); changes its own copy
+    sub = ["# x_d_globarr_b.ts: generated by tests/traps/gen_hot.py (do not edit); loaded by x_d_globarr.ts (C11, C13)",
+           "setVar $xid TWXPARAM[1]", 'setVar $f "d_globarr-out.txt"', "setPrecision 0", 'if ($xid = "C13B")',
+           "  loadGlobal $a"]
+    sub += ["  " + x for x in show("$a", ["[1]"]) + ['setVar $a[1] "second"'] + show("$a", ["[1]"])]
+    # C11S: saves a true scalar $s (this file never indexes $s, so the variable has no elements)
+    sub += ["end", 'if ($xid = "C11S")', '  setVar $s "scal"', "  saveGlobal $s", "end", 'write $f $xid & " ."', "halt"]
+    save("x_d_globarr_b", sub)
+    return made
+
+
 def gen_file():
     """hot spot 7: read/readToArray/fileExists/delete/rename on missing files and directories"""
     pre = ['write "h_file-in.txt" "line1"', 'write "h_file-in.txt" "line2"', 'write "h_file-in.txt" "line3"',
@@ -556,7 +626,7 @@ def gen_deaf():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    made = [gen_cmp(), gen_sect(), gen_param(), gen_glob(), gen_file(), gen_dir(), gen_color(), gen_deaf()]
+    made = [gen_cmp(), gen_sect(), gen_param(), gen_glob(), gen_globarr_port(), gen_file(), gen_dir(), gen_color(), gen_deaf()]
     made += [os.path.join(OUT, 'h_globarr.ts'), os.path.join(OUT, 'h_filew.ts'), os.path.join(OUT, 't_file2.ts'), os.path.join(OUT, 'h_dirdot.ts')]
     return made
 

@@ -123,12 +123,13 @@ $(foreach t,$(TARGETS),$(foreach p,$(FULL_PROGS),$(eval $(call full_rule,$(t),$(
 
 TEST_T   ?= linux-x86_64
 TEST_BIN := $(OUT)/bin/$(TEST_T)/twxtests$(EXE_$(TEST_T))
+TEST_HEAP_BIN := $(OUT)/bin/$(TEST_T)/twxtests-heap$(EXE_$(TEST_T))
 
 TB := $(OUT)/bin/$(TEST_T)
 
 TX := $(EXE_$(TEST_T))
 
-test: lint lnet-check $(TEST_BIN) $(TB)/twxc-lite$(TX) $(TB)/twxc$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
+test: lint lnet-check $(TEST_BIN) $(TEST_HEAP_BIN) $(TB)/twxc-lite$(TX) $(TB)/twxc$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
 
 # the run half of `test`, on binaries that are already built (CI runs it on the cross-built win64 ones)
 # ci/run_checks.py runs every step even after a failure, and ends with a section that repeats each
@@ -136,6 +137,7 @@ test: lint lnet-check $(TEST_BIN) $(TB)/twxc-lite$(TX) $(TB)/twxc$(TX) $(TB)/twx
 check:
 	$(PY) ci/run_checks.py \
 	  "$(TEST_BIN)" \
+	  "$(TEST_HEAP_BIN) --suite=TTestGlobals" \
 	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1" \
 	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc-lite$(TX) --out $(OUT)/t1-lite" \
 	  "$(PY) tests/traps/collation/gen_tables.py --check" \
@@ -178,6 +180,14 @@ $(TEST_BIN): $(BRAND_INC) FORCE
 	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests
 	$(FPC) $(FPCCFG) -T$(OS_$(TEST_T)) -P$(CPU_$(TEST_T)) \
 	  -FU$(OUT)/lib/$(TEST_T)/twxtests -Fu$(SRC)/tests $(CORE_PATHS) \
+	  -o$@ $(SRC)/tests/twxtests.lpr
+
+# the same tests built with heaptrc (-gh): `make test` runs the array-globals suite (TestGlobals) in it,
+# where a double free is reported by heaptrc and fails the run (the suite itself checks for leaks)
+$(TEST_HEAP_BIN): $(BRAND_INC) FORCE
+	@mkdir -p $(OUT)/bin/$(TEST_T) $(OUT)/lib/$(TEST_T)/twxtests-heap
+	$(FPC) $(FPCCFG) -T$(OS_$(TEST_T)) -P$(CPU_$(TEST_T)) -gh -gl \
+	  -FU$(OUT)/lib/$(TEST_T)/twxtests-heap -Fu$(SRC)/tests $(CORE_PATHS) \
 	  -o$@ $(SRC)/tests/twxtests.lpr
 
 clean:

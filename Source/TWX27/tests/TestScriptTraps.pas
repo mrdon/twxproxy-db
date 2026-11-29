@@ -65,21 +65,23 @@ begin
 end;
 
 // Probes for which the port raises an exception out of the interpreter where the original stops the
-// script with "Unknown script run-time error" (reported, not failed)
+// script with "Unknown script run-time error" (reported, not failed). None left: h_globarr (the
+// original's double free of a shared array list) is a deliberate deviation now (DeliberateDeviation).
 function KnownProbeCrash(const Name: string): string;
 begin
   Result := '';
-  if (Name = 'h_globarr') then
-    // Both stop the script with the same "Unknown script run-time error 'H_GLOBARR.TS': , line 16"
-    // (twxpd, checked by hand). saveGlobal keeps a REFERENCE to the variable's array list and
-    // loadGlobal hands it to the loading script (CmdSaveGlobal/CmdLoadGlobal as in the original), so
-    // freeing those scripts frees one list twice: an access violation. Here FreeModules frees them
-    // inside RunProbe; in twxpd it happens in the posted terminations (reported on stderr, the loop
-    // goes on, the parent then prints "Script terminated"); in the original the first one opens
-    // Application's error dialog, during which the later notifications are not handled (no
-    // "Script terminated" in the oracle's terminal).
-    Result := 'loadGlobal of a saved array: the original''s double free of the shared array list (an access '
-      + 'violation when the scripts are freed); same script error text, the parent''s "Script terminated" differs';
+end;
+
+// Oracle result files the port deliberately does NOT reproduce (owner decisions). The port's output
+// is compared with the PORT-DEFINED expectation of the same name in port-defined/ instead; the
+// oracle file stays as documentation of what the original does, and must still be a prefix of the
+// port's output (the original stopped where the port goes on).
+function DeliberateDeviation(const ExpDir, FileName: string): string;
+begin
+  Result := '';
+  if (ExpDir = 'expected') and (FileName = 'h_globarr-out.txt') then
+    Result := 'owner decision 2026-11-29: array globals work in the port; the original double-frees the shared '
+      + 'array list and stops at C2 (oracle-terminal/h_globarr.term); port expectation: port-defined/h_globarr-out.txt';
 end;
 
 // On Windows each drive keeps a current directory: after a script ran in a temporary program
@@ -277,11 +279,14 @@ begin
   end;
 end;
 
-// expectations: expected/ (the original under Wine) and collation/windows/probes/ (the original
-// on native Windows: tests/traps/collation/README.md); a probe is run once per directory
+// expectations: expected/ (the original under Wine), collation/windows/probes/ (the original
+// on native Windows: tests/traps/collation/README.md) and port-defined/ (NOT from the original:
+// behaviour the port defines where the original cannot produce a result, owner decisions; see
+// tests/traps/README.md); a probe is run once per directory
 procedure TTestScriptTraps.TestProbesAgainstOracle;
 const
-  ExpDirs: array[0..1] of string = ('expected', 'collation/windows/probes');
+  ExpDirs: array[0..2] of string = ('expected', 'collation/windows/probes', 'port-defined');
+  ExpKinds: array[0..2] of string = ('the original', 'the original', 'the PORT-DEFINED expectation');
 var
   SR: TSearchRec;
   Names, Files: TStringList;
@@ -362,11 +367,20 @@ begin
             if (Expected[Count] = #10) then
               Inc(Lines);
           Inc(Total, Lines);
-          if (Actual = Expected) and (KnownProbeDivergence(Files[J]) <> '') then
+          if (DeliberateDeviation(ExpDirs[D], Files[J]) <> '') then
+          begin
+            if (Copy(Actual, 1, Length(Expected)) <> Expected) or (Actual = Expected) then
+              Failures := Failures + LineEnding + '  ' + ExpDirs[D] + '/' + Files[J] +
+                ': deliberate deviation, but the original''s output is no longer a proper prefix of the port''s'
+            else
+              WriteLn('  (probes: DELIBERATE DEVIATION ', ExpDirs[D], '/', Files[J], ': ',
+                DeliberateDeviation(ExpDirs[D], Files[J]), ')');
+          end
+          else if (Actual = Expected) and (KnownProbeDivergence(Files[J]) <> '') then
             Failures := Failures + LineEnding + '  ' + ExpDirs[D] + '/' + Files[J] +
               ' is identical to the original now: remove it from KnownProbeDivergence'
           else if (Actual = Expected) then
-            WriteLn('  (probes: ', ExpDirs[D], '/', Files[J], ': ', Lines, ' lines identical to the original)')
+            WriteLn('  (probes: ', ExpDirs[D], '/', Files[J], ': ', Lines, ' lines identical to ', ExpKinds[D], ')')
           else if (KnownProbeDivergence(Files[J]) <> '') then
             WriteLn('  (probes: KNOWN DIVERGENCE ', ExpDirs[D], '/', Files[J], ': ', KnownProbeDivergence(Files[J]), ')')
           else
@@ -388,8 +402,8 @@ begin
     Files.Free;
   end;
   if (Failures <> '') then
-    Fail('probe output differs from the original:' + Failures);
-  WriteLn('  (probes: ', Total, ' result lines compared with the original)');
+    Fail('probe output differs from its expectation:' + Failures);
+  WriteLn('  (probes: ', Total, ' result lines compared with the original and the port-defined expectations)');
 end;
 
 procedure TTestScriptTraps.TestLocaleIsUSWindows;
