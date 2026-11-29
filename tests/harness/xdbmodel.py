@@ -119,6 +119,11 @@ class Model:
         self.n = sectors
         self.db: dict = {}                     # sector -> record (only those written)
         self.header = {'stardock': 0, 'alpha_centauri': 0, 'rylos': 0, 'last_port_cim': False}
+        # the header as on disk: Database.pas keeps TDataHeader in memory and writes it (WriteHeader) only from
+        # SaveSector, when a sector is first saved as the StarDock (class 9) or a class-0 port named Alpha Centauri or
+        # Rylos is saved; SetLastPortCIM and CloseDataBase do not write it. So a port-CIM stamp reaches the file only if
+        # such a save follows it (both programs: the same code)
+        self.disk_header = dict(self.header)
         self.events: dict = {}                 # sector -> [observation strings] (what the server text said about it)
         self.cur_line = ''
         self.in_ansi = False
@@ -156,11 +161,14 @@ class Model:
             s['port']['product_percent'] = list(old['port']['product_percent'])
         if s['port']['class_index'] == 9 and old['port']['class_index'] != 9:
             self.header['stardock'] = i
+            self.disk_header = dict(self.header)
         if s['port']['class_index'] == 0:
             if s['port']['name'] == 'Alpha Centauri':
                 self.header['alpha_centauri'] = i
+                self.disk_header = dict(self.header)
             elif s['port']['name'] == 'Rylos':
                 self.header['rylos'] = i
+                self.disk_header = dict(self.header)
         s['warps'] = 6
         for k in range(6):
             if s['warp'][k] == 0:
@@ -661,9 +669,10 @@ def compare(model: Model, dump: dict) -> list:
         for k in want:
             if want[k] != have[k]:
                 out.append((i, k, want[k], have[k]))
+    h = model.disk_header          # the file holds the header as last written (see Model.__init__)
     for k in ('stardock', 'alpha_centauri', 'rylos'):
-        if model.header[k] != dump['header'][k] and not (model.header[k] == 0 and dump['header'][k] in (0, 65535)):
-            out.append((0, 'header.' + k, model.header[k], dump['header'][k]))
-    if model.header['last_port_cim'] != (dump['header']['last_port_cim'] != '0' * 16):
-        out.append((0, 'header.last_port_cim', model.header['last_port_cim'], dump['header']['last_port_cim'] != '0' * 16))
+        if h[k] != dump['header'][k] and not (h[k] == 0 and dump['header'][k] in (0, 65535)):
+            out.append((0, 'header.' + k, h[k], dump['header'][k]))
+    if h['last_port_cim'] != (dump['header']['last_port_cim'] != '0' * 16):
+        out.append((0, 'header.last_port_cim', h['last_port_cim'], dump['header']['last_port_cim'] != '0' * 16))
     return out
