@@ -66,9 +66,12 @@ type
   // ScriptRef's); FPC matches by identity only, so the two are made one class.
   EScriptError = ScriptRef.EScriptError; // was class(Exception)
 
-  TScriptFileHeader = record // header at top of compiled script file
+  // packed, with Delphi's {$A8} padding written out (same layout on every target)
+  TScriptFileHeader = packed record // header at top of compiled script file
     ProgramName : string[10];
+    Pad11       : Byte;
     Version     : Word;
+    Pad14       : array[0..1] of Byte;
     DescSize,
     CodeSize    : Integer;
   end;

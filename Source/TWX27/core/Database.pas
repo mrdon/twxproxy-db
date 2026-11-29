@@ -53,7 +53,10 @@ type
   EDatabaseError = class(Exception);
 
   // database records
-  TDataHeader = record
+  // Persisted records are `packed` with the padding Delphi 2007 ({$A8}) inserted written out as
+  // PadNNN fields (NNN = byte offset), so the layout is the same on every target: FPC's own
+  // alignment rules differ per CPU (aarch64 aligns string[N] to 2). Layout asserts below.
+  TDataHeader = packed record
     ProgramName : string[12];
     Version     : Byte;
     Sectors,
@@ -73,32 +76,36 @@ type
     UseLogin    : Boolean;
     RobFactor,
     StealFactor : Byte;
+    Pad707      : array[0..4] of Byte;   // {$A8} padding before the double
     LastPortCIM : TDateTime;
   end;
   PDataHeader = ^TDataHeader;
 
-  TSpaceObject = record
+  TSpaceObject = packed record
     Quantity : LongInt;
     Owner    : string[40];
     FigType  : TFighterType;
+    Pad46    : array[0..1] of Byte;      // {$A8} tail padding (align 4)
   end;
   PTrader = ^TTrader;
-  TTrader = record
+  TTrader = packed record
     Name,
     ShipType,
     ShipName    : string[40];
+    Pad123      : Byte;                  // {$A8} padding
     Figs        : LongInt;
     NextTrader  : LongInt;
   end;
   PShip = ^TShip;
-  TShip = record
+  TShip = packed record
     Name,
     Owner,
     ShipType    : string[40];
+    Pad123      : Byte;                  // {$A8} padding
     Figs        : LongInt;
     NextShip    : LongInt;
   end;
-  TPort = record
+  TPort = packed record
     Name           : string[40];
     Dead           : Boolean;
     BuildTime,
@@ -109,29 +116,36 @@ type
     UpDate         : TDateTime;
   end;
   PSector = ^TSector;
-  TSector = record
+  TSector = packed record
 //    Index         : Word;
     Warp          : array[1..6] of Word;
+    Pad12         : array[0..3] of Byte; // {$A8} padding
     SPort         : TPort;
     NavHaz        : Byte;
+    Pad81         : array[0..2] of Byte; // {$A8} padding
     Figs,
     Mines_Armid,
     Mines_Limpet  : TSpaceObject;
     Constellation,
     Beacon        : string[40];
+    Pad310        : array[0..1] of Byte; // {$A8} padding
     UpDate        : TDateTime;
     Anomaly       : Boolean;
+    Pad321        : array[0..2] of Byte; // {$A8} padding
     Density       : LongInt;
     Warps         : Byte;
     Explored      : TSectorExploredType;
+    Pad330        : array[0..1] of Byte; // {$A8} padding
     Ships,
     Traders,
     Planets,
     Vars          : LongInt;
+    Pad348        : array[0..3] of Byte; // {$A8} tail padding (align 8)
   end;
   PPlanet = ^TPlanet;
-  TPlanet = record
+  TPlanet = packed record
     Name       : string[40];
+    Pad41      : array[0..2] of Byte;    // {$A8} padding
     NextPlanet : LongInt;
   end;
   PWarpIn = ^TWarpIn;
@@ -140,7 +154,7 @@ type
     NextWarpIn : PWarpIn;
   end;
 
-  TSectorVar = record
+  TSectorVar = packed record
     VarName: string[10];
     Value: string[40];
     NextVar: LongInt;

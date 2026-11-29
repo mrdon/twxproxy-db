@@ -48,7 +48,7 @@ uses
   TWXFiles;
 
 type
-  TExportHeader = record
+  TExportHeader = packed record // no padding under {$A8}; packed keeps it so everywhere
     id             : array[0..3] of Char; // File ID: "TWEX"
     time_created   : Integer; // Timestamp when created (See TS)
     ver            : Integer; // File version (See VE)
@@ -61,7 +61,7 @@ type
     reserved       : array[0..219] of Byte; // Reserved for future use (Set to 0)
   end;
 
-  TExportSector = record
+  TExportSector = packed record // no padding under {$A8}; packed keeps it so everywhere
     info          : ShortInt; // Sector info (See SI)
     navhaz        : ShortInt; // NavHaz percentage (0-100) (-1=Unknown)
     reserved2     : SmallInt; // Reserved for future use (Set to 0)

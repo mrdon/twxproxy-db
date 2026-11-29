@@ -1101,8 +1101,9 @@ end;
 
 function CmdGetScriptVersion(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 type
-  ShortHdr = record
+  ShortHdr = packed record // TScriptFileHeader's first 14 bytes, {$A8} padding written out
     ProgramName : string[10];
+    Pad11       : Byte;
     Version     : Word;
   end;
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
