@@ -19,6 +19,11 @@ Headless options (they stand in for the Setup form; everything else is the origi
   --server-host HOST      server address for --create (required with --create)
   --server-port PORT      server port for --create (Setup default 2002)
   --listen-port PORT      listen port for --create (Setup default 2300)
+  --use-login             Setup "Use Login Script" for --create (default off)
+  --login-name NAME       Setup "Login Name" for --create (default empty)
+  --password PASS         Setup "Password" for --create (default empty)
+  --game LETTER           Setup "Game" letter for --create (first character; default ' ')
+  --login-script FILE     Setup "Login Script" for --create (default Login.ts)
   --accept-external       Setup "Program" tab: accept external connections
   --external-address LIST Setup "Program" tab: external address list ("10.* 192.168.*")
                           The "Program" tab options are applied like the Setup form's OK
@@ -87,6 +92,11 @@ var
   OptServerHost: string = '';
   OptServerPort: string = '2002';
   OptListenPort: string = '2300';
+  OptUseLogin: Boolean = FALSE;
+  OptLoginName: string = '';
+  OptPassword: string = '';
+  OptGame: string = '';
+  OptLoginScript: string = 'Login.ts';
   OptAcceptExternal: Boolean = FALSE;
   OptExternalAddress: string = '';
   OptExternalGiven: Boolean = FALSE;
@@ -489,13 +499,17 @@ begin
     Head^.Sectors := Sectors;
     Head^.ServerPort := Port;
     Head^.ListenPort := ListenPort;
-    Head^.UseLogin := FALSE;
+    // btnSaveClick: the login fields as typed (string[40] fields truncate as the form's do)
+    Head^.UseLogin := OptUseLogin;
     Head^.UseRLogin := FALSE;
-    Head^.LoginName := '';
-    Head^.Password := '';
-    Head^.LoginScript := 'Login.ts';
+    Head^.LoginName := OptLoginName;
+    Head^.Password := OptPassword;
+    Head^.LoginScript := OptLoginScript;
     Head^.IconFile := '';
-    Head^.Game := ' ';
+    if (Length(OptGame) > 0) then
+      Head^.Game := OptGame[1]
+    else
+      Head^.Game := ' ';
 
     // create new database
     SetCurrentDir(ResolvePath(ProgramDir));
@@ -582,6 +596,11 @@ begin
     else if (A = '--server-host') then OptServerHost := Next
     else if (A = '--server-port') then OptServerPort := Next
     else if (A = '--listen-port') then OptListenPort := Next
+    else if (A = '--use-login') then OptUseLogin := TRUE
+    else if (A = '--login-name') then OptLoginName := Next
+    else if (A = '--password') then OptPassword := Next
+    else if (A = '--game') then OptGame := Next
+    else if (A = '--login-script') then OptLoginScript := Next
     else if (A = '--accept-external') then OptAcceptExternal := TRUE
     else if (A = '--external-address') then
     begin
@@ -682,7 +701,9 @@ end;
 procedure Usage;
 begin
   WriteLn('usage: twxpd [--dir DIR] [--db NAME [--create --server-host HOST [--server-port N]');
-  WriteLn('             [--listen-port N] [--sectors N]]] [--accept-external] [--external-address LIST]');
+  WriteLn('             [--listen-port N] [--sectors N] [--use-login] [--login-name NAME]');
+  WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
+  WriteLn('             [--accept-external] [--external-address LIST]');
   WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
   WriteLn('       twxpd --version | --selftest | --help');
   WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
