@@ -30,13 +30,24 @@ var
 
 // TestTWXNet's fake resolver helper: `twxtests --fake-resolve DELAYMS NAME` waits DELAYMS, then
 // answers "OK a.b.c.d" for NAME = ip-a.b.c.d, "ERR 11001" otherwise, and "" (no answer, exit 3)
-// for NAME = silent
+// for NAME = silent. NAME = junk-REST first prints other lines on stdout and stderr (they share
+// the pipe), as a GUI build's toolkit warning does, then answers for REST
 procedure FakeResolver;
 var
   Name: string;
 begin
   Sleep(StrToIntDef(ParamStr(2), 0));
   Name := ParamStr(3);
+  if (Copy(Name, 1, 5) = 'junk-') then
+  begin
+    Delete(Name, 1, 5);
+    WriteLn(StdErr, 'QStandardPaths: XDG_RUNTIME_DIR not set, defaulting to ''/tmp/runtime-x''');
+    Flush(StdErr);
+    WriteLn('OKAY this is not an answer');
+    WriteLn('');
+    Flush(Output);
+    Sleep(300); // the junk arrives on its own, before the answer
+  end;
   if (Copy(Name, 1, 3) = 'ip-') then
     WriteLn('OK ' + Copy(Name, 4, MaxInt))
   else if (Name = 'silent') then

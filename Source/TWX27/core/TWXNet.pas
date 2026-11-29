@@ -475,6 +475,31 @@ end;
 
 // ------------------------------------------------------------------------------- TResolveJob
 
+function ResolverAnswer(const Output: string; Final: Boolean; out Line: string): Boolean;
+var
+  P: Integer;
+  Rest: string;
+begin
+  // the first complete line of Output that starts with "OK " or "ERR " (trimmed); with Final (the
+  // helper is gone) an unterminated last line counts too. Other lines are ignored.
+  Result := FALSE;
+  Line := '';
+  Rest := Output;
+  while (Rest <> '') do
+  begin
+    P := Pos(#10, Rest);
+    if (P = 0) and not Final then
+      Exit;
+    if (P = 0) then
+      P := Length(Rest) + 1;
+    Line := Trim(Copy(Rest, 1, P - 1));
+    Delete(Rest, 1, P);
+    if (Copy(Line, 1, 3) = 'OK ') or (Copy(Line, 1, 4) = 'ERR ') then
+      Exit(TRUE);
+  end;
+  Line := '';
+end;
+
 constructor TResolveJob.Create(AOwner: TClientWinSocket; const AName: string);
 begin
   inherited Create;
@@ -517,13 +542,15 @@ end;
 procedure TResolveJob.Tick(Sender: TObject);
 var
   S: TClientWinSocket;
-  N, P: Integer;
+  N: Integer;
   Done, NoAnswer: Boolean;
   Line, IP: string;
   Elapsed: Int64;
 begin
   N := ProcRead(Proc, Output);
-  Done := (Pos(#10, Output) > 0) or (N < 0);
+  // the answer is the first "OK " or "ERR " line: the helper's stderr shares the pipe, so other
+  // lines may come first (a Qt warning from the GUI binary)
+  Done := ResolverAnswer(Output, FALSE, Line) or (N < 0);
   if not Done and ProcTryReap(Proc) then
   begin
     // exited: what it wrote is in the pipe now
@@ -538,12 +565,7 @@ begin
   NoAnswer := FALSE;
   if Done then
   begin
-    P := Pos(#10, Output);
-    if (P > 0) then
-      Line := Copy(Output, 1, P - 1)
-    else
-      Line := Output;
-    Line := Trim(Line);
+    ResolverAnswer(Output, TRUE, Line);
     if (Copy(Line, 1, 3) = 'OK ') then
       IP := Trim(Copy(Line, 4, MaxInt))
     else if (Line = '') then

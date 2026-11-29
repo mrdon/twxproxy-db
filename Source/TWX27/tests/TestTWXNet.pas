@@ -68,6 +68,7 @@ type
     procedure TestSlowLookupKeepsLoopRunning;
     procedure TestHelperAnswersError;
     procedure TestHelperWithoutAnswer;
+    procedure TestHelperJunkBeforeAnswer;
     procedure TestLookupTimeoutKillsHelper;
     procedure TestCloseDuringLookup;
     procedure TestFreeDuringLookup;
@@ -676,6 +677,24 @@ begin
   StartClient('silent', 23);
   AssertTrue(Pump('cli-disconnect', 15000));
   AssertEquals('cli-error 6 11001' + LineEnding + 'cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+end;
+
+procedure TTestTWXNet.TestHelperJunkBeforeAnswer;
+begin
+  // the helper's stderr shares the pipe: lines that are not "OK "/"ERR " are skipped (the GUI
+  // binary as helper printed a Qt warning first and every lookup by name failed)
+  UseFakeResolver(0);
+  StartClient('junk-fail', 23);
+  AssertTrue(Pump('cli-disconnect', 15000));
+  AssertEquals('cli-error 6 11001' + LineEnding + 'cli-disconnect active=False' + LineEnding, FLog.Text);
+  AssertHelperGone(LastResolverPid);
+  FreeAndNil(FClient);
+  FLog.Clear;
+  StartServer;
+  StartClient('junk-ip-127.0.0.1', FPort);
+  AssertTrue(FLog.Text, Pump('cli-connect', 15000));
+  AssertEquals('127.0.0.1', FClient.Socket.RemoteAddress);
   AssertHelperGone(LastResolverPid);
 end;
 
