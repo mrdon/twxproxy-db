@@ -3,5 +3,14 @@
  "clock": "2026-03-14 12:00:00",
  "policy": "coalesce",
  "oracle": "TWXP 2.7.00a (Wine 10.0)",
- "image": "twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)"
+ "image": "twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)",
+ "sessions": {
+  "script-dny_quicklogs": {
+   "reply_hold": {
+    "event": 125,
+    "ms": 20,
+    "data_sha256": "541352f03dbf30bd145e567e1c592963fdc6da25b051542bd38f6e429eaacc99"
+   }
+  }
+ }
 }

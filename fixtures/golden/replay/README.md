@@ -25,6 +25,19 @@ until proven otherwise. `MANIFEST.tsv` holds size and sha256 of every other file
 | game server | TWGS v2.20b (unregistered), test game slot A, seed 2002, 1000 sectors; the recordings freeze its own wall-clock text |
 | fixed addresses | runner (terminal) 10.77.0.10 (printed in the banner), game server name `gameserver:23` (stored in `test.xdb`) |
 
+## Reply hold (per-session replay setting)
+
+`replay.json` may hold, per session, `"reply_hold": {"event": SEQ, "ms": N, "data_sha256": H}`: the fake server sends the
+one `send()` that carries recorded server event `SEQ` N ms after it became causally allowed (the proxy has sent every
+byte that preceded it in the recording), instead of at once. Both the oracle replay and the port replay honour it; the
+`coalesce` policy and the causal sync are unchanged, and sessions without the key replay with no delay. Details:
+`tests/replay/README.md`, "Reply hold".
+
+Only `script-dny_quicklogs` has one: **event 125, 20 ms**. Event 125 (index and `seq` coincide in
+`server.srv.jsonl`) is the server's reply to the script's final `send "*  "`: the 145 bytes `\r ESC[0m \n ESC[1;44m<Re-Display>
+...` followed by the `Command [TL=00:00:00]:[264] (?=Help)? :` prompt, sent after the proxy's `\r  ` (the 130th byte of the
+proxy->server stream). The script does `send` then `halt`, and the original races "Script terminated" against that reply.
+
 ## Layout
 
 Per session directory:
@@ -66,3 +79,32 @@ Per session directory:
 No masks are applied: the clock is pinned, so every stream is literally identical across runs.
 Port requirements (clock hook, fresh process, staging) are in `tests/replay/README.md`, "Contract for the port run".
 Regenerating needs the owner's approval: `OWNER_APPROVED=yes make replay-record replay-goldens` (and the owner must remove this directory first).
+
+## Changes after the first commit
+
+### 2026-11-28: `script-dny_quicklogs/expected/term.recv.raw` regenerated with a 20 ms reply hold (owner approved)
+
+Why: the first goldens were captured with the fake server replying at once (0 ms). With that, the oracle (original TWXP
+under Wine) prints the game's reply (`<Re-Display>` + prompt) BEFORE "Script terminated", which only happens when the
+reply reaches the proxy within about 1 ms of its last byte; with any delay of 1 ms or more, and in the live recording
+against real TWGS (about 150 ms), "Script terminated" comes first. The golden therefore encoded a sub-millisecond race
+and the native Linux port, which does not share Wine's extra socket notifications, could not match it (decision of
+2026-11-28 in `docs/decisions.md`). Now the fake server holds event 125 for 20 ms (`replay.json`, see above); the oracle
+is stable at that delay and both port builds are byte-identical to it.
+
+Re-capture: the committed inputs of that one session were replayed 10 times through the oracle with the hold
+(`OWNER_APPROVED=yes python3 tests/replay/replay_tests.py regen --n 10 script-dny_quicklogs`); all streams were
+byte-identical in 10/10 runs and the fake server reported `ok`. Images used: `twx/twx-original-pinned`
+`sha256:a7ec757cac0fa21aff3ac01687766973f4502790358e7e8bee1e8e36abf5af14` on `twx/twx-original`
+`sha256:bfd400a06ebb5a1bd6e13df14551ac20ea88ce2950c01950ede2c5ba48926c68`, clock pinned at 2026-03-14 12:00:00.
+
+Files changed (everything else under this directory is byte-for-byte what it was):
+
+| file | change |
+|---|---|
+| `script-dny_quicklogs/expected/term.recv.raw` | same size (17623 bytes), content differs: the 145-byte reply block (event 125) now follows the 65-byte `\r\nScript terminated: ...dny_quicklogs.ts\r\n\r\n` block instead of preceding it; nothing else changed |
+| `replay.json` | added the `sessions` / `reply_hold` entry |
+| `MANIFEST.tsv` | rows of `replay.json` and of that `term.recv.raw` (size, sha256) |
+| `README.md` | this note |
+
+`script-dny_quicklogs/expected/{p2s.raw,test.xdb,proxy.log,script-list.txt}` are unchanged (same sha256).
