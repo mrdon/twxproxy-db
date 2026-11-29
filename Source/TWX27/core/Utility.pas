@@ -61,7 +61,8 @@ implementation
 uses
   SysUtils,
   TWXPlat,
-  TWXFiles;
+  TWXFiles,
+  TWXCollate; // port: Windows CompareString collation (after SysUtils: shadows AnsiCompareText)
 
 procedure SetFileExtension(var Filename : String; Extension : String);
 begin
@@ -538,8 +539,8 @@ end;
 // Port: Delphi 2007 TStringList.Sort (Classes.pas QuickSort, middle pivot) with the list's
 // CompareStrings. FPC's TStringList.Sort picks a random pivot, so the order of strings that
 // compare equal (case-insensitively: 'Ab'/'aB') changed from run to run; this is the original's
-// order for them. The comparison itself stays FPC's AnsiCompareText, not Windows' CompareString
-// word sort (tests/traps p_sort: see the report for what still differs).
+// order for them. AnsiCompareText is TWXCollate's: Windows' CompareString word sort, as the
+// original's TStringList compares (tests/traps/collation).
 procedure SortStringsDelphi(List : TStringList);
 
   procedure QuickSort(L, R : Integer);

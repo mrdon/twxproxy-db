@@ -352,6 +352,7 @@ begin
       end;
       Inc(N, Got.Count);
       Got.Sort;
+      SortStringsDelphi(Plain);
       S := '';
       for J := 0 to Got.Count - 1 do
       begin
@@ -361,9 +362,18 @@ begin
       end;
       if (S <> Exp[I]) then
         Inc(Bad);
+      S := '';
+      for J := 0 to Plain.Count - 1 do
+      begin
+        if (J > 0) then
+          S := S + ' ';
+        S := S + Hex(Plain[J]);
+      end;
+      if (S <> Exp[I]) then
+        Inc(Bad);
     end;
     AssertEquals('sorted lists that differ from Windows (TTWXStringList and SortStringsDelphi)', 0, Bad);
-    WriteLn('  (collation: ', Src.Count, ' lists of ', N, ' strings sorted exactly as on Windows)');
+    WriteLn('  (collation: ', Src.Count, ' lists of ', N, ' strings sorted exactly as on Windows, twice)');
   finally
     Src.Free;
     Exp.Free;
@@ -469,7 +479,7 @@ var
   Seed: Cardinal;
 begin
   // 10,000 random words (letters, digits, punctuation, high-bit bytes): sortArray's sort
-  L := TTWXStringList.Create;
+  L := TStringList.Create;
   try
     Seed := 12345;
     for I := 1 to 10000 do
@@ -484,8 +494,8 @@ begin
       L.Add(S);
     end;
     T0 := GetTickCount64;
-    L.Sort;
-    WriteLn('  (collation: sorting 10,000 strings took ', GetTickCount64 - T0, ' ms)');
+    SortStringsDelphi(L);
+    WriteLn('  (collation: sorting 10,000 strings with SortStringsDelphi took ', GetTickCount64 - T0, ' ms)');
     for I := 0 to L.Count - 2 do
       AssertTrue('sorted', AnsiCompareText(L[I], L[I + 1]) <= 0);
   finally
