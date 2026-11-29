@@ -27,4 +27,3 @@ Not `NotPorted`: these have no counterpart without a GUI, nothing is lost, so th
 
 ## Known deviations (no NotPorted call)
 
-- Host name lookup blocks: `core/TWXNet.pas` `TClientWinSocket.LookupDone` resolves a server host NAME synchronously (lNet `GetHostIP`), so the event loop stalls for as long as the resolver takes; the original's `WSAAsyncGetHostByName` did not block its message loop. Numeric addresses (every Winsock `inet_addr` form) never reach the resolver. Plan: owner decision between a non-blocking DNS client on the event loop and a helper process (options in the Phase 2 follow-up report).
