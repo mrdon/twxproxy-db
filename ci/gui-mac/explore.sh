@@ -66,6 +66,24 @@ tell application "System Events"
   return out
 end tell
 AS
-osascript "$OUT/dump.applescript" > "$OUT/ax-dump.txt" 2>&1; echo "osascript rc=$?"; head -c 6000 "$OUT/ax-dump.txt"
+dump() { osascript "$OUT/dump.applescript" > "$OUT/ax-$1.txt" 2>&1; echo "dump $1 rc=$?"; screencapture -x "$OUT/shot-$1.png"; }
+dump welcome
+echo "== click OK on the welcome box"
+osascript -e 'tell application "System Events" to tell process "twxp" to click button "OK" of window 1'; echo "rc=$?"
+sleep 3
+dump setup
+echo "== status item / menu bars"
+osascript -e 'tell application "System Events" to tell process "twxp" to return (count of menu bars)' 2>&1
+osascript -e 'tell application "System Events" to tell process "twxp" to return name of every menu bar item of menu bar 1' 2>&1
+osascript -e 'tell application "System Events" to tell process "twxp" to return (count of menu bar items of menu bar 2)' 2>&1
+osascript -e 'tell application "System Events" to tell process "twxp" to return (every UI element)' 2>&1 | head -c 600
+echo
+echo "== quit by Apple event"
+osascript -e 'tell application "System Events" to tell process "twxp" to set frontmost to true' 2>&1
+osascript -e 'tell application "twxp" to quit' 2>&1; echo "quit rc=$?"
+sleep 4
+echo "alive after quit: $(kill -0 "$(cat "$OUT/pid")" 2>&1 && echo yes || echo no)"
+ls -la "$P" | head -20
+cat "$OUT/twxp.stdout" | head -20
 kill "$(cat "$OUT/pid")" 2>/dev/null
 exit 0

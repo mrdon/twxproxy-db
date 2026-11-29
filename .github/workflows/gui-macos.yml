@@ -69,6 +69,20 @@ jobs:
         run: |
           make -f build-gui.mk macos-layoutcheck macos-app LAZ="$RUNNER_TEMP/laz/lazarus" 2>&1 | tee out/build-macos-2.log
           ls -lR out/bin/darwin-*/ | head -30
+      - name: Build twxpd (same core, headless: provisioning and comparison)
+        run: make -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' "out/bin/darwin-$(fpc -iTP)/twxpd" 2>&1 | tail -5
+      - name: Loopback alias 10.77.0.10 and gameserver in /etc/hosts
+        run: |
+          sudo ifconfig lo0 alias 10.77.0.10
+          echo '10.77.0.10 gameserver' | sudo tee -a /etc/hosts
+          ifconfig lo0 | grep 10.77; python3 --version
+      - name: Replay goldens through the GUI (provisioned by twxpd)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          cpu=$(fpc -iTP)
+          python3 -u ci/gui-mac/replay_mac.py --gui "out/bin/darwin-$cpu/twxp" --twxpd "out/bin/darwin-$cpu/twxpd" \
+            --out out/replay-mac 2>&1 | tee out/replay-mac.log
       - name: Explore the GUI (screenshot, accessibility tree)
         continue-on-error: true
         timeout-minutes: 5
@@ -81,5 +95,10 @@ jobs:
             out/*.log
             out/probe
             out/explore
+            out/replay-mac.log
+            out/replay-mac/summary.json
+            out/replay-mac/*/port-result.json
+            out/replay-mac/*/twxp.stdout
+            out/replay-mac/*/drive.log
             out-lcl.log
           if-no-files-found: warn
