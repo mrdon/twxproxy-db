@@ -155,3 +155,49 @@ def test_terminal_record_and_replay(tmp_path):
     assert b''.join(got2) == b'xyyz'
     assert bytes(c2.raw_received) == b'ready> x:ok> y:ok> y:ok> z:ok> '
     c2.close()
+
+
+# --- compare_runs.py exit status (the replay test relies on it) -----------------------------------------
+
+def _make_runs(tmp_path, bodies, status='ok'):
+    runs = tmp_path / 'runs'
+    for i, body in enumerate(bodies):
+        d = runs / ('run-%02d' % i)
+        d.mkdir(parents=True)
+        (d / 'term.recv.raw').write_bytes(body)
+        (d / 'p2s.raw').write_bytes(b'abc')
+        (d / 'fake-result.json').write_text(json.dumps({'status': status}))
+        (d / 'drive-result.json').write_text(json.dumps({'status': 'ok'}))
+    exp = tmp_path / 'exp'
+    exp.mkdir()
+    return runs, exp
+
+
+def _compare(runs, *extra):
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    return subprocess.run([sys.executable, os.path.join(here, 'compare_runs.py'), str(runs), *extra],
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def test_compare_runs_exit_status(tmp_path):
+    runs, exp = _make_runs(tmp_path, [b'same\x1b[0m', b'same\x1b[0m'])
+    (exp / 'term.recv.raw').write_bytes(b'same\x1b[0m')
+    (exp / 'p2s.raw').write_bytes(b'abc')
+    assert _compare(runs).returncode == 0
+    assert _compare(runs, '--expected', str(exp)).returncode == 0
+    (exp / 'term.recv.raw').write_bytes(b'samX\x1b[0m')                     # one byte off
+    r = _compare(runs, '--expected', str(exp))
+    assert r.returncode == 1 and 'FAIL' in r.stdout and 'differ from the expected' in r.stdout
+    (exp / 'term.recv.raw').write_bytes(b'same\x1b[0m')
+    (exp / 'test.xdb').write_bytes(b'x')                                    # expected file nobody produced
+    assert _compare(runs, '--expected', str(exp)).returncode == 1
+
+
+def test_compare_runs_detects_run_to_run_difference_and_bad_status(tmp_path):
+    runs, _ = _make_runs(tmp_path, [b'aaaa', b'aaab'])
+    assert _compare(runs).returncode == 1
+    runs2, _ = _make_runs(tmp_path / 'b', [b'aaaa', b'aaaa'], status='divergence')
+    r = _compare(runs2)
+    assert r.returncode == 1 and 'fake server status' in r.stdout
+    assert _compare(tmp_path / 'nothing').returncode == 2

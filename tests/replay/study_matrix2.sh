@@ -2,7 +2,7 @@
 # Second part: chunk-sensitivity stress (split policies) and proxy-state-leak experiment. ~12 min.
 cd "$(dirname "$0")/../.."
 S="python3 tests/replay/study.py"
-FT=(--env ORACLE_IMAGE=twxreplay/twx-original-faketime --env "REPLAY_FAKETIME=2026-03-14 15:09:26")
+FT=(--env ORACLE_IMAGE=twx/twx-original-pinned --env "REPLAY_FAKETIME=2026-03-14 12:00:00")
 inj() { echo "--inject tests/replay/inject/t6-$1.json"; }
 set -x
 $S --rec sess-new --n 10 --tag P3-split64-new --policy split:64 --gap-ms 0 "${FT[@]}"

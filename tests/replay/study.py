@@ -4,7 +4,7 @@
   study.py --rec sess-new --n 20 --tag base [--policy coalesce] [--gap-ms 0] [--inject F.json]
            [--recreate] [--compose-env KEY=VAL ...] [--oracle-image IMG]
 
-Runs go to out/replay-dryrun/runs/<tag>/run-NN/ ; then run compare_runs.py on that dir.
+Runs go to out/replay/runs/<tag>/run-NN/ ; then run compare_runs.py on that dir.
 """
 import argparse
 import json
@@ -39,7 +39,7 @@ def main():
     base = lab.OUT / 'runs' / a.tag
     summary = []
     for i in range(a.n):
-        r = lab.replay_once(a.rec, a.rec_dir, base / ('run-%02d' % i), policy=a.policy, gap_ms=a.gap_ms,
+        r = lab.replay_once(Path(a.rec_dir) / (a.rec + '.srv.jsonl'), Path(a.rec_dir) / (a.rec + '.term.jsonl'), base / ('run-%02d' % i), policy=a.policy, gap_ms=a.gap_ms,
                             inject=inject, recreate=a.recreate)
         summary.append({'run': i, 'fake': r['fake'].get('status'), 'drive': r['drive'].get('status'),
                         'recv': r['drive'].get('recv_bytes'), 'total_s': r['total_s']})

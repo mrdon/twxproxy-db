@@ -12,6 +12,7 @@ Scenarios:
   quicklogs  new player + shipped script dny_quicklogs (T6)
   ports    new player + shipped script ls_Ports (T6)
   ansi     new player + shipped script EP_ansi (T6)
+  menudata new player + tests/replay/scripts/rp_menudata.ts: server data arrives while the menu is open
 """
 from __future__ import annotations
 
@@ -168,7 +169,7 @@ def main():
     ap.add_argument('name')
     ap.add_argument('--host', default=os.environ.get('ORACLE_HOST', 'oracle'))
     ap.add_argument('--port', type=int, default=int(os.environ.get('ORACLE_PORT', '2300')))
-    ap.add_argument('--out-dir', default='/work/out/replay-dryrun/rec')
+    ap.add_argument('--out-dir', default='/work/out/replay/rec')
     ap.add_argument('--idle', type=float, default=0.5)
     a = ap.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
@@ -202,6 +203,17 @@ def main():
             say('script', name, 'ran; key index at end', len(c.keys))
             if a.scenario in ('clv',):
                 c.settle()
+        elif a.scenario == 'menudata':
+            # server data arriving while the proxy menu is open: rp_menudata sends `d` 4 s after it is
+            # loaded; the menu is opened right after loading and kept open until the data has arrived
+            play(c, sector0, hops=1, plot_to=300)
+            run_script(c, 'rp_menudata', [])
+            c.send('$', label='$')
+            c.expect_plain(rb'Main> ', 10)
+            say('menu open; waiting for server data')
+            c.expect_plain(rb'Command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? : ', 30)
+            c.send('q', label='q')
+            c.expect_plain(CMD, 10)
         else:
             raise SystemExit('unknown scenario')
         twgame.quit_game(c)

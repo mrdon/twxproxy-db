@@ -1,9 +1,9 @@
 #!/bin/bash
 # The determinism study matrix used for the report (serial: the lab has one proxy). ~45 min.
-# Output: out/replay-dryrun/runs/<tag>/run-NN ; summarize with compare_runs.py.
+# Output: out/replay/runs/<tag>/run-NN ; summarize with compare_runs.py.
 cd "$(dirname "$0")/../.."
 S="python3 tests/replay/study.py"
-FT=(--env ORACLE_IMAGE=twxreplay/twx-original-faketime --env "REPLAY_FAKETIME=2026-03-14 15:09:26")
+FT=(--env ORACLE_IMAGE=twx/twx-original-pinned --env "REPLAY_FAKETIME=2026-03-14 12:00:00")
 inj() { echo "--inject tests/replay/inject/t6-$1.json"; }
 set -x
 $S --rec sess-new --n 20 --tag A0-real-new                                   # option none: real clock

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Markdown table of a set of study dirs: per stream, runs identical to the modal version, raw and masked.
 
-  study_table.py out/replay-dryrun/runs/TAG [TAG...]
+  study_table.py out/replay/runs/TAG [TAG...]
 """
 import hashlib
 import os

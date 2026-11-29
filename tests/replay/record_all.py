@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Host-side: record the sessions into out/replay-dryrun/rec/ through the tap (docker + lab.py).
+"""Host-side: record the sessions into out/replay/rec/ through the tap (docker + lab.py).
 
-  record_all.py [new return clv quicklogs ports ansi]
+  record_all.py [new return clv quicklogs ports ansi menudata]
 Each session starts from a freshly reset TWGS (except `return`, which follows `new`) and a
 freshly restarted proxy (empty .xdb).
 """
@@ -26,7 +26,7 @@ def record(scenario, name, reset_twgs=True):
     lab.oracle_restart()
     lab.stage_scripts()
     srv = REC / (name + '.srv.jsonl')
-    lab.arm(out='/work/out/replay-dryrun/rec/%s.srv.jsonl' % name, meta={'scenario': scenario, 'name': name})
+    lab.arm(out='/work/out/replay/rec/%s.srv.jsonl' % name, meta={'scenario': scenario, 'name': name})
     r = lab.runner(['python3', '-u', 'tests/replay/record_session.py', scenario, name], check=False)
     # the tap writes its file when the proxy<->server connection is closed
     for _ in range(40):
@@ -38,7 +38,7 @@ def record(scenario, name, reset_twgs=True):
 
 
 if __name__ == '__main__':
-    todo = sys.argv[1:] or ['new', 'return', 'clv', 'quicklogs', 'ports', 'ansi']
+    todo = sys.argv[1:] or ['new', 'return', 'clv', 'quicklogs', 'ports', 'ansi', 'menudata']
     lab.up('record')
     ok = {}
     try:
