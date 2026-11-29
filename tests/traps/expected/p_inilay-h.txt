@@ -1,0 +1,5 @@
+[Other]
+q=1
+[Window Style]
+[Last]
+z=1

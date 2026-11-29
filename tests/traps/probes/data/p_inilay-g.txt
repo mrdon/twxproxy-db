@@ -1,0 +1,6 @@
+[Window Style]
+Foo=1
+Bar=2
+
+[Other]
+q=1

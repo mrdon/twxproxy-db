@@ -1,0 +1,3 @@
+[Variables]
+$A=1
+$B=two words

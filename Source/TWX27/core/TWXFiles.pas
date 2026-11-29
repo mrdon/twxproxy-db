@@ -63,8 +63,19 @@ Text files written with WriteLn, as on Windows (the original always writes CRLF)
                         else changes (the original's Append adds no line break before an
                         unterminated last line and does not cut at a ^Z; a pending I/O error still
                         skips the operation): tests/traps p_text.
-  TIniFile              IniFiles.TIniFile that writes its file with CRLF line ends (Windows'
-                        profile functions do); list TWXFiles after IniFiles in `uses`.
+  TIniFile              IniFiles.TIniFile whose writes do what Delphi's TIniFile does through
+                        WritePrivateProfileString (list TWXFiles after IniFiles in `uses`). Reads
+                        stay FPC's. Each WriteString/DeleteKey/EraseSection reads the file, edits it
+                        and writes it back as the oracle's profile functions (Wine) do
+                        (tests/traps probe p_inilay): lines are trimmed and blank lines dropped,
+                        comments and lines without '=' are kept, keys before the first section stay
+                        at the top, a new key goes to the end of its section and a new section to
+                        the end of the file, no blank line between sections, CRLF line ends.
+                        Nothing is written when nothing changes (the same value again, a missing
+                        key or section), so the file keeps its bytes; deleting the last key of a
+                        section leaves the `[section]` line. Section and key names match ASCII
+                        case-insensitively (as the native Windows p_coll_ini expectations show).
+                        A write that fails raises EIniFileException 'Unable to write to <file>'.
 }
 unit TWXFiles;
 
@@ -118,8 +129,15 @@ function WinErrorMessage(WinCode: Integer): string;
 function OSErrorMessage(OSError: Integer; const RealPath: string = ''): string;
 
 type
+  EIniFileException = class(Exception);
+
   TIniFile = class(IniFiles.TIniFile)
+  private
+    procedure ProfileWrite(const Section, Ident, Value: string; Op: Integer);
   public
+    procedure WriteString(const Section, Ident, Value: String); override;
+    procedure DeleteKey(const Section, Ident: String); override;
+    procedure EraseSection(const Section: string); override;
     procedure UpdateFile; override;
   end;
 
@@ -980,45 +998,240 @@ begin
   SetTextLineEnding(F, #13#10);
 end;
 
-procedure TIniFile.UpdateFile;
+// ---------------------------------------------------------------- TIniFile (the profile API)
+
+type
+  TProfKey = record
+    Name, Value: string;
+    HasValue: Boolean;
+  end;
+  TProfSection = record
+    Name: string;
+    Keys: array of TProfKey;
+  end;
+  TProfile = array of TProfSection;
+
+const
+  PROF_WRITE = 0;
+  PROF_DELETE_KEY = 1;
+  PROF_ERASE_SECTION = 2;
+
+// Wine's PROFILE_isspaceW: C isspace or ^Z
+function ProfSpace(C: Char): Boolean; inline;
+begin
+  Result := (C = ' ') or ((C >= #9) and (C <= #13)) or (C = #26);
+end;
+
+function ProfTrim(const S: string): string;
+var
+  A, B: Integer;
+begin
+  A := 1;
+  B := Length(S);
+  while (A <= B) and ProfSpace(S[A]) do
+    Inc(A);
+  while (B >= A) and ProfSpace(S[B]) do
+    Dec(B);
+  Result := Copy(S, A, B - A + 1);
+end;
+
+// Wine's PROFILE_Load: section 0 is the nameless one (keys before the first section)
+function ProfParse(const Data: string): TProfile;
+var
+  P, E, N, J, Eq: Integer;
+  Line, Name: string;
+  Key: TProfKey;
+begin
+  SetLength(Result, 1);
+  Result[0].Name := '';
+  N := 0;
+  P := 1;
+  while (P <= Length(Data)) do
+  begin
+    E := Pos(#10, Data, P);
+    if (E = 0) then
+      E := Pos(#13, Data, P);
+    if (E = 0) then
+      E := Length(Data) + 1;
+    Line := ProfTrim(Copy(Data, P, E - P));
+    P := E + 1;
+    if (Line = '') then
+      Continue;
+    if (Line[1] = '[') then
+    begin
+      J := Length(Line);
+      while (J > 1) and (Line[J] <> ']') do
+        Dec(J);
+      if (J > 1) then
+      begin
+        Inc(N);
+        SetLength(Result, N + 1);
+        Result[N].Name := Copy(Line, 2, J - 2);
+        Continue;
+      end;
+      // no ']': a key line, as in Wine
+    end;
+    Eq := 0;
+    if (Line[1] <> ';') then
+      Eq := Pos('=', Line);
+    Key.HasValue := (Eq > 0);
+    if Key.HasValue then
+    begin
+      Name := Copy(Line, 1, Eq - 1);
+      while (Name <> '') and ProfSpace(Name[Length(Name)]) do
+        SetLength(Name, Length(Name) - 1);
+      Key.Value := ProfTrim(Copy(Line, Eq + 1, MaxInt));
+    end
+    else
+    begin
+      Name := Line;
+      Key.Value := '';
+    end;
+    if (Name = '') then
+      Continue;
+    Key.Name := Name;
+    SetLength(Result[N].Keys, Length(Result[N].Keys) + 1);
+    Result[N].Keys[High(Result[N].Keys)] := Key;
+  end;
+end;
+
+// Wine's PROFILE_Save
+function ProfText(const Prof: TProfile): string;
+var
+  I, J: Integer;
+begin
+  Result := '';
+  for I := 0 to High(Prof) do
+  begin
+    if (Prof[I].Name <> '') then
+      Result := Result + '[' + Prof[I].Name + ']' + #13#10;
+    for J := 0 to High(Prof[I].Keys) do
+      if Prof[I].Keys[J].HasValue then
+        Result := Result + Prof[I].Keys[J].Name + '=' + Prof[I].Keys[J].Value + #13#10
+      else
+        Result := Result + Prof[I].Keys[J].Name + #13#10;
+  end;
+end;
+
+procedure TIniFile.ProfileWrite(const Section, Ident, Value: string; Op: Integer);
 var
   H: THandle;
-  Size, I: Int64;
-  S, T: string;
+  Data, Sec, Id, V: string;
+  Prof: TProfile;
+  Size: Int64;
+  I, S, K: Integer;
 begin
-  // FPC writes the file with the platform's line break; make every line end CRLF
-  inherited UpdateFile;
-  if (FileName = '') or not SysUtils.FileExists(FileName) then
-    Exit;
-  H := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
-  if (H = THandle(-1)) then
-    Exit;
-  try
-    Size := FileSeek(H, Int64(0), fsFromEnd);
-    FileSeek(H, 0, fsFromBeginning);
-    SetLength(S, Size);
-    if (Size > 0) and (FileRead(H, S[1], Size) <> Size) then
-      Exit;
-  finally
-    FileClose(H);
+  // WritePrivateProfileString(Section, Ident or nil, Value or nil, FileName)
+  Data := '';
+  if (FileName <> '') and SysUtils.FileExists(FileName) then
+  begin
+    H := FileOpen(FileName, fmOpenRead or fmShareDenyNone);
+    if (H <> THandle(-1)) then
+    try
+      Size := FileSeek(H, Int64(0), fsFromEnd);
+      FileSeek(H, 0, fsFromBeginning);
+      SetLength(Data, Size);
+      if (Size > 0) and (FileRead(H, Data[1], Size) <> Size) then
+        SetLength(Data, 0);
+    finally
+      FileClose(H);
+    end;
+  end
+  else if (Op <> PROF_WRITE) then
+    Exit; // nothing to delete: no file is created
+  Prof := ProfParse(Data);
+  Sec := ProfTrim(Section);
+  Id := ProfTrim(Ident);
+  S := -1;
+  for I := 1 to High(Prof) do
+    if (Prof[I].Name <> '') and (CompareText(Prof[I].Name, Sec) = 0) then
+    begin
+      S := I;
+      Break;
+    end;
+  K := -1;
+  if (S >= 0) then
+    for I := 0 to High(Prof[S].Keys) do
+      if (CompareText(Prof[S].Keys[I].Name, Id) = 0) then
+      begin
+        K := I;
+        Break;
+      end;
+  case Op of
+    PROF_ERASE_SECTION:
+      begin
+        if (S < 0) then
+          Exit;
+        for I := S to High(Prof) - 1 do
+          Prof[I] := Prof[I + 1];
+        SetLength(Prof, Length(Prof) - 1);
+      end;
+    PROF_DELETE_KEY:
+      begin
+        if (K < 0) then
+          Exit;
+        for I := K to High(Prof[S].Keys) - 1 do
+          Prof[S].Keys[I] := Prof[S].Keys[I + 1];
+        SetLength(Prof[S].Keys, Length(Prof[S].Keys) - 1);
+      end;
+  else
+    begin
+      V := Value;
+      I := 1;
+      while (I <= Length(V)) and ProfSpace(V[I]) do
+        Inc(I);
+      Delete(V, 1, I - 1);
+      if (S < 0) then
+      begin
+        SetLength(Prof, Length(Prof) + 1);
+        S := High(Prof);
+        Prof[S].Name := Sec;
+        Prof[S].Keys := nil;
+      end;
+      if (K < 0) then
+      begin
+        SetLength(Prof[S].Keys, Length(Prof[S].Keys) + 1);
+        K := High(Prof[S].Keys);
+        Prof[S].Keys[K].Name := Id;
+        Prof[S].Keys[K].HasValue := FALSE;
+      end
+      else if Prof[S].Keys[K].HasValue and (Prof[S].Keys[K].Value = V) then
+        Exit; // no change needed: the file is not written
+      Prof[S].Keys[K].Value := V;
+      Prof[S].Keys[K].HasValue := TRUE;
+    end;
   end;
-  T := '';
-  for I := 1 to Length(S) do
-    if (S[I] = #10) and ((I = 1) or (S[I - 1] <> #13)) then
-      T := T + #13#10
-    else
-      T := T + S[I];
-  if (T = S) then
-    Exit;
+  Data := ProfText(Prof);
   H := FileCreate(FileName);
   if (H = THandle(-1)) then
-    Exit;
+    raise EIniFileException.CreateFmt('Unable to write to %s', [FileName]);
   try
-    if (Length(T) > 0) then
-      FileWrite(H, T[1], Length(T));
+    if (Length(Data) > 0) and (FileWrite(H, Data[1], Length(Data)) <> Length(Data)) then
+      raise EIniFileException.CreateFmt('Unable to write to %s', [FileName]);
   finally
     FileClose(H);
   end;
+  ReadIniValues; // later reads through this object see the file as written
+end;
+
+procedure TIniFile.WriteString(const Section, Ident, Value: String);
+begin
+  ProfileWrite(Section, Ident, Value, PROF_WRITE);
+end;
+
+procedure TIniFile.DeleteKey(const Section, Ident: String);
+begin
+  ProfileWrite(Section, Ident, '', PROF_DELETE_KEY);
+end;
+
+procedure TIniFile.EraseSection(const Section: string);
+begin
+  ProfileWrite(Section, '', '', PROF_ERASE_SECTION);
+end;
+
+procedure TIniFile.UpdateFile;
+begin
+  // Delphi's UpdateFile flushes the system's profile cache; every write above is already on disk
 end;
 
 initialization

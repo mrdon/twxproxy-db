@@ -799,6 +799,60 @@ def gen_ini():
     return p.save()
 
 
+def gen_inilay():
+    """p_inilay: the bytes Windows' profile functions (Delphi's TIniFile = WritePrivateProfileString)
+    leave in an INI file: a new file, a new section added to an existing file, a key added to and
+    changed in an existing section, an unchanged value written again, deleted keys (the last one
+    of a section, a missing one), blank lines, comments, lines without '=', keys before the first
+    section, LF-only lines and a missing final line break. saveVar writes [Variables] of '.cfg'
+    (no database), defaultStyle NAME 0 deletes NAME from [Window Style] of twxp.cfg. Each case
+    renames its input (probes/data/p_inilay-X.txt) to the file the command writes, runs the
+    command and renames it back, so the file left is the result (compared byte for byte)."""
+    data = os.path.join(OUT, "data")
+    os.makedirs(data, exist_ok=True)
+    inputs = {
+        # new section after other sections, a blank line, a comment, an invalid line, padded key
+        "b": b"[Other]\r\na=1\r\n\r\n; comment\r\njunk line\r\n  b = 2  \r\n",
+        # key added to an existing first section that is followed by a blank line
+        "c": b"[Variables]\r\n$OLD=1\r\n\r\n[Other]\r\nz=9\r\n",
+        # LF-only lines, no final line break
+        "d": b"[Other]\na=1\n\n[Third]\nq=2",
+        # the same value written again (nothing changes: is the file rewritten?)
+        "e": b"top=1\n\n[variables]\n$V=old\n\n\n[Other]\nz=9",
+        # a key before the first section, the section in another case, the value changed
+        "f": b"top=1\r\n[variables]\r\n$V=old\r\n[Other]\r\nz=9\r\n",
+        # delete a key, then a key that is not there
+        "g": b"[Window Style]\r\nFoo=1\r\nBar=2\r\n\r\n[Other]\r\nq=1\r\n",
+        # delete the last key of a section; a missing key in a file with blank lines (no change)
+        "h": b"[Other]\r\nq=1\r\n\r\n[Window Style]\r\nFoo=1\r\n\r\n[Last]\r\nz=1\r\n",
+        "i": b"[Other]\n\nq=1\n\n\n[Window Style]\nBar=2\n",
+    }
+    for k, v in inputs.items():
+        with open(os.path.join(data, "p_inilay-%s.txt" % k), "wb") as fh:
+            fh.write(v)
+    p = Probe("p_inilay", "INI file layout of WritePrivateProfileString (saveVar, defaultStyle)")
+    p.add("setPrecision 0", 'delete ".cfg"', 'delete "twxp.cfg"')
+    # a: a new file, then a second key, then the first key again with the same value
+    p.add('setVar $a "1"', "saveVar $a", 'setVar $b "two words"', "saveVar $b", "saveVar $a",
+          'rename ".cfg" "p_inilay-a.txt"', 'write $f "a"')
+    for k, cmds in (("b", ['setVar $x "x1"', "saveVar $x"]),
+                    ("c", ['setVar $new "n"', "saveVar $new"]),
+                    ("d", ['setVar $x "x1"', "saveVar $x"]),
+                    ("e", ['setVar $v "old"', "saveVar $v"]),
+                    ("f", ['setVar $v "new"', "saveVar $v"])):
+        p.add('rename "p_inilay-%s.txt" ".cfg"' % k, *cmds)
+        p.add('rename ".cfg" "p_inilay-%s.txt"' % k, 'write $f "%s"' % k)
+    for k, names in (("g", ["Foo", "Missing"]), ("h", ["Foo"]), ("i", ["Missing"])):
+        p.add('rename "p_inilay-%s.txt" "twxp.cfg"' % k)
+        p.add(*["defaultStyle %s 0" % n for n in names])
+        p.add('rename "twxp.cfg" "p_inilay-%s.txt"' % k, 'write $f "%s"' % k)
+    # j: a deleted key in a file that does not exist (is it created?); last, a failed rename would
+    # leave an I/O error pending
+    p.add("defaultStyle Foo 0", 'fileExists $e "twxp.cfg"', 'write $f "j exists=" & $e')
+    p.add('write $f "done"', "halt")
+    return p.save_raw()
+
+
 def chars(s):
     """script expression for a byte string: quoted runs and #NN for the rest"""
     out, run = [], ""
@@ -1031,6 +1085,7 @@ def main():
             gen_date(),
             gen_text(),
             gen_ini(),
+            gen_inilay(),
             gen_sort()] + gen_collation()
     import gen_hot
     made += gen_hot.main()

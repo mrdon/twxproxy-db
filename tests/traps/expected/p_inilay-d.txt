@@ -1,0 +1,6 @@
+[Other]
+a=1
+[Third]
+q=2
+[Variables]
+$X=x1

@@ -1,0 +1,6 @@
+[Other]
+a=1
+
+; comment
+junk line
+  b = 2  

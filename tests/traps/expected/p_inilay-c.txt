@@ -1,0 +1,5 @@
+[Variables]
+$OLD=1
+$NEW=n
+[Other]
+z=9

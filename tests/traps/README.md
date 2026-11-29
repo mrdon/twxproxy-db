@@ -34,6 +34,7 @@ result; `p_text` and `p_ini` also check the other files they write.
 | `p_date` | `format DATETIMETOSTR`/`STRTODATETIME`, `getDateTime`, `dateTimeToStr` with 30 format strings, `dateTimeDiff`, `dateTimeAdd` |
 | `p_text` | bytes `write`/`writeEx` put on disk (CRLF; appending to an unterminated line, after a `^Z`, after a failed `delete`); `read`/`readToArray` of CR, LF, CRLF, `#0`, `^Z`, empty and high-bit files (`probes/data/`) |
 | `p_ini` | `saveVar`/`loadVar` and the INI file they write |
+| `p_inilay` | the layout Windows' profile functions (Delphi's `TIniFile`) leave in an INI file: new file, new section, new and changed key, the same value again, deleted keys, blank lines, comments, lines without `=`, keys before the first section, LF-only lines (inputs `probes/data/p_inilay-*.txt`, renamed to `.cfg`/`twxp.cfg` and back) |
 | `p_sort` | `sort` of arrays of letters and digits (many case-equal strings), `upperCase`/`lowerCase` of every byte 128..255, case-sensitive `replaceText` |
 
 `p_collate` and the `p_coll_*` probes cover the original's locale-dependent string RTL: `sort` is
@@ -65,7 +66,7 @@ sign·(h + f/2)·2^-k, so all 64 mantissa bits are compared, not only the 18 pri
   With `--save` it also copies them to `expected/`.
 * `expected/` holds the original's output: **test data derived from the oracle, not goldens**
   (`fixtures/golden/` is untouched). Regenerate with
-  `python3 tests/traps/gen_probes.py && tests/traps/run_probes.sh --save p_parse p_add p_sub p_mul p_div p_fmt p_misc p_exc p_date p_text p_ini p_sort`
+  `python3 tests/traps/gen_probes.py && tests/traps/run_probes.sh --save p_parse p_add p_sub p_mul p_div p_fmt p_misc p_exc p_date p_text p_ini p_inilay p_sort`
   (the collation probes' expectations come from Windows: `collation/README.md`);
   a change to `expected/` must come from such a run, never from the port.
 * The FPCUnit test `TestScriptTraps.TestProbesAgainstOracle` (part of `make test`) runs every

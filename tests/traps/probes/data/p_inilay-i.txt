@@ -1,0 +1,7 @@
+[Other]
+
+q=1
+
+
+[Window Style]
+Bar=2
