@@ -1,0 +1,68 @@
+=== case A: second instance args: 
+  listening ports: 2300
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+    *** Warning: Unable to bind a listening socket on port 2300.
+    You will need to change it before you can connect to TWX Proxy.
+    *** Warning: Unable to bind a listening socket on port 2300.
+    You will need to change it before you can connect to TWX Proxy.
+=== case B: second instance args: test.xdb /p 2301
+  listening ports: 2300 2301
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    | Using Database data\TEST.xdb w/ 1000 sectors and 0 warps
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+=== case C: second instance args: other.xdb /p 2301
+  listening ports: 2300 2301
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    | Using Database data\OTHER.xdb w/ 1000 sectors and 0 warps
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+=== case D: second instance args: other.xdb
+  listening ports: 2300
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+    *** Warning: Unable to bind a listening socket on port 2300.
+    You will need to change it before you can connect to TWX Proxy.
+    *** Warning: Unable to bind a listening socket on port 2300.
+    You will need to change it before you can connect to TWX Proxy.
+=== case E: second instance args: /p 2301
+  listening ports: 2300 2301
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    | Using Database data\other.xdb w/ 1000 sectors and 0 warps
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+=== case F: second instance args: /p 2301
+  listening ports: 2300
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+    twxpd: no database to open (no data\*.xdb, or every one is open in another instance): not listening; give --db NAME (with --create for a new one)
+    *** NOT PORTED: GUI form (setup): no forms in headless (see docs/not-ported.md)
+=== case G: second instance args: 
+  listening ports: 2300
+  client on 2300:
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  second instance stderr:
+    *** NOT PORTED: GUI form (main): no forms in headless (see docs/not-ported.md)
+    twxpd: no database to open (no data\*.xdb, or every one is open in another instance): not listening; give --db NAME (with --create for a new one)
+    *** NOT PORTED: GUI form (setup): no forms in headless (see docs/not-ported.md)

@@ -18,6 +18,7 @@ type
     procedure TestClockUnsetIsSilent;
     procedure TestRunnerUsesRealClock;
     procedure TestResetSharesLikeDelphi;
+    procedure TestOpenDatabaseShowsAsInUse;
   end;
 
 implementation
@@ -114,6 +115,44 @@ begin
   WriteLn('SKIPPED: TestTWXPlat TestResetSharesLikeDelphi: Windows share modes only');
 end;
 {$ENDIF}
+
+// tests/traps/instances (the original under Wine): a second instance started without a database
+// skips one another instance has open (FileOpenExclusive fails), but one it names opens (shared)
+procedure TTestTWXPlat.TestOpenDatabaseShowsAsInUse;
+var
+  Name: string;
+  F1, F2: File;
+  B: Byte;
+begin
+  Name := GetTempDir(FALSE) + 'twxplat-inuse-' + IntToStr(GetProcessID) + '.xdb';
+  {$I-}
+  AssignFile(F1, Name);
+  Rewrite(F1, 1);
+  B := 7;
+  BlockWrite(F1, B, 1);
+  CloseFile(F1);
+  AssertEquals(0, IOResult);
+  AssertTrue('a file nobody holds is free', FileOpenExclusive(Name));
+  // as Database.OpenDataBase: Reset, then HoldOpenFile
+  Reset(F1, 1);
+  AssertEquals(0, IOResult);
+  HoldOpenFile(FileRec(F1).Handle);
+  AssertFalse('the open database is in use', FileOpenExclusive(Name));
+  AssignFile(F2, Name);
+  Reset(F2, 1);
+  AssertEquals('a second instance naming it still opens it', 0, IOResult);
+  HoldOpenFile(FileRec(F2).Handle);
+  BlockRead(F2, B, 1);
+  AssertEquals(0, IOResult);
+  AssertEquals(7, B);
+  CloseFile(F1);
+  AssertFalse('still in use while the second holds it', FileOpenExclusive(Name));
+  CloseFile(F2);
+  IOResult;
+  {$I+}
+  AssertTrue('free again once both are closed', FileOpenExclusive(Name));
+  DeleteFile(Name);
+end;
 
 initialization
   RegisterTest(TTestTWXPlat);

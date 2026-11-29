@@ -18,7 +18,8 @@ Headless options (they stand in for the Setup form; everything else is the origi
   --sectors N             sectors for --create (Setup default 5000)
   --server-host HOST      server address for --create (required with --create)
   --server-port PORT      server port for --create (Setup default 2002)
-  --listen-port PORT      listen port for --create (Setup default 2300)
+  --listen-port PORT      listen port for --create (Setup default 2300), stored in the new database;
+                          for an existing database use the original's /p PORT
   --use-login             Setup "Use Login Script" for --create (default off)
   --login-name NAME       Setup "Login Name" for --create (default empty)
   --password PASS         Setup "Password" for --create (default empty)
@@ -31,6 +32,12 @@ Headless options (they stand in for the Setup form; everything else is the origi
   --version | --selftest | --help
 Original switches: [NAME.xdb] [script [args]] /p PORT /script NAME [args] /dblist
   (/dbcreate and /sectors are accepted and ignored, as in the original)
+  /p PORT                 listen on PORT instead of the database's port (not stored)
+
+A second instance on the same directory behaves as the original's (tests/traps/instances): without a
+database name it skips the databases another instance has open (none left: no database, no listener);
+a database named on the command line opens even when another instance has it open (shared, as the
+original), and listens on its own port or the /p PORT given.
 
 Environment: TWXP_FAKE_NOW='YYYY-MM-DD HH:MM:SS' together with TWXP_TEST_MODE=1 pins the wall
 clock (TESTS ONLY; see plat/TWXPlat.pas TWXNow).
@@ -93,6 +100,7 @@ var
   OptServerHost: string = '';
   OptServerPort: string = '2002';
   OptListenPort: string = '2300';
+  OptListenGiven: Boolean = FALSE;
   OptUseLogin: Boolean = FALSE;
   OptLoginName: string = '';
   OptPassword: string = '';
@@ -596,7 +604,11 @@ begin
     else if (A = '--sectors') then OptSectors := Next
     else if (A = '--server-host') then OptServerHost := Next
     else if (A = '--server-port') then OptServerPort := Next
-    else if (A = '--listen-port') then OptListenPort := Next
+    else if (A = '--listen-port') then
+    begin
+      OptListenPort := Next;
+      OptListenGiven := TRUE;
+    end
     else if (A = '--use-login') then OptUseLogin := TRUE
     else if (A = '--login-name') then OptLoginName := Next
     else if (A = '--password') then OptPassword := Next
@@ -622,6 +634,9 @@ begin
     WriteLn(StdErr, 'twxpd: --create needs --db NAME');
     Halt(2);
   end;
+  if OptListenGiven and not OptCreate then
+    WriteLn(StdErr, 'twxpd: --listen-port only sets the port of a database made with --create; ' +
+      'it is ignored (use the original''s /p PORT to listen on another port)');
 end;
 
 {$IFDEF UNIX}
@@ -729,6 +744,8 @@ begin
   WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
   WriteLn('             [--accept-external] [--external-address LIST]');
   WriteLn('             [NAME.xdb] [script [args]] [/p PORT] [/script NAME [args]] [/dblist]');
+  WriteLn('  --listen-port N is the new database''s port (--create only); /p PORT listens on PORT');
+  WriteLn('  for any database without storing it (the original''s switch)');
   WriteLn('       twxpd --version | --selftest | --help');
   WriteLn('env: TWXP_FAKE_NOW=''YYYY-MM-DD HH:MM:SS'' with TWXP_TEST_MODE=1 freezes the wall clock (tests only)');
 end;
@@ -808,7 +825,12 @@ begin
     else if dbFile <> '' then
       TWXDatabase.OpenDataBase(dbFile, TWXGUI.ListenPort)
     else
+    begin
+      // the original shows its Setup form and waits there, with no database and no listener
+      WriteStdErr('twxpd: no database to open (no data\*.xdb, or every one is open in another ' +
+        'instance): not listening; give --db NAME (with --create for a new one)');
       TWXGUI.ShowForm(gfSetup);
+    end;
 
   end;
 

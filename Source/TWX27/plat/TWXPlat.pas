@@ -16,7 +16,14 @@ Win32 API stand-ins used by core, with the Windows signatures so call sites keep
   FileWriteTime                a file's last-write time at full resolution (FILETIME on
                                Windows, st_mtime + nanoseconds elsewhere); only compared
   FileOpenExclusive            the "is it open in another instance" probe: CreateFile with share
-                               mode 0 on Windows; no mandatory locks elsewhere (NotPorted)
+                               mode 0 on Windows (fails while any handle is open); elsewhere an
+                               exclusive flock, which fails while a holder of HoldOpenFile
+                               (the open database of this or another instance) exists
+  HoldOpenFile                 marks an open file as open for FileOpenExclusive: a shared flock
+                               off Windows (released when the file is closed); nothing on Windows,
+                               where the open handle itself does it. Opening the file again
+                               (a second instance naming the same database) still works, as with
+                               the original's shared Reset (tests/traps/instances)
   TerminateProcessID           OpenProcess + TerminateProcess (CLOSEINSTANCE); NotPorted
                                off Windows
   htonl/ntohl/htons/ntohs       the Winsock byte-order helpers with Winsock's parameter types
@@ -58,6 +65,7 @@ function GetTickCount: Cardinal;
 procedure OutputDebugString(Text: PChar);
 function FileWriteTime(const RealPath: string; out Time: Int64): Boolean;
 function FileOpenExclusive(const RealPath: string): Boolean;
+procedure HoldOpenFile(Handle: THandle);
 function TerminateProcessID(ProcessID: Cardinal): Boolean;
 // Windows: report every console control event (Ctrl+C, Ctrl+Break, close, logoff, shutdown) on
 // stderr as `Prefix: console control event NAME: the process ends`, then let the default action end
@@ -260,13 +268,24 @@ end;
 var
   H: THandle;
 begin
-  NotPorted('exclusive-open probe (no share-mode locks: another instance using the file is not detected)');
   H := FileOpen(RealPath, fmOpenReadWrite);
   Result := (H <> THandle(-1));
   if Result then
-    FileClose(H);
+  begin
+    // advisory: only HoldOpenFile's shared locks (the port's open databases) make it fail
+    if (fpFlock(H, LOCK_EX or LOCK_NB) <> 0) and (fpgeterrno = ESysEWOULDBLOCK) then
+      Result := FALSE;
+    FileClose(H); // releases the lock
+  end;
 end;
 {$ENDIF}
+
+procedure HoldOpenFile(Handle: THandle);
+begin
+{$IFDEF UNIX}
+  fpFlock(Handle, LOCK_SH or LOCK_NB); // a failure (no flock support) leaves the file unmarked
+{$ENDIF}
+end;
 
 function TerminateProcessID(ProcessID: Cardinal): Boolean;
 {$IFDEF MSWINDOWS}

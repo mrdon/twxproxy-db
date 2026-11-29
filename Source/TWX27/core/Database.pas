@@ -541,6 +541,7 @@ begin
     Exit;
   end;
 {$I+}
+  HoldOpenFile(FileRec(DataFile).Handle); // port: the open database shows as in use (TWXPlat)
   try
     // Check database validity and version number
     Seek(DataFile, 0);

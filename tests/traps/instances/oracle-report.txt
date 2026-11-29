@@ -1,0 +1,204 @@
+=== case A: second instance args: 
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300
+  visible windows:
+      2     window 'TWX Proxy'
+      1     window 'Warning'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  processes: 2 twxp.exe
+=== case B: second instance args: test.xdb /p 2301
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300 2301
+  visible windows:
+      2     window 'TWX Proxy'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\TEST.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 TEST.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  processes: 2 twxp.exe
+=== case C: second instance args: other.xdb /p 2301
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300 2301
+  visible windows:
+      2     window 'TWX Proxy'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\OTHER.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 OTHER.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  processes: 2 twxp.exe
+=== case D: second instance args: other.xdb
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300
+  visible windows:
+      2     window 'TWX Proxy'
+      1     window 'Warning'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  processes: 2 twxp.exe
+=== case E: second instance args: /p 2301
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300 2301
+  visible windows:
+      2     window 'TWX Proxy'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\other.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 other.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  processes: 2 twxp.exe
+=== case F: second instance args: /p 2301
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300
+  visible windows:
+      1     window 'Setup'
+      2     window 'TWX Proxy'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  processes: 2 twxp.exe
+=== case G: second instance args: 
+  first: listening on 2300
+  twxp.cfg after first:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  listening ports: 2300
+  visible windows:
+      1     window 'Setup'
+      2     window 'TWX Proxy'
+  twxp.cfg after second:
+    [Instances]
+    test=32
+    [Bot:Mom]
+    Name=Mind Over Matter Bot
+  client on 2300:
+    | TWX Proxy Server v2.7.00a (Beta)
+    | Active connection detected from: 127.0.0.1
+    | Using Database data\test.xdb w/ 1000 sectors and 0 warps
+    | You are logging to file: logs\11-29-2026 test.log
+    | There are currently 1 active telnet connections
+    | No server connections detected
+    | Press $ to activate terminal menu
+  client on 2301:
+    connect 2301: [Errno 111] Connection refused
+  processes: 2 twxp.exe
