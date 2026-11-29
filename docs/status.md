@@ -2,7 +2,7 @@
 
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
-| 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28: gate NOT met (clean clone of `6cca242`; `test-results/verify-phase0-20261128-142450/`) | T3/T5/T6 goldens not created; `.TWX` export is GUI-only and not yet automated |
+| 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28: gate NOT met (first run, `test-results/verify-phase0-20261128-142450/`); second run started after the replay goldens landed | `.TWX` export is GUI-only and not automated |
 | 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | macOS and native Windows CI in progress; no verifier run yet |
 | 2 Event loop + networking | in progress | T3, T5, T6 | - | started in parallel (owner approved); depends on replay goldens |
 | 3 Headless twxpd | not started | T7 vs TWGS | - | - |
@@ -16,8 +16,8 @@ Not done. The first verifier run (2026-11-28) found the gate not met.
 Verifier passed: clean-checkout no-cache image builds and version pins, `make up`, `make test-oracle` (5 runs, including cold and under CPU load; a proxy-bypass attempt fails as it should), an independent oracle session with a different script, `make reset-twgs`, T1 golden regeneration identical, CLAUDE.md rules.
 
 Verifier findings still open:
-1. No T3/T5/T6 goldens and no capture recorded through the oracle (replay harness in progress; owner approval needed before writing goldens).
-2. `make build` and `make test` fail until `build.mk` exists (Phase 1 compiler work creates it).
+1. (Addressed, awaiting the second verifier) T3/T5/T6 goldens: recorded through the oracle against TWGS and committed under `fixtures/golden/replay`.
+2. (Addressed, awaiting the second verifier) `make build` and `make test` now run via `build.mk`.
 3. `.TWX` export is GUI-only in the original and is not automated.
 4. `test-oracle` runs `pro_ZTM4` from the 2.7 installer's scripts, not a `pro211-dist/Pack1` script (those are not installed in the oracle), and depends on the script's 10-second start window.
 5. Health checks test listening state, not a real login (by design for TWGS: one connection at a time).
@@ -34,7 +34,7 @@ Fixed after the run: the wrong "only `twcfig.dat` differs" claim in `docker/twgs
 | File formats | written from source | `docs/file-formats.md`; V1, V3, V5, V8 confirmed on a real oracle `.xdb`, V2, V6, V18 partly, the rest open |
 | Corpus | extracted | 5 packs under `corpus/scripts/`, `corpus/MANIFEST.md` |
 | T1 goldens | committed (owner approved) | `fixtures/golden/t1`: 384 `.cts`, 20 recorded rejections; two generator runs byte-identical |
-| T3/T5/T6 goldens | not started | needs capture recording through the oracle and a replay server; owner approval before writing |
+| T3/T5/T6 goldens | committed (owner approved) | `fixtures/golden/replay`: 7 sessions from the pinned-clock oracle; `make test-replay-oracle` passes 7/7, 2 runs each (orchestrator run, 268 s) |
 
 ## Phase 1 evidence (2026-11-28)
 
