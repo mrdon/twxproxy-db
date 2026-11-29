@@ -337,6 +337,8 @@ type
   TTWXKQueueEventer = class(TLKQueueEventer)
   protected
     procedure SetTimeout(const Value: Integer); override;
+    // a freed handle must leave the change list (see the implementation)
+    procedure InternalUnplugHandle(aHandle: TLHandle); override;
   end;
 {$ENDIF}
 
@@ -626,6 +628,32 @@ end;
 {$ENDIF}
 
 {$IFDEF BSD}
+procedure TTWXKQueueEventer.InternalUnplugHandle(aHandle: TLHandle);
+var
+  I, J: Integer;
+begin
+  // lNet's kqueue eventer queues every registration in FChanges, each record carrying the handle as
+  // its user data, and hands the list to the kernel in the next CallAction. A handle freed before
+  // that (a socket opened and closed, or freed from an error handler, with no poll in between) left
+  // its records behind: the next poll then registered or reported them with a pointer to freed
+  // memory (heap blocks reused by anything: an access violation with a garbage address, seen on
+  // macOS in the unit tests). The records of the handle being freed are dropped here. While the
+  // loop runs the handle is only marked and freed later, through here again.
+  if not FInLoop then
+  begin
+    J := 0;
+    for I := 0 to FFreeSlot - 1 do
+      if (FChanges[I].uData <> Pointer(aHandle)) then
+      begin
+        if (J <> I) then
+          FChanges[J] := FChanges[I];
+        Inc(J);
+      end;
+    FFreeSlot := J;
+  end;
+  inherited InternalUnplugHandle(aHandle);
+end;
+
 procedure TTWXKQueueEventer.SetTimeout(const Value: Integer);
 begin
   if (Value >= 0) then

@@ -62,6 +62,7 @@ type
     procedure TestBindFailureRaises;
     procedure TestNotConnectedSendsReturnZero;
     procedure TestNetWaitHandle;
+    procedure TestFreedBeforeFirstPoll;
     procedure TestNumericHostsNeedNoLookup;
     procedure TestLookupByNameUsesHelper;
     procedure TestSlowLookupKeepsLoopRunning;
@@ -542,6 +543,30 @@ begin
 {$ENDIF}
 end;
 
+procedure TTestTWXNet.TestFreedBeforeFirstPoll;
+var
+  I: Integer;
+  S: TServerSocket;
+begin
+  // sockets registered and freed with no poll in between (a connection dropped from an error
+  // handler, a server that is switched off at once): the eventer must keep nothing of them. On
+  // kqueue (macOS) their queued registrations pointed at freed handles and the next poll crashed.
+  for I := 1 to 20 do
+  begin
+    S := TServerSocket.Create(nil);
+    S.Port := FPort;
+    S.Active := TRUE;
+    S.Free;
+  end;
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  AssertEquals(4, FClient.Socket.SendText('ping'));
+  AssertTrue(Pump('srv-read'));
+  AssertEquals('ping', FServerGot);
+end;
+
 procedure TTestTWXNet.TestNumericHostsNeedNoLookup;
 var
   A: Cardinal;
@@ -566,7 +591,13 @@ begin
   StartClient('127.1', FPort); // nothing listens
   AssertTrue(Pump('cli-error'));
   AssertTrue(FLog.Text, Pos('cli-error 3 10061', FLog.Text) > 0);
-  AssertTrue('no lookup delay', MonotonicMs - T0 < 2000);
+  // Windows retries a refused connect (about 2 s before it reports WSAECONNREFUSED); a name lookup
+  // that wrongly ran would add its own delay and spawn a helper, which is checked below
+{$IFDEF MSWINDOWS}
+  AssertTrue('no lookup delay: ' + IntToStr(MonotonicMs - T0), MonotonicMs - T0 < 8000);
+{$ELSE}
+  AssertTrue('no lookup delay: ' + IntToStr(MonotonicMs - T0), MonotonicMs - T0 < 2000);
+{$ENDIF}
   AssertEquals('no helper for a numeric host', N, ResolverSpawnCount);
 end;
 
