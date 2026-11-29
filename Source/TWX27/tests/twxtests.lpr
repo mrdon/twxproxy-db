@@ -23,7 +23,8 @@ uses
   TestDelphiIO,
   TestTrace,
   TestHeadless,
-  TestScriptReload
+  TestScriptReload,
+  TestQuickText
 {$IFDEF UNIX}
   , TestTelnet // reads replies from a socketpair (AF_UNIX): Unix only
 {$ENDIF}

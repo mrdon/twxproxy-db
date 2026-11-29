@@ -17,9 +17,6 @@ EXEMPT = {
     # compile-time only: source lines can hold no NUL (the text ends at #0) and the patterns are
     # case-insensitive ASCII, so Delphi's and FPC's StringReplace agree; T1 checks the output
     "ScriptCmp.pas": "compiler: no observable difference (T1)",
-    # owned by another worker at the time: ContainsText(InString, #27'[0n'), StringReplace with
-    # rfIgnoreCase on server text and addresses; differs only after an embedded NUL
-    "TCP.pas": "not routed yet: differs only for server text with an embedded NUL",
     # outside this change's files: StringReplace(Text, #10, '') of script window text
     "TWXGUIIntf.pas": "not routed yet: differs only for window text with an embedded NUL",
 }

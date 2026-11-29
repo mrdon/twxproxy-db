@@ -238,7 +238,8 @@ uses
   TWXGUIIntf,
   inifiles,
   TWXFiles,
-  TWXExtended;
+  TWXExtended,
+  TWXCollate; // after SysUtils, StrUtils, Classes: Delphi 2007 StringReplace/ContainsText (stop at a NUL)
 
 
 // ***************** TModServer Implementation *********************
