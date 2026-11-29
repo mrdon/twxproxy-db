@@ -67,7 +67,9 @@ public static class Coll {
     for (int i = 0; i < r.Length; i++) r[i] = Convert.ToByte(s.Substring(2 * i, 2), 16);
     return r;
   }
+  // (LCMapStringA fails for an empty string: no key, nothing to check)
   static int MemCmp(byte[] a, byte[] b) {
+    if (a == null || b == null) return -1;
     int n = Math.Min(a.Length, b.Length);
     for (int i = 0; i < n; i++) if (a[i] != b[i]) return a[i] < b[i] ? 1 : 3;
     return a.Length == b.Length ? 2 : (a.Length < b.Length ? 1 : 3);
@@ -167,7 +169,7 @@ public static class Coll {
 
   // hexA hexB cmp0 cmpIC (and a count of disagreements with memcmp of the sort keys)
   public static string Pairs(string inPath, string outPath) {
-    int n = 0, bad = 0;
+    int n = 0, bad = 0, skipped = 0;
     using (StreamWriter w = new StreamWriter(outPath, false, Encoding.ASCII)) {
       w.NewLine = "\n";
       foreach (string line in File.ReadAllLines(inPath)) {
@@ -175,13 +177,14 @@ public static class Coll {
         string[] p = line.Split(' ');
         byte[] a = Unhex(p[0]), b = Unhex(p[1]);
         int r0 = Cmp(a, b, 0), r1 = Cmp(a, b, NORM_IGNORECASE);
-        if (r0 != MemCmp(Key(a, 0), Key(b, 0))) bad++;
-        if (r1 != MemCmp(Key(a, NORM_IGNORECASE), Key(b, NORM_IGNORECASE))) bad++;
+        int m0 = MemCmp(Key(a, 0), Key(b, 0)), m1 = MemCmp(Key(a, NORM_IGNORECASE), Key(b, NORM_IGNORECASE));
+        if (m0 < 0) skipped++; else if (r0 != m0) bad++;
+        if (m1 >= 0 && r1 != m1) bad++;
         w.WriteLine(p[0] + " " + p[1] + " " + C(r0) + " " + C(r1));
         n++;
       }
     }
-    return string.Format("{0}: {1} pairs, CompareStringA vs memcmp(sort keys) disagreements={2}", Path.GetFileName(outPath), n, bad);
+    return string.Format("{0}: {1} pairs, CompareStringA vs memcmp(sort keys) disagreements={2} (pairs with an empty string not checked: {3})", Path.GetFileName(outPath), n, bad, skipped);
   }
 
   // Delphi 2007 Classes.TStringList.QuickSort with CompareStrings = AnsiCompareText
