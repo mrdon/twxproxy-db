@@ -28,7 +28,7 @@ services:
     environment:
       HOME: /tmp/home
       GS_SCRIPT: ${GS_SCRIPT:-fake_server.py}
-      GS_ARGS: ${GS_ARGS:---listen 0.0.0.0:23 --arm /work/out/replay-dryrun/arm.json}
+      GS_ARGS: ${GS_ARGS:---listen 0.0.0.0:23 --arm /work/out/replay/arm.json}
     volumes:
       - ../..:/work
     networks: [rep]
@@ -37,7 +37,7 @@ services:
     command: ["sh", "-c", "exec python3 -u /work/tests/replay/$${GS_SCRIPT} $${GS_ARGS}"]
 
   oracle:
-    image: ${ORACLE_IMAGE:-twx/twx-original}
+    image: ${ORACLE_IMAGE:-twx/twx-original-pinned}
     hostname: oracle
     networks: [rep]
     environment:
@@ -48,7 +48,7 @@ services:
       TWX_LISTEN_PORT: "2300"
       TWX_SECTORS: "1000"
       TWX_KEEP_DATA: ${TWX_KEEP_DATA:-0}
-      # only meaningful with ORACLE_IMAGE=twxreplay/twx-original-faketime (see faketime/Dockerfile)
+      # clock pin for the oracle (libfaketime in twx/twx-original-pinned, see docker/twx-original-pinned/Dockerfile); empty = real clock
       REPLAY_FAKETIME: ${REPLAY_FAKETIME:-}
     volumes:
       - oracle-out:/work/out

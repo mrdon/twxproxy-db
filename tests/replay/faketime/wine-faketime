@@ -1,9 +1,0 @@
-#!/bin/bash
-# wrapper placed ahead of /usr/bin/wine. With REPLAY_FAKETIME set, the i386 wine host (where the
-# 32-bit TWXP.exe's Now/GetLocalTime end up) runs under libfaketime; wineserver stays on the real clock.
-if [ -n "${REPLAY_FAKETIME:-}" ]; then
-  env -u LD_PRELOAD -u FAKETIME /opt/wine-stable/bin/wineserver -p >/dev/null 2>&1 </dev/null   # persistent, unfaked
-  export LD_PRELOAD="/opt/faketime32/libfaketime.so.1${LD_PRELOAD:+:$LD_PRELOAD}"
-  export FAKETIME="$REPLAY_FAKETIME" FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
-fi
-exec /usr/bin/wine "$@"

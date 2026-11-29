@@ -2,56 +2,174 @@
 TWXNet: the networking edge of the port (port-plan §9 Phase 2).
 
 TCP.pas was written against the VCL ScktComp components (TServerSocket, TClientSocket,
-TCustomWinSocket), which do not exist in FPC. This unit declares the subset of that API TCP.pas
-uses, with the same names, members and event signatures, so TCP.pas keeps its original call
-structure and only its `uses` line changes.
+TCustomWinSocket) in their default non-blocking mode, which do not exist in FPC. This unit
+declares the subset of that API TCP.pas uses, with the same names, members and event signatures,
+and implements it on lNet's event layer (lEvents: epoll on Linux, kqueue on macOS/BSD, select on
+Windows; third_party/lnet). Everything runs on the single thread of the event loop (TWXEvents):
+socket events are dispatched from its I/O poll, never from a thread.
 
-Phase 1: there is no implementation. Opening a listener or a connection calls NotPorted and
-leaves the component inactive; nothing is ever connected, so no event fires. Phase 2 implements
-these classes on lNet (single-threaded, events dispatched from the event loop).
+The ScktComp behaviour reproduced (ScktComp in non-blocking mode: WSAAsyncSelect messages
+FD_ACCEPT/FD_CONNECT/FD_READ/FD_WRITE/FD_CLOSE handled by CMSocketMessage):
+
+  listen        TServerSocket.Active := TRUE binds INADDR_ANY:Port and listens at once; a
+                failure raises ESocketError (TCP.pas catches it). Active is TRUE after that.
+  accept        one connection per FD_ACCEPT: the new TCustomWinSocket is added to
+                Socket.Connections first, then OnClientConnect fires (inside the accept), so
+                GetSocketIndex finds it. RemoteAddress is the peer's dotted IPv4 address.
+  read          FD_READ while bytes are waiting: OnClientRead / OnRead. ReceiveText reads what
+                FIONREAD reports; ReceiveBuf returns the bytes read, 0 when not connected or at
+                end of stream, SOCKET_ERROR (-1) when nothing is waiting (WSAEWOULDBLOCK).
+  close         FD_CLOSE once the peer's data is consumed: OnClientDisconnect / OnDisconnect,
+                then the handle is closed. A server connection stays in Connections (and in
+                ActiveConnections) until its deferred free runs (ScktComp DeferFree, a posted
+                message), so TCP.pas still finds it by index inside the disconnect handler.
+                A reset (FD_CLOSE with an error) reports OnClientError/OnError(eeDisconnect)
+                only, as CheckError does; the socket then stays "connected" until a send fails.
+  Close         Socket.Close (and TClientSocket.Close on a connected socket) disconnects
+                synchronously: the disconnect handler runs inside the Close call (TCP.pas
+                closes a rejected client inside OnClientConnect). Sends and reads on a closed
+                socket return 0. TClientSocket.Close on a socket that is still connecting does
+                nothing (ScktComp: Active <> Connected is false); freeing it never fires events.
+  send          SendText/SendBuf: the bytes accepted by the kernel (a partial count is possible),
+                SOCKET_ERROR (-1) on WSAEWOULDBLOCK (after which one FD_WRITE / OnWrite follows
+                when the socket can send again), 0 when not connected. Any other error:
+                OnError(eeSend), then Disconnect (OnDisconnect), then ESocketError unless the
+                handler zeroed ErrorCode.
+  connect       TClientSocket.Active := TRUE (Open) returns at once; the name lookup and the
+                connect run later from the event loop (WSAAsyncGetHostByName + non-blocking
+                connect). Success: Active becomes TRUE, OnConnect fires, then one OnWrite
+                (FD_WRITE follows FD_CONNECT). Failure (refused, unreachable, or no answer within
+                21 s, the Windows SYN-retry time): OnError(eeConnect, WSA code). A failed name
+                lookup: OnError(eeLookup, WSAHOST_NOT_FOUND) then OnDisconnect. The handlers may
+                free the socket component; nothing touches it afterwards.
+  errors        Error codes are Winsock numbers (WSAECONNREFUSED, ...). When a handler leaves
+                ErrorCode non-zero, ESocketError is raised as in ScktComp; the event loop reports
+                it like Application.HandleException and carries on.
 }
 unit TWXNet;
 
 interface
 
 uses
-  Classes;
+  Classes,
+  SysUtils,
+  TWXEvents;
 
 type
   TErrorEvent = (eeGeneral, eeSend, eeReceive, eeConnect, eeDisconnect, eeAccept, eeLookup);
+  TSocketEvent = (seLookup, seConnecting, seConnect, seDisconnect, seListen, seAccept, seWrite, seRead);
+
+  ESocketError = class(Exception);
 
   TCustomWinSocket = class;
 
   TSocketNotifyEvent = procedure(Sender: TObject; Socket: TCustomWinSocket) of object;
   TSocketErrorEvent = procedure(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent;
     var ErrorCode: Integer) of object;
+  TSocketEventEvent = procedure(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent) of object;
 
-  // One connection (ScktComp.TCustomWinSocket).
+  // One socket (ScktComp.TCustomWinSocket).
   TCustomWinSocket = class(TObject)
   private
+    FSocket: PtrInt;             // -1 = INVALID_SOCKET
+    FHandle: TObject;            // the lNet handle (TTWXSockHandle) while registered
     FRemoteAddress: string;
+    FRemotePort: Integer;
     FConnected: Boolean;
+    FOnSocketEvent: TSocketEventEvent;
+    FOnErrorEvent: TSocketErrorEvent;
+    FDead: Boolean;              // reset seen: no more reads (CheckError path)
+    FReadPosted: Boolean;        // a re-posted FD_READ is queued
+    FReadBlocked: Boolean;       // FD_READ delivered, no recv yet (Winsock: not re-enabled)
+    procedure SetRemote(const Addr: Pointer);
+  protected
+    procedure Event(SocketEvent: TSocketEvent); virtual;
+    procedure Error(ErrorEvent: TErrorEvent; var ErrorCode: Integer); virtual;
+    procedure RaiseIfError(ErrorCode: Integer; const Op: string);
+    procedure Register(WatchRead, WatchWrite: Boolean);
+    procedure Unregister;
+    procedure ArmWrite;
+    // ScktComp Disconnect(Socket): fires seDisconnect, then closes the handle
+    procedure Disconnect; virtual;
+    // lNet handle callbacks
+    procedure HandleReadable; virtual;
+    procedure RecvDone(GotData: Boolean);
+    procedure PostedReadEvent;
+    procedure AfterReadEvent;
+    procedure HandleWritable; virtual;
+    procedure HandleError; virtual;
   public
+    constructor Create(ASocket: PtrInt);
+    destructor Destroy; override;
+
     function SendText(const S: string): Integer;
+    function SendBuf(var Buf; Count: Integer): Integer;
     function ReceiveText: string;
     function ReceiveBuf(var Buf; Count: Integer): Integer;
     procedure Close;
 
+    property SocketHandle: PtrInt read FSocket;
     property RemoteAddress: string read FRemoteAddress;
+    property RemotePort: Integer read FRemotePort;
     property Connected: Boolean read FConnected;
+    property OnSocketEvent: TSocketEventEvent read FOnSocketEvent write FOnSocketEvent;
+    property OnErrorEvent: TSocketErrorEvent read FOnErrorEvent write FOnErrorEvent;
   end;
 
-  TClientWinSocket = class(TCustomWinSocket);
+  TServerWinSocket = class;
+
+  // An accepted connection (ScktComp.TServerClientWinSocket).
+  TServerClientWinSocket = class(TCustomWinSocket)
+  private
+    FServerWinSocket: TServerWinSocket;
+  protected
+    procedure Disconnect; override;
+  public
+    constructor Create(ASocket: PtrInt; AServerWinSocket: TServerWinSocket);
+    destructor Destroy; override;
+    property ServerWinSocket: TServerWinSocket read FServerWinSocket;
+  end;
+
+  // The client connection (ScktComp.TClientWinSocket).
+  TClientWinSocket = class(TCustomWinSocket)
+  private
+    FConnecting: Boolean;
+    FLookingUp: Boolean;
+    FHost, FAddress: string;
+    FPort: Integer;
+    FConnectTimer: TTWXTimer;
+    procedure LookupDone(Param: Pointer);
+    procedure ConnectTimeout(Sender: TObject);
+    procedure ConnectFailed(ErrorCode: Integer);
+    procedure CheckConnect;
+  protected
+    procedure HandleReadable; override;
+    procedure HandleWritable; override;
+    procedure HandleError; override;
+    procedure Disconnect; override;
+  public
+    destructor Destroy; override;
+    procedure Open(const Host, Address: string; Port: Integer);
+    property Connecting: Boolean read FConnecting;
+  end;
 
   // The listening socket and its accepted connections (ScktComp.TServerWinSocket).
   TServerWinSocket = class(TCustomWinSocket)
   private
     FConnections: TList;
+    FOnClientEvent: TSocketEventEvent;
+    FOnClientError: TSocketErrorEvent;
     function GetConnection(Index: Integer): TCustomWinSocket;
     function GetActiveConnections: Integer;
+    procedure ClientEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+    procedure ClientError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+  protected
+    procedure HandleReadable; override;
+    procedure Disconnect; override;
   public
     constructor Create;
     destructor Destroy; override;
+    procedure Listen(Port: Integer);
 
     property Connections[Index: Integer]: TCustomWinSocket read GetConnection;
     property ActiveConnections: Integer read GetActiveConnections;
@@ -65,9 +183,13 @@ type
     FSocket: TServerWinSocket;
     FOnClientConnect,
     FOnClientDisconnect,
-    FOnClientRead: TSocketNotifyEvent;
+    FOnClientRead,
+    FOnClientWrite: TSocketNotifyEvent;
     FOnClientError: TSocketErrorEvent;
     procedure SetActive(Value: Boolean);
+    procedure SocketEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+    procedure ClientEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+    procedure ClientError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -80,6 +202,7 @@ type
     property OnClientConnect: TSocketNotifyEvent read FOnClientConnect write FOnClientConnect;
     property OnClientDisconnect: TSocketNotifyEvent read FOnClientDisconnect write FOnClientDisconnect;
     property OnClientRead: TSocketNotifyEvent read FOnClientRead write FOnClientRead;
+    property OnClientWrite: TSocketNotifyEvent read FOnClientWrite write FOnClientWrite;
     property OnClientError: TSocketErrorEvent read FOnClientError write FOnClientError;
   end;
 
@@ -97,6 +220,8 @@ type
     FOnWrite: TSocketNotifyEvent;
     FOnError: TSocketErrorEvent;
     procedure SetActive(Value: Boolean);
+    procedure SocketEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+    procedure SocketError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
@@ -115,50 +240,768 @@ type
     property OnError: TSocketErrorEvent read FOnError write FOnError;
   end;
 
+const
+  CONNECT_TIMEOUT_MS = 21000; // Windows: SYN + 2 retransmissions (3 + 6 + 12 s)
+
+// One I/O round for the event loop (installed with TWXEvents.SetIOPoller at start-up).
+function NetPoll(TimeoutMs: Integer): Boolean;
+// number of sockets registered with the eventer (tests)
+function NetHandleCount: Integer;
+
 implementation
 
 uses
-  SysUtils,
-  TWXPlat;
+  lEvents,
+  lCommon,
+  Sockets,
+  TWXSockPlat;
 
-// ------------------------------------------------------------------------- TCustomWinSocket
+type
+  TTWXSockHandle = class(TLHandle)
+  public
+    Owner: TCustomWinSocket;
+  end;
 
-function TCustomWinSocket.SendText(const S: string): Integer;
+  // lNet's select and kqueue eventers store a millisecond timeout as micro-/nanoseconds of the
+  // wrong magnitude (lEvents SetTimeout); these subclasses store it correctly.
+  TTWXSelectEventer = class(TLSelectEventer)
+  protected
+    procedure SetTimeout(const Value: Integer); override;
+  end;
+
+{$IFDEF BSD}
+  TTWXKQueueEventer = class(TLKQueueEventer)
+  protected
+    procedure SetTimeout(const Value: Integer); override;
+  end;
+{$ENDIF}
+
+  // routes lNet callbacks and posted events to the sockets; one instance
+  TNetDispatcher = class(TObject)
+  public
+    Live: TList;          // every TCustomWinSocket alive (a posted event may outlive one)
+    Dispatched: Integer;
+    constructor Create;
+    destructor Destroy; override;
+    function IsLive(S: Pointer): Boolean;
+    procedure OnRead(aHandle: TLHandle);
+    procedure OnWrite(aHandle: TLHandle);
+    procedure OnError(aHandle: TLHandle; const Msg: string);
+    procedure DeferFree(Param: Pointer);
+    procedure PostedWrite(Param: Pointer);
+    procedure Recheck(Param: Pointer);
+    procedure PostedRead(Param: Pointer);
+    function Poll(TimeoutMs: Integer): Boolean;
+  end;
+
+var
+  Eventer: TLEventer;
+  Dispatcher: TNetDispatcher;
+
+procedure TTWXSelectEventer.SetTimeout(const Value: Integer);
 begin
-  NotPorted('TWXNet send (networking is Phase 2)');
-  Result := 0;
+  if (Value >= 0) then
+  begin
+    FTimeout.tv_sec := Value div 1000;
+    FTimeout.tv_usec := (Value mod 1000) * 1000;
+  end
+  else
+  begin
+    FTimeout.tv_sec := -1;
+    FTimeout.tv_usec := 0;
+  end;
 end;
 
-function TCustomWinSocket.ReceiveText: string;
+{$IFDEF BSD}
+procedure TTWXKQueueEventer.SetTimeout(const Value: Integer);
 begin
-  NotPorted('TWXNet receive (networking is Phase 2)');
-  Result := '';
+  if (Value >= 0) then
+  begin
+    FTimeout.tv_sec := Value div 1000;
+    FTimeout.tv_nsec := (Value mod 1000) * 1000000;
+  end
+  else
+  begin
+    FTimeout.tv_sec := -1;
+    FTimeout.tv_nsec := 0;
+  end;
+end;
+{$ENDIF}
+
+function NetEventer: TLEventer;
+begin
+  if (Eventer = nil) then
+  begin
+{$IF DEFINED(LINUX)}
+    if (BestEventerClass = TLEpollEventer) then
+      Eventer := TLEpollEventer.Create
+    else
+      Eventer := TTWXSelectEventer.Create;
+{$ELSEIF DEFINED(BSD)}
+    Eventer := TTWXKQueueEventer.Create;
+{$ELSE}
+    Eventer := TTWXSelectEventer.Create;
+{$ENDIF}
+  end;
+  Result := Eventer;
 end;
 
-function TCustomWinSocket.ReceiveBuf(var Buf; Count: Integer): Integer;
+procedure ReportLoopException(E: Exception);
 begin
-  NotPorted('TWXNet receive (networking is Phase 2)');
-  Result := 0;
+  // lNet's loop must never see an exception (it would stay "in loop" forever)
+  HandleLoopException(E);
+end;
+
+// ---------------------------------------------------------------------------- TNetDispatcher
+
+constructor TNetDispatcher.Create;
+begin
+  inherited Create;
+  Live := TList.Create;
+end;
+
+destructor TNetDispatcher.Destroy;
+begin
+  Live.Free;
+  inherited;
+end;
+
+function TNetDispatcher.IsLive(S: Pointer): Boolean;
+begin
+  Result := (S <> nil) and (Live.IndexOf(S) >= 0);
+end;
+
+procedure TNetDispatcher.OnRead(aHandle: TLHandle);
+var
+  S: TCustomWinSocket;
+begin
+  S := TTWXSockHandle(aHandle).Owner;
+  if (S = nil) then
+    Exit;
+  Inc(Dispatched);
+  try
+    S.HandleReadable;
+  except
+    on E: Exception do
+      ReportLoopException(E);
+  end;
+end;
+
+procedure TNetDispatcher.OnWrite(aHandle: TLHandle);
+var
+  S: TCustomWinSocket;
+begin
+  S := TTWXSockHandle(aHandle).Owner;
+  if (S = nil) then
+    Exit;
+  Inc(Dispatched);
+  try
+    S.HandleWritable;
+  except
+    on E: Exception do
+      ReportLoopException(E);
+  end;
+end;
+
+procedure TNetDispatcher.OnError(aHandle: TLHandle; const Msg: string);
+var
+  S: TCustomWinSocket;
+begin
+  S := TTWXSockHandle(aHandle).Owner;
+  if (S = nil) then
+    Exit;
+  Inc(Dispatched);
+  try
+    S.HandleError;
+  except
+    on E: Exception do
+      ReportLoopException(E);
+  end;
+end;
+
+procedure TNetDispatcher.DeferFree(Param: Pointer);
+begin
+  // CM_DEFERFREE: dropped when the socket is already gone (its window was destroyed)
+  if IsLive(Param) then
+    TCustomWinSocket(Param).Free;
+end;
+
+procedure TNetDispatcher.PostedWrite(Param: Pointer);
+begin
+  // the FD_WRITE that follows FD_CONNECT
+  if IsLive(Param) and TCustomWinSocket(Param).Connected then
+    TCustomWinSocket(Param).Event(seWrite);
+end;
+
+procedure TNetDispatcher.Recheck(Param: Pointer);
+begin
+  // a re-posted FD_READ / FD_CLOSE (see HandleReadable)
+  if IsLive(Param) then
+    try
+      TCustomWinSocket(Param).HandleReadable;
+    except
+      on E: Exception do
+        ReportLoopException(E);
+    end;
+end;
+
+procedure TNetDispatcher.PostedRead(Param: Pointer);
+begin
+  if IsLive(Param) then
+    try
+      TCustomWinSocket(Param).PostedReadEvent;
+    except
+      on E: Exception do
+        ReportLoopException(E);
+    end;
+end;
+
+function TNetDispatcher.Poll(TimeoutMs: Integer): Boolean;
+begin
+  if (Eventer = nil) or (Eventer.Count = 0) then
+  begin
+    if (TimeoutMs > 0) then
+      Sleep(TimeoutMs);
+    Result := FALSE;
+    Exit;
+  end;
+  Dispatched := 0;
+  Eventer.Timeout := TimeoutMs;
+  Eventer.CallAction;
+  Result := (Dispatched > 0);
+end;
+
+function NetPoll(TimeoutMs: Integer): Boolean;
+begin
+  Result := Dispatcher.Poll(TimeoutMs);
+end;
+
+function NetHandleCount: Integer;
+begin
+  if (Eventer = nil) then
+    Result := 0
+  else
+    Result := Eventer.Count;
+end;
+
+// -------------------------------------------------------------------------- TCustomWinSocket
+
+constructor TCustomWinSocket.Create(ASocket: PtrInt);
+begin
+  inherited Create;
+  FSocket := ASocket;
+  FConnected := (FSocket <> -1);
+  Dispatcher.Live.Add(Self);
+end;
+
+destructor TCustomWinSocket.Destroy;
+begin
+  // ScktComp: events are disabled first, then the handle is closed without notifications
+  FOnSocketEvent := nil;
+  FOnErrorEvent := nil;
+  Dispatcher.Live.Remove(Self);
+  Unregister;
+  if (FSocket <> -1) then
+  begin
+    CloseSocket(FSocket);
+    FSocket := -1;
+  end;
+  FConnected := FALSE;
+  inherited;
+end;
+
+procedure TCustomWinSocket.SetRemote(const Addr: Pointer);
+begin
+  FRemoteAddress := NetAddrToStr(PInetSockAddr(Addr)^.sin_addr);
+  FRemotePort := ntohs(PInetSockAddr(Addr)^.sin_port);
+end;
+
+procedure TCustomWinSocket.Event(SocketEvent: TSocketEvent);
+begin
+  if Assigned(FOnSocketEvent) then
+    FOnSocketEvent(Self, Self, SocketEvent);
+end;
+
+procedure TCustomWinSocket.Error(ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  if Assigned(FOnErrorEvent) then
+    FOnErrorEvent(Self, Self, ErrorEvent, ErrorCode);
+end;
+
+procedure TCustomWinSocket.RaiseIfError(ErrorCode: Integer; const Op: string);
+begin
+  if (ErrorCode <> 0) then
+    raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''%s''', [ErrorCode, Op]);
+end;
+
+procedure TCustomWinSocket.Register(WatchRead, WatchWrite: Boolean);
+var
+  H: TTWXSockHandle;
+begin
+  if (FHandle <> nil) or (FSocket = -1) then
+    Exit;
+  H := TTWXSockHandle.Create;
+  H.Owner := Self;
+  H.Handle := FSocket;
+  H.OnRead := Dispatcher.OnRead;
+  H.OnWrite := Dispatcher.OnWrite;
+  H.OnError := Dispatcher.OnError;
+  H.IgnoreRead := not WatchRead;
+  H.IgnoreWrite := not WatchWrite;
+  NetEventer.AddHandle(H);
+  FHandle := H;
+end;
+
+procedure TCustomWinSocket.Unregister;
+var
+  H: TTWXSockHandle;
+begin
+  if (FHandle = nil) then
+    Exit;
+  H := TTWXSockHandle(FHandle);
+  FHandle := nil;
+  H.Owner := nil;
+  H.OnRead := nil;
+  H.OnWrite := nil;
+  H.OnError := nil;
+  H.Dispose := TRUE;
+  H.Free; // lNet defers this while its loop runs
+end;
+
+procedure TCustomWinSocket.ArmWrite;
+begin
+  if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreWrite := FALSE;
+end;
+
+procedure TCustomWinSocket.Disconnect;
+begin
+  if (FSocket = -1) then
+    Exit;
+  Event(seDisconnect);
+  // the handler may have closed it already (re-entrant Close)
+  if (FSocket = -1) then
+    Exit;
+  Unregister;
+  CloseSocket(FSocket);
+  FSocket := -1;
+  FConnected := FALSE;
 end;
 
 procedure TCustomWinSocket.Close;
 begin
-  // closing a socket that never connected does nothing, as in ScktComp
-  if FConnected then
-    NotPorted('TWXNet close (networking is Phase 2)');
-  FConnected := FALSE;
+  Disconnect;
 end;
 
-// ------------------------------------------------------------------------- TServerWinSocket
+procedure TCustomWinSocket.HandleReadable;
+var
+  N, Err: Integer;
+  B: Byte;
+begin
+  // the poller saw the socket readable (FD_READ / FD_CLOSE); a re-posted FD_READ is pending
+  // while FReadPosted, and it has to come first
+  if (FSocket = -1) or FDead or not FConnected or FReadPosted then
+    Exit;
+  N := SockBytesAvailable(FSocket);
+  if (N <= 0) then
+    N := fpRecv(FSocket, @B, 1, MSG_PEEK);
+  if (N > 0) then
+  begin
+    FReadBlocked := TRUE;  // no further FD_READ until the handler calls recv
+    Event(seRead); // FD_READ
+    AfterReadEvent;
+  end
+  else if (N = 0) then
+    Disconnect // FD_CLOSE
+  else
+  begin
+    Err := SockLastError;
+    if SockIsWouldBlock(Err) then
+      Exit;
+    // FD_CLOSE with an error (connection reset): CheckError reports it and skips Disconnect
+    FDead := TRUE;
+    if (FHandle <> nil) then
+      TTWXSockHandle(FHandle).IgnoreRead := TRUE;
+    Err := SockToWSAError(Err);
+    Error(eeDisconnect, Err);
+    RaiseIfError(Err, 'FD_CLOSE');
+  end;
+end;
+
+procedure TCustomWinSocket.RecvDone(GotData: Boolean);
+begin
+  // recv is the FD_READ re-enabling call: if bytes are still waiting after it, Winsock posts
+  // the next FD_READ at once, i.e. behind the one being handled and ahead of anything the
+  // handler posts later. TCP.pas reads the server 256 bytes per ReceiveBuf until nothing is
+  // left, so a read of more than 256 bytes leaves such an FD_READ queued, and its handler then
+  // finds nothing to read: with a menu or script prompt open that empty read is visible (every
+  // server read is wrapped), as the oracle shows. Reproduced here.
+  FReadBlocked := FALSE;
+  if FReadPosted then
+    Exit;
+  if GotData and (SockBytesAvailable(FSocket) > 0) then
+  begin
+    FReadPosted := TRUE;
+    if (FHandle <> nil) then
+      TTWXSockHandle(FHandle).IgnoreRead := TRUE;
+    PostEvent(Dispatcher.PostedRead, Self);
+  end
+  else if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := FALSE;
+end;
+
+procedure TCustomWinSocket.PostedReadEvent;
+begin
+  FReadPosted := FALSE;
+  if (FSocket = -1) or FDead or not FConnected then
+    Exit;
+  if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := FALSE;
+  FReadBlocked := TRUE;
+  Event(seRead); // the queued FD_READ, whether or not bytes are waiting
+  AfterReadEvent;
+end;
+
+procedure TCustomWinSocket.AfterReadEvent;
+var
+  N: Integer;
+  B: Byte;
+begin
+  if not Dispatcher.IsLive(Self) then
+    Exit;
+  if FReadBlocked and (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := TRUE; // the handler did not read: not re-enabled
+  if FReadPosted or FReadBlocked or FDead or (FSocket = -1) or not FConnected then
+    Exit;
+  // data or the peer's close may be waiting without a new edge for the poller (lNet's epoll
+  // eventer nests a level-triggered read set under an edge-triggered master): look now
+  N := SockBytesAvailable(FSocket);
+  if (N <= 0) then
+    N := fpRecv(FSocket, @B, 1, MSG_PEEK);
+  if (N >= 0) then
+    PostEvent(Dispatcher.Recheck, Self);
+end;
+
+procedure TCustomWinSocket.HandleWritable;
+begin
+  if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreWrite := TRUE;
+  if (FSocket <> -1) and FConnected then
+    Event(seWrite); // FD_WRITE
+end;
+
+procedure TCustomWinSocket.HandleError;
+begin
+  // EPOLLERR / exceptfds on a connected socket: the read side reports the condition
+end;
+
+function TCustomWinSocket.SendText(const S: string): Integer;
+begin
+  Result := SendBuf(Pointer(S)^, Length(S));
+end;
+
+function TCustomWinSocket.SendBuf(var Buf; Count: Integer): Integer;
+var
+  ErrorCode: Integer;
+begin
+  Result := 0;
+  if not FConnected or (FSocket = -1) then
+    Exit;
+  if (Count <= 0) then
+    Exit;
+  Result := fpSend(FSocket, @Buf, Count, SockSendFlags);
+  if (Result < 0) then
+  begin
+    Result := -1; // SOCKET_ERROR
+    ErrorCode := SockLastError;
+    if SockIsWouldBlock(ErrorCode) then
+      ArmWrite // an FD_WRITE follows once the socket can send again
+    else
+    begin
+      ErrorCode := SockToWSAError(ErrorCode);
+      Error(eeSend, ErrorCode);
+      Disconnect;
+      RaiseIfError(ErrorCode, 'send');
+    end;
+  end;
+end;
+
+function TCustomWinSocket.ReceiveBuf(var Buf; Count: Integer): Integer;
+var
+  ErrorCode: Integer;
+begin
+  Result := 0;
+  if (Count = -1) then
+  begin
+    if FConnected and (FSocket <> -1) then
+    begin
+      Result := SockBytesAvailable(FSocket);
+      if (Result < 0) then
+        Result := 0;
+    end;
+    Exit;
+  end;
+  if not FConnected or (FSocket = -1) then
+    Exit;
+  if (Count = 0) then
+  begin
+    RecvDone(FALSE); // recv(s, buf, 0): still re-enables FD_READ
+    Exit;
+  end;
+  Result := fpRecv(FSocket, @Buf, Count, 0);
+  RecvDone(Result > 0);
+  if (Result < 0) then
+  begin
+    Result := -1; // SOCKET_ERROR
+    ErrorCode := SockLastError;
+    if not SockIsWouldBlock(ErrorCode) then
+    begin
+      ErrorCode := SockToWSAError(ErrorCode);
+      Error(eeReceive, ErrorCode);
+      Disconnect;
+      RaiseIfError(ErrorCode, 'recv');
+    end;
+  end;
+end;
+
+function TCustomWinSocket.ReceiveText: string;
+var
+  N: Integer;
+begin
+  // ScktComp: SetLength(Result, ReceiveBuf(nil^, -1)); SetLength(Result, ReceiveBuf(Result[1], Length))
+  Result := '';
+  N := ReceiveBuf(Pointer(nil)^, -1);
+  if (N <= 0) then
+  begin
+    ReceiveBuf(Pointer(nil)^, 0); // ScktComp then calls recv with length 0
+    Exit;
+  end;
+  SetLength(Result, N);
+  N := ReceiveBuf(Pointer(Result)^, N);
+  if (N < 0) then
+    N := 0;
+  SetLength(Result, N);
+end;
+
+// -------------------------------------------------------------------- TServerClientWinSocket
+
+constructor TServerClientWinSocket.Create(ASocket: PtrInt; AServerWinSocket: TServerWinSocket);
+begin
+  FServerWinSocket := AServerWinSocket;
+  inherited Create(ASocket);
+  // AddClient before the connect event, as ScktComp
+  FServerWinSocket.FConnections.Add(Self);
+  OnSocketEvent := FServerWinSocket.ClientEvent;
+  OnErrorEvent := FServerWinSocket.ClientError;
+end;
+
+destructor TServerClientWinSocket.Destroy;
+begin
+  if (FServerWinSocket <> nil) then
+    FServerWinSocket.FConnections.Remove(Self);
+  inherited;
+end;
+
+procedure TServerClientWinSocket.Disconnect;
+var
+  WasOpen: Boolean;
+begin
+  WasOpen := (FSocket <> -1);
+  inherited Disconnect;
+  // TServerWinSocket.ClientDisconnect: Socket.DeferFree (a posted message)
+  if WasOpen then
+    PostEvent(Dispatcher.DeferFree, Self);
+end;
+
+// ---------------------------------------------------------------------------- TClientWinSocket
+
+destructor TClientWinSocket.Destroy;
+begin
+  FConnectTimer.Free;
+  FConnectTimer := nil;
+  inherited;
+end;
+
+procedure TClientWinSocket.Open(const Host, Address: string; Port: Integer);
+begin
+  if FConnected or FConnecting or FLookingUp then
+    Exit;
+  FSocket := fpSocket(AF_INET, SOCK_STREAM, 0);
+  if (FSocket < 0) then
+  begin
+    FSocket := -1;
+    raise ESocketError.Create('Cannot create socket');
+  end;
+  SockSetNonBlocking(FSocket);
+  SockSetNoSigPipe(FSocket);
+  FHost := Host;
+  FAddress := Address;
+  FPort := Port;
+  FLookingUp := TRUE;
+  Event(seLookup);
+  // WSAAsyncGetHostByName: the result arrives as a message
+  PostEvent(LookupDone, nil);
+end;
+
+procedure TClientWinSocket.LookupDone(Param: Pointer);
+var
+  Name, IP: string;
+  Addr: TInetSockAddr;
+  R, Err: Integer;
+begin
+  if not FLookingUp or (FSocket = -1) then
+    Exit;
+  FLookingUp := FALSE;
+
+  if (FAddress <> '') then
+    Name := FAddress
+  else
+    Name := FHost;
+  if (Name <> '') and (StrToNetAddr(Name).s_addr <> 0) then
+    IP := Name
+  else if (Name <> '') then
+    IP := GetHostIP(Name)
+  else
+    IP := '';
+
+  if (IP = '') then
+  begin
+    // CMLookupComplete with an error: Error(eeLookup), Disconnect
+    Err := WSAHOST_NOT_FOUND;
+    Error(eeLookup, Err);
+    // the handler may have freed us: only continue if we are still alive
+    if not Dispatcher.IsLive(Self) then
+      Exit;
+    Disconnect;
+    RaiseIfError(Err, 'ASync Lookup');
+    Exit;
+  end;
+
+  FillChar(Addr, SizeOf(Addr), 0);
+  Addr.sin_family := AF_INET;
+  Addr.sin_port := htons(Word(FPort));
+  Addr.sin_addr := StrToNetAddr(IP);
+  SetRemote(@Addr);
+
+  Event(seConnecting);
+  FConnecting := TRUE;
+  R := fpConnect(FSocket, @Addr, SizeOf(Addr));
+  if (R <> 0) then
+  begin
+    Err := SockLastError;
+    if not SockIsInProgress(Err) then
+    begin
+      // reported asynchronously (FD_CONNECT with an error)
+      Register(FALSE, FALSE);
+      ConnectFailed(SockToWSAError(Err));
+      Exit;
+    end;
+  end;
+  Register(TRUE, TRUE);
+
+  FConnectTimer := TTWXTimer.Create(nil);
+  FConnectTimer.Interval := CONNECT_TIMEOUT_MS;
+  FConnectTimer.OnTimer := ConnectTimeout;
+end;
+
+procedure TClientWinSocket.ConnectTimeout(Sender: TObject);
+begin
+  FConnectTimer.Enabled := FALSE;
+  if FConnecting then
+    ConnectFailed(WSAETIMEDOUT);
+end;
+
+procedure TClientWinSocket.ConnectFailed(ErrorCode: Integer);
+begin
+  FConnecting := FALSE;
+  if (FConnectTimer <> nil) then
+    FConnectTimer.Enabled := FALSE;
+  if (FHandle <> nil) then
+  begin
+    TTWXSockHandle(FHandle).IgnoreWrite := TRUE;
+    TTWXSockHandle(FHandle).IgnoreRead := TRUE;
+  end;
+  // FD_CONNECT with an error: CheckError -> Error(eeConnect); the handler may free us
+  Error(eeConnect, ErrorCode);
+  RaiseIfError(ErrorCode, 'FD_CONNECT');
+end;
+
+procedure TClientWinSocket.CheckConnect;
+var
+  Err: Longint;
+  Len: TSocklen;
+  Peer: TInetSockAddr;
+begin
+  if not FConnecting or (FSocket = -1) then
+    Exit;
+  Err := 0;
+  Len := SizeOf(Err);
+  if (fpGetSockOpt(FSocket, SOL_SOCKET, SO_ERROR, @Err, @Len) <> 0) then
+    Err := SockLastError;
+  if (Err <> 0) then
+  begin
+    if SockIsInProgress(Err) then
+      Exit;
+    ConnectFailed(SockToWSAError(Err));
+    Exit;
+  end;
+  Len := SizeOf(Peer);
+  if (fpGetPeerName(FSocket, @Peer, @Len) <> 0) then
+    Exit; // not connected yet
+
+  FConnecting := FALSE;
+  if (FConnectTimer <> nil) then
+    FConnectTimer.Enabled := FALSE;
+  if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreWrite := TRUE;
+  // FD_CONNECT: FConnected := True; Event(seConnect); then the FD_WRITE that follows it
+  FConnected := TRUE;
+  PostEvent(Dispatcher.PostedWrite, Self);
+  Event(seConnect);
+end;
+
+procedure TClientWinSocket.Disconnect;
+begin
+  FConnecting := FALSE;
+  FLookingUp := FALSE;
+  if (FConnectTimer <> nil) then
+    FConnectTimer.Enabled := FALSE;
+  inherited;
+end;
+
+procedure TClientWinSocket.HandleReadable;
+begin
+  if FConnecting then
+    CheckConnect
+  else
+    inherited;
+end;
+
+procedure TClientWinSocket.HandleWritable;
+begin
+  if FConnecting then
+    CheckConnect
+  else
+    inherited;
+end;
+
+procedure TClientWinSocket.HandleError;
+begin
+  if FConnecting then
+    CheckConnect;
+end;
+
+// ---------------------------------------------------------------------------- TServerWinSocket
 
 constructor TServerWinSocket.Create;
 begin
-  inherited Create;
+  inherited Create(-1);
   FConnections := TList.Create;
 end;
 
 destructor TServerWinSocket.Destroy;
 begin
+  Disconnect;
   FConnections.Free;
   inherited;
 end;
@@ -173,26 +1016,140 @@ begin
   Result := FConnections.Count;
 end;
 
-// ---------------------------------------------------------------------------- TServerSocket
+procedure TServerWinSocket.ClientEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+begin
+  if Assigned(FOnClientEvent) then
+    FOnClientEvent(Self, Socket, SocketEvent);
+end;
+
+procedure TServerWinSocket.ClientError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  if Assigned(FOnClientError) then
+    FOnClientError(Self, Socket, ErrorEvent, ErrorCode);
+end;
+
+procedure TServerWinSocket.Listen(Port: Integer);
+var
+  Addr: TInetSockAddr;
+  S: PtrInt;
+  Err: Integer;
+begin
+  if FConnected then
+    Exit;
+  S := fpSocket(AF_INET, SOCK_STREAM, 0);
+  if (S < 0) then
+    raise ESocketError.Create('Cannot create socket');
+  SockSetReuseAddr(S);
+  FillChar(Addr, SizeOf(Addr), 0);
+  Addr.sin_family := AF_INET;
+  Addr.sin_port := htons(Word(Port));
+  Addr.sin_addr.s_addr := 0; // INADDR_ANY
+  if (fpBind(S, @Addr, SizeOf(Addr)) <> 0) then
+  begin
+    Err := SockToWSAError(SockLastError);
+    CloseSocket(S);
+    raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''bind''', [Err]);
+  end;
+  if (fpListen(S, 5) <> 0) then // SOMAXCONN on Winsock 1.1 = 5
+  begin
+    Err := SockToWSAError(SockLastError);
+    CloseSocket(S);
+    raise ESocketError.CreateFmt('Windows socket error: (%d), on API ''listen''', [Err]);
+  end;
+  SockSetNonBlocking(S);
+  FSocket := S;
+  FConnected := TRUE;
+  Register(TRUE, FALSE);
+  Event(seListen);
+end;
+
+procedure TServerWinSocket.HandleReadable;
+var
+  Addr: TInetSockAddr;
+  Len: TSocklen;
+  C: PtrInt;
+  Client: TServerClientWinSocket;
+begin
+  // FD_ACCEPT: one connection per message
+  if (FSocket = -1) then
+    Exit;
+  Len := SizeOf(Addr);
+  FillChar(Addr, SizeOf(Addr), 0);
+  C := fpAccept(FSocket, @Addr, @Len);
+  if (C < 0) then
+    Exit;
+  SockSetNonBlocking(C);
+  SockSetNoSigPipe(C);
+  Client := TServerClientWinSocket.Create(C, Self);
+  Client.SetRemote(@Addr);
+  Client.Register(TRUE, FALSE);
+  Event(seAccept);
+  // TServerClientWinSocket.Create: if FConnected then Event(Self, seConnect)
+  Client.Event(seConnect);
+end;
+
+procedure TServerWinSocket.Disconnect;
+begin
+  // ScktComp: free every connection (no events), then close the listener
+  while (FConnections.Count > 0) do
+    TCustomWinSocket(FConnections[FConnections.Count - 1]).Free;
+  inherited Disconnect;
+end;
+
+// ------------------------------------------------------------------------------ TServerSocket
 
 constructor TServerSocket.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
   FSocket := TServerWinSocket.Create;
+  FSocket.OnSocketEvent := SocketEvent;
+  FSocket.FOnClientEvent := ClientEvent;
+  FSocket.FOnClientError := ClientError;
 end;
 
 destructor TServerSocket.Destroy;
 begin
+  FSocket.OnSocketEvent := nil;
+  FSocket.FOnClientEvent := nil;
+  FSocket.FOnClientError := nil;
   FSocket.Free;
   inherited;
 end;
 
+procedure TServerSocket.SocketEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+begin
+  case SocketEvent of
+    seListen: FActive := TRUE;
+    seDisconnect: FActive := FALSE;
+  end;
+end;
+
+procedure TServerSocket.ClientEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+begin
+  case SocketEvent of
+    seConnect: if Assigned(FOnClientConnect) then FOnClientConnect(Self, Socket);
+    seDisconnect: if Assigned(FOnClientDisconnect) then FOnClientDisconnect(Self, Socket);
+    seRead: if Assigned(FOnClientRead) then FOnClientRead(Self, Socket);
+    seWrite: if Assigned(FOnClientWrite) then FOnClientWrite(Self, Socket);
+  end;
+end;
+
+procedure TServerSocket.ClientError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  if Assigned(FOnClientError) then
+    FOnClientError(Self, Socket, ErrorEvent, ErrorCode);
+end;
+
 procedure TServerSocket.SetActive(Value: Boolean);
 begin
-  if Value and not FActive then
-    NotPorted('TWXNet listen on port ' + IntToStr(FPort) + ' (networking is Phase 2)');
-  // never becomes active: nothing listens, so no client can connect
-  FActive := FALSE;
+  // TCustomServerSocket.DoActivate: Value <> Connected -> Listen or Disconnect
+  if (Value <> FSocket.Connected) then
+  begin
+    if FSocket.Connected then
+      FSocket.Disconnect
+    else
+      FSocket.Listen(FPort);
+  end;
 end;
 
 procedure TServerSocket.Open;
@@ -210,7 +1167,9 @@ end;
 constructor TClientSocket.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FSocket := TClientWinSocket.Create;
+  FSocket := TClientWinSocket.Create(-1);
+  FSocket.OnSocketEvent := SocketEvent;
+  FSocket.OnErrorEvent := SocketError;
 end;
 
 destructor TClientSocket.Destroy;
@@ -219,11 +1178,41 @@ begin
   inherited;
 end;
 
+procedure TClientSocket.SocketEvent(Sender: TObject; Socket: TCustomWinSocket; SocketEvent: TSocketEvent);
+begin
+  // TCustomSocket.Event
+  case SocketEvent of
+    seConnect:
+      begin
+        FActive := TRUE;
+        if Assigned(FOnConnect) then FOnConnect(Self, Socket);
+      end;
+    seDisconnect:
+      begin
+        FActive := FALSE;
+        if Assigned(FOnDisconnect) then FOnDisconnect(Self, Socket);
+      end;
+    seRead: if Assigned(FOnRead) then FOnRead(Self, Socket);
+    seWrite: if Assigned(FOnWrite) then FOnWrite(Self, Socket);
+  end;
+end;
+
+procedure TClientSocket.SocketError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  if Assigned(FOnError) then
+    FOnError(Self, Socket, ErrorEvent, ErrorCode);
+end;
+
 procedure TClientSocket.SetActive(Value: Boolean);
 begin
-  if Value and not FActive then
-    NotPorted('TWXNet connect to ' + FHost + ':' + IntToStr(FPort) + ' (networking is Phase 2)');
-  FActive := FALSE;
+  // TClientSocket.DoActivate: Value <> Connected -> Open or Disconnect
+  if (Value <> FSocket.Connected) then
+  begin
+    if FSocket.Connected then
+      FSocket.Disconnect
+    else
+      FSocket.Open(FHost, FAddress, FPort);
+  end;
 end;
 
 procedure TClientSocket.Open;
@@ -235,5 +1224,13 @@ procedure TClientSocket.Close;
 begin
   Active := FALSE;
 end;
+
+initialization
+  Dispatcher := TNetDispatcher.Create;
+  SetIOPoller(Dispatcher.Poll);
+
+finalization
+  SetIOPoller(nil);
+  // sockets still alive at exit are left to the OS
 
 end.

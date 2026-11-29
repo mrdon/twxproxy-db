@@ -1,0 +1,7 @@
+{
+ "created": "2026-11-28",
+ "clock": "2026-03-14 12:00:00",
+ "policy": "coalesce",
+ "oracle": "TWXP 2.7.00a (Wine 10.0)",
+ "image": "twx/twx-original-pinned (libfaketime 0.9.12, i386 loader only)"
+}

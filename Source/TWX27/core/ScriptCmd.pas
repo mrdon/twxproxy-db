@@ -66,7 +66,8 @@ uses
   StrUtils,
   DateUtils,
   Math,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended; // port: script decimals are the original's x87 Extended, in software
 
 const
   SCSectorParameterError = 'Sector parameter name cannot be longer than 10 characters';
@@ -88,15 +89,15 @@ var
   // EP - To speed up Float -> String and String -> Float conversions - Set with cmdSetPrecision
   SetPrecision : Integer = 0;
   LastPrecision : Integer = 0;
-  LastMultiplier : Extended = 1;
-  MaxFloatVariance : Extended = 0; // EP: Effectively half of the next decimal beyond Precision, aka Epsilon
+  LastMultiplier : TX80 = (Mant: QWord($8000000000000000); SE: $3FFF); // 1 (was Extended)
+  MaxFloatVariance : TX80 = (Mant: 0; SE: 0); // EP: Effectively half of the next decimal beyond Precision, aka Epsilon
 
   // MB - Vars to hold data passed to library commands.
   LibParams : array of TCmdParam;
   LibSubspace, LibSilent, LibMultiLine : Boolean;
   LibMessage : String;
 
-function RaiseToPower(const Value : Extended; const Power : Integer) : Extended;
+function RaiseToPower(const Value : TX80; const Power : Integer) : TX80;
 var
   I : Integer;
 begin
@@ -117,7 +118,7 @@ begin
   begin
     LastPrecision := Precision;
     LastMultiplier := RaiseToPower(10, Precision);
-    MaxFloatVariance := 0.5 / LastMultiplier;
+    MaxFloatVariance := XHalf / LastMultiplier;
   end;
 end;
 (*
@@ -132,28 +133,45 @@ begin
   end;
 end;
 *)
-function NearEqual(const F1, F2 : Extended; Precision : Integer) : Boolean; // Using a default parameter
+function NearEqual(const F1, F2 : TX80; Precision : Integer) : Boolean; // Using a default parameter
 begin
   // This is to compare floating point numbers for equality
   // An absolute difference of <= (0.5 / 10^Precision) will be considered equal
   UpdatePrecision(Precision);
-  Result := Abs(F1 - F2) <= MaxFloatVariance;
+  Result := XAbs(F1 - F2) <= MaxFloatVariance;
 end;
 
-procedure UpdateParam(Param : TCmdParam; const Value : Extended; const Precision : Integer);
+procedure UpdateParam(Param : TCmdParam; const Value : TX80; const Precision : Integer);
 begin
   if Precision = 0 then
-    Param.DecValue := Int(Value)
+    Param.DecValue := XInt(Value)
   else
     Param.DecValue := Value;
 
   Param.SigDigits := Precision; // EP - This will be needed for the FloatToText conversion
 end;
 
+// port: SysUtils.Now and DateUtils.Yesterday/Tomorrow as the original computes them (TWXExtended),
+// from the wall clock that core reads (TWXPlat.Now)
+function XNow : TDateTime;
+begin
+  Result := XNowFrom(Now);
+end;
+
+function XYesterday : TDateTime;
+begin
+  Result := XIncDay(XDateOf(XNow), -1);
+end;
+
+function XTomorrow : TDateTime;
+begin
+  Result := XIncDay(XDateOf(XNow), 1);
+end;
+
 procedure ConvertToNumber(const S : string; var N : Integer);
 begin
   try
-    N := Round(StrToFloat(S));
+    N := Integer(XRound(XStrToFloat(S))); // Delphi keeps the low 32 bits of Round's Int64
   except
     raise EScriptError.Create('''' + S + ''' is not a number');
   end;
@@ -222,7 +240,7 @@ end; }
 function CmdAdd(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: add var <value>
   // add a value to a variable
@@ -277,7 +295,7 @@ begin
   //if (Params[0].Value <> '1') then
   //  TScript(Script).GotoLabel(Params[1].Value);
   //if NearEqual(Params[0].DecValue, 1, 1) then // Calling NearEqual calls UpdatePrecision and breaks things
-  if (Params[0].DecValue = 1) or (Round(Params[0].DecValue) = 1) then // Should short-circuit
+  if (Params[0].DecValue = 1) or (XRound(Params[0].DecValue) = 1) then // Should short-circuit
 
   else
     TScript(Script).GotoLabel(Params[1].Value);
@@ -439,7 +457,7 @@ end;
 function CmdDivide(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: divide var <value>
   // divide variable by a value
@@ -499,15 +517,15 @@ begin
   // CMD: GetDateTime {CurrentDateTime}
 
   if(Length(Params) > 1) then
-    dt := StrToDateTime(Params[1].Value)
+    dt := XStrToDateTime(Params[1].Value)
   else
-    dt := Now;
+    dt := XNow;
 
   // MB - Return a UNIX style date (Seconds since January 1, 1970)
-   Params[0].Value := InttoStr(DateTimeToUnix(dt));
+   Params[0].Value := InttoStr(XDateTimeToUnix(dt));
   // Params[0].Value := Round((Now - UnixStartDate) * 86400);
 
-  Hour := HourOf(dt);
+  Hour := XHourOf(dt);
   if (Hour = 0 ) then
     Hour := 12;
   if (Hour > 12) then
@@ -517,20 +535,20 @@ begin
   with (Script as TScript) do
   begin
 
-    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(HourOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(XHourOf(dt)), '');
     SetVariable(TVarParam(Params[0]).Name + '.HOUR', IntToStr(Hour), '');
-    SetVariable(TVarParam(Params[0]).Name + '.AMPM', FormatDateTime('ampm', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(MinuteOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(SecondOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(IncDay(dt, -1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(IncDay(dt, 1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', dt), '')
+    SetVariable(TVarParam(Params[0]).Name + '.AMPM', XFormatDateTime('ampm', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(XMinuteOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(XSecondOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XIncDay(dt, -1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XIncDay(dt, 1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', dt), '')
   end;
 
 
@@ -542,21 +560,21 @@ begin
   // CMD: GetDateOnly {CurrentDate at Midnight}
 
   // MB - Return a UNIX style date (Seconds since January 1, 1970)
-   Params[0].Value := InttoStr(DateTimeToUnix(DateOf(Now)));
+   Params[0].Value := InttoStr(XDateTimeToUnix(XDateOf(XNow)));
   // Params[0].Value := Round((Now - UnixStartDate) * 86400);
 
   // MB -- add date parts
   with (Script as TScript) do
   begin
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(Now)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(Yesterday)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(Tomorrow)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', Now), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', Now), '')
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(XNow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XYesterday)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XTomorrow)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', XNow), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', XNow), '')
   end;
 
   Result := caNone;
@@ -569,28 +587,28 @@ var
   Value : string;
 Begin
   // CMD: DateTimeAdd $var $value Part
-  dt := UnixToDateTime(StrToInt64(Params[0].Value));
+  dt := XUnixToDateTime(StrToInt64(Params[0].Value));
   Value := uppercase(Params[2].Value);
 
       if (Value = 'DAY') or (Value = 'DAYS') then
-        dt := IncDay(dt, StrToInt64(Params[1].Value));
+        dt := XIncDay(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'HOUR') or (Value = 'HOURS') then
-        dt := IncHour(dt, StrToInt64(Params[1].Value));
+        dt := XIncHour(dt, StrToInt64(Params[1].Value));
       if (Value = 'MIN') or (Value = 'MINS') then
-        dt := IncMinute(dt, StrToInt64(Params[1].Value));
+        dt := XIncMinute(dt, StrToInt64(Params[1].Value));
       if (Value = 'SEC') or (Value = 'SECS') then
-        dt := IncSecond(dt, StrToInt64(Params[1].Value));
+        dt := XIncSecond(dt, StrToInt64(Params[1].Value));
       if (Value = 'WEEK') or (Value = 'WEEKS') then
-        dt := IncWeek(dt, StrToInt64(Params[1].Value));
+        dt := XIncWeek(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'MONTH') or (Value = 'MONTHS') then
-        dt := IncMonth(dt, StrToInt64(Params[1].Value));
+        dt := XIncMonth(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
       if (Value = 'YEAR') or (Value = 'YEARS') then
-        dt := IncYear(dt, StrToInt64(Params[1].Value));
+        dt := XIncYear(dt, Integer(StrToInt64(Params[1].Value))); // Delphi: Integer parameter
 
-      Params[0].Value := InttoStr(DateTimeToUnix(dt));
+      Params[0].Value := InttoStr(XDateTimeToUnix(dt));
 
 
-  Hour := HourOf(dt);
+  Hour := XHourOf(dt);
   if (Hour = 0 ) then
     Hour := 12;
   if (Hour > 12) then
@@ -599,20 +617,20 @@ Begin
   // MB -- add date parts
   with (Script as TScript) do
   begin
-    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(HourOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.HOUR24', IntToStr(XHourOf(dt)), '');
     SetVariable(TVarParam(Params[0]).Name + '.HOUR', IntToStr(Hour), '');
-    SetVariable(TVarParam(Params[0]).Name + '.AMPM', FormatDateTime('ampm', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(MinuteOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(SecondOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(DayOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(MonthOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(YearOf(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(DayOfTheYear(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(DayOfTheWeek(dt)), '');
-    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(DateTimeToUnix(IncDay(dt, -1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(DateTimeToUnix(IncDay(dt, 1))), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', FormatDateTime('dddd', dt), '');
-    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', FormatDateTime('mmmm', dt), '')
+    SetVariable(TVarParam(Params[0]).Name + '.AMPM', XFormatDateTime('ampm', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MINUTE', IntToStr(XMinuteOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.SECOND', IntToStr(XSecondOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAY', IntToStr(XDayOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.MONTH', IntToStr(XMonthOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YEAR', IntToStr(XYearOf(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFYEAR', IntToStr(XDayOfTheYear(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.DAYOFWEEK', IntToStr(XDayOfTheWeek(dt)), '');
+    SetVariable(TVarParam(Params[0]).Name + '.YESTERDAY', InttoStr(XDateTimeToUnix(XIncDay(dt, -1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.TOMORROW', InttoStr(XDateTimeToUnix(XIncDay(dt, 1))), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFWEEKDAY', XFormatDateTime('dddd', dt), '');
+    SetVariable(TVarParam(Params[0]).Name + '.NAMEOFMONTH', XFormatDateTime('mmmm', dt), '')
   end;
 
       //Params[0].Value := InttoStr(DateTimeToUnix(Now));
@@ -636,16 +654,16 @@ begin
 
   // MB - Convert string or numeric parmaters to TDateTime.
   if (p1 > 0) then
-    s := UnixToDateTime(p1)
+    s := XUnixToDateTime(p1)
   else
-    s := StrToDateTime(Params[1].Value);
+    s := XStrToDateTime(Params[1].Value);
 
   if P2 > 0 then
-    e := UnixToDateTime(p2)
+    e := XUnixToDateTime(p2)
   else
-    e := StrToDateTime(Params[2].Value);
+    e := XStrToDateTime(Params[2].Value);
 
-  diff := SecondsBetween(e, s);
+  diff := XSecondsBetween(e, s);
 
   days := diff div SecsPerDay;
   diff := diff mod SecsPerDay;
@@ -675,7 +693,7 @@ begin
       else if (Value = 'SECS') then
         Params[0].Value := IntToStr(Secs)
       else
-        Params[0].Value := FormatDateTime(Params[3].Value, e - s);
+        Params[0].Value := XFormatDateTime(Params[3].Value, XToDouble(XFromDouble(e) - XFromDouble(s)));
     end
   else
     // MB - Return the Difference between Start and End.
@@ -700,12 +718,12 @@ begin
   // CMD: dateTimeToDtr {Result} {DateTime} <Forrmat>
 
   // MB - Convert string parmaters to TDateTime.
-  t := UnixToDateTime(StrToInt64(Params[1].Value));
+  t := XUnixToDateTime(StrToInt64(Params[1].Value));
 
   if(Length(Params) > 2) then
-      Params[0].Value := FormatDateTime(Params[2].Value, t)
+      Params[0].Value := XFormatDateTime(Params[2].Value, t)
   else
-      Params[0].Value := DateTimeToStr(t);
+      Params[0].Value := XDateTimeToStr(t);
 
   Result := caNone;
 end;
@@ -772,7 +790,7 @@ begin
       //Params[1].Value := FloatToStrF(Params[0].DecValue, ffCurrency, TScript(Script).DecimalPrecision, 2);
 
       // MB - IDK if this is the best way to handle this
-      Params[1].Value := '$' + FloatToStrF(Params[0].DecValue, ffNumber, 19, 2);
+      Params[1].Value := '$' + XFloatToStrF(Params[0].DecValue, ffNumber, 19, 2);
     except on E: Exception do
       // Broadcast the exception
       raise EScriptError.Create('Invalid Currency value');
@@ -781,7 +799,7 @@ begin
   if (Params[2].Value = 'NUMBER') then // (4,567.(PRECISION))
   begin
     try
-      Params[1].Value := FloatToStrF(Params[0].DecValue, ffNumber, 19, TScript(Script).DecimalPrecision); // Unsure if the 19 sig digits is ideal
+      Params[1].Value := XFloatToStrF(Params[0].DecValue, ffNumber, 19, TScript(Script).DecimalPrecision); // Unsure if the 19 sig digits is ideal
       { Alternately
       Float1 := Params[0].DecValue;
       Params[1].Value := Format('%n', [Float1]); // This command needs Precision decimals
@@ -793,7 +811,7 @@ begin
   if (Params[2].Value = 'DATETIMETOSTR') then
   begin
     try
-      Params[1].Value := DateTimeToStr(Params[0].DecValue);
+      Params[1].Value := XDateTimeToStr(XToDouble(Params[0].DecValue)); // Extended -> TDateTime: FSTP m64
     except on E: Exception do
       // Broadcast the exception
       raise EScriptError.Create('Invalid DateTime value');
@@ -802,8 +820,8 @@ begin
   if (Params[2].Value = 'STRTODATETIME') then
   begin
     try
-      OutVar := StrToDateTime(Params[0].Value);
-      UpdateParam(Params[1], OutVar, 15);
+      OutVar := XStrToDateTime(Params[0].Value);
+      UpdateParam(Params[1], XFromDouble(OutVar), 15);
     except on E: Exception do
       raise EScriptError.Create('Invalid String value for DateTime conversion');
     end;
@@ -899,9 +917,9 @@ begin
   // CMD: getDate var
 
   if (Length(Params) = 2) then
-    Params[0].Value := FormatDateTime(Params[1].Value, Now)
+    Params[0].Value := XFormatDateTime(Params[1].Value, XNow)
   else
-    Params[0].Value := DateToStr(Now);
+    Params[0].Value := XDateToStr(XNow);
 
   Result := caNone;
 end;
@@ -1176,7 +1194,7 @@ begin
     for I := 1 to 6 do
       SetVariable(VarName + '.WARP', IntToStr(S.Warp[I]), IntToStr(I));
 
-    SetVariable(VarName + '.UPDATED', DateToStr(S.Update) + ' ' + TimeToStr(S.Update), '');
+    SetVariable(VarName + '.UPDATED', XDateToStr(S.Update) + ' ' + XTimeToStr(S.Update), '');
     SetVariable(VarName + '.PORT.NAME', S.SPort.Name, '');
 
     if (S.Figs.FigType = ftToll) then
@@ -1212,7 +1230,7 @@ begin
       SetVariable(VarName + '.PORT.ORE', IntToStr(S.SPort.ProductAmount[ptFuelOre]), '');
       SetVariable(VarName + '.PORT.ORG', IntToStr(S.SPort.ProductAmount[ptOrganics]), '');
       SetVariable(VarName + '.PORT.EQUIP', IntToStr(S.SPort.ProductAmount[ptEquipment]), '');
-      SetVariable(VarName + '.PORT.UPDATED', DateToStr(S.SPort.Update) + ' ' + TimeToStr(S.SPort.Update), '');
+      SetVariable(VarName + '.PORT.UPDATED', XDateToStr(S.SPort.Update) + ' ' + XTimeToStr(S.SPort.Update), '');
 
       if (S.SPort.BuyProduct[ptFuelOre]) then
         SetVariable(VarName + '.PORT.BUY_ORE', 'YES', '')
@@ -1513,9 +1531,9 @@ begin
         S.SPort.BuyProduct[ptEquipment] := False
     else if VarName = 'UPDATED' then
       if (pos('PORT.', UpperCase(Params[0].Value)) > 0) then
-        S.SPort.Update := StrToDateTime(Value)
+        S.SPort.Update := XStrToDateTime(Value)
       else
-        S.Update := StrToDateTime(Value);
+        S.Update := XStrToDateTime(Value);
 
       //TWXDatabase.SaveSector(S, FCurrentSectorIndex, FShipList, FTraderList, FPlanetList);
       TWXDatabase.SaveSector(S, index, nil, nil, nil);
@@ -1657,9 +1675,9 @@ begin
   // CMD: getTime var [<format>]
 
   if (Length(Params) = 2) then
-    Params[0].Value := FormatDateTime(Params[1].Value, Now)
+    Params[0].Value := XFormatDateTime(Params[1].Value, XNow)
   else
-    Params[0].Value := TimeToStr(Now);
+    Params[0].Value := XTimeToStr(XNow);
 
   Result := caNone;
 end;
@@ -1814,6 +1832,7 @@ end;
 function CmdIsEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool: Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isEqual var <value1> <value2>
   // var = 1 if <value1> = <value2> else var = 0
@@ -1823,7 +1842,9 @@ begin
   begin
     try
       // The difference must be within MaxFloatVariance to be considered equal
-      Bool := Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance;
+      F1 := Params[1].DecValue;
+      F2 := Params[2].DecValue;
+      Bool := XAbs(F1 - F2) <= MaxFloatVariance;
       Params[0].SetBool(Bool);
     except on E: EScriptError do
       // Float comparison failed,
@@ -1840,11 +1861,14 @@ end;
 function CmdIsGreater(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isGreater var <value1> <value2>
   // var = 1 if <value1> > <value2> else var = 0
 
-  Bool := ((Params[1].DecValue - MaxFloatVariance) > Params[2].DecValue);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 - MaxFloatVariance) > F2);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1853,12 +1877,15 @@ end;
 function CmdIsGreaterEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isGreaterEqual var <value1> <value2>
   // var = 1 if <value1> >= <value2> else var = 0
 
-  Bool := ((Params[1].DecValue - MaxFloatVariance) >= Params[2].DecValue)
-    or (Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 - MaxFloatVariance) >= F2)
+    or (XAbs(F1 - F2) <= MaxFloatVariance);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1867,11 +1894,14 @@ end;
 function CmdIsLesser(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isLesser var <value1> <value2>
   // var = 1 if <value1> < <value2> else var = 0
 
-  Bool := ((Params[1].DecValue + MaxFloatVariance) < Params[2].DecValue);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 + MaxFloatVariance) < F2);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1880,14 +1910,17 @@ end;
 function CmdIsLesserEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isLesserEqual var <value1> <value2>
   // var = 1 if <value1> <= <value2> else var = 0
 
   // .01 <= .0099, and MaxVariance = .005 (Precision = 2), these should evaluate equal
   //Bool := (Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance;
-  Bool := ((Params[1].DecValue + MaxFloatVariance) <= Params[2].DecValue)
-    or (Abs(Params[1].DecValue - Params[2].DecValue) <= MaxFloatVariance);
+  F1 := Params[1].DecValue;
+  F2 := Params[2].DecValue;
+  Bool := ((F1 + MaxFloatVariance) <= F2)
+    or (XAbs(F1 - F2) <= MaxFloatVariance);
   Params[0].SetBool(Bool);
 
   Result := caNone;
@@ -1896,12 +1929,15 @@ end;
 function CmdIsNotEqual(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   Bool : Boolean;
+  F1, F2 : TX80; // port: operands read left to right, as Delphi does
 begin
   // CMD: isNotEqual var <value1> <value2>
   // var = 1 if <value1> <> <value2> else var = 0
 
   try
-    Bool := Abs(Params[1].DecValue - Params[2].DecValue) > MaxFloatVariance;
+    F1 := Params[1].DecValue;
+    F2 := Params[2].DecValue;
+    Bool := XAbs(F1 - F2) > MaxFloatVariance;
     Params[0].SetBool(Bool);
   except on E: EScriptError do
     // Float comparison failed, try string comparison
@@ -1914,7 +1950,7 @@ end;
 function CmdIsNumber(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 {$HINTS OFF} // Disable 'Value assigned to F is never used'
 var
-  F : Extended;
+  F : TX80;
 begin
   try
     F := Params[1].DecValue;
@@ -2164,7 +2200,7 @@ end;
 function CmdMultiply(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: multiply var <value>
   // multiply a variable by a value
@@ -2220,7 +2256,7 @@ begin
   // add spaces to the left of a variable
 
   Pad := '';
-  for I := Length(Params[0].Value) to Trunc(Params[1].DecValue - 1) do
+  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
   begin
     if(Length(Params) = 3) then
       Pad := Pad + Params[2].Value
@@ -2242,7 +2278,7 @@ begin
   // add spaces to the right of a variable
 
   Pad := '';
-  for I := Length(Params[0].Value) to Trunc(Params[1].DecValue - 1) do
+  for I := Length(Params[0].Value) to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
   begin
     if(Length(Params) = 3) then
       Pad := Pad + Params[2].Value
@@ -2263,8 +2299,8 @@ begin
   // CMD: Center var <value> <pad>
   // add spaces to the right of a variable
 
-  j :=  Floor((Length(Params[0].Value) + 2) / 2);
-  k :=  Floor(Params[1].DecValue / 2);
+  j :=  Floor((Length(Params[0].Value) + 2) / 2); // port: native is exact here (n / 2)
+  k :=  XFloor(Params[1].DecValue / 2);
 
   Pad := '';
   for I := 0 to k - j do
@@ -2277,7 +2313,7 @@ begin
 
   S := Pad + Params[0].Value + Pad;
 
-  if(Length(S) < Params[1].DecValue) then
+  if(XFromInt64(Length(S)) < Params[1].DecValue) then
     if(Length(Params) = 3) then
       S := S + Params[2].Value
     else
@@ -2303,13 +2339,13 @@ begin
   if Length(Params[2].Value) = 1 then
     Begin
       S := '';
-      for I := 0 to Trunc(Params[1].DecValue - 1) do
+      for I := 0 to Integer(XTrunc(Params[1].DecValue - 1)) do // Delphi: low 32 bits
         S := S + Params[2].Value
     end
   else
     Begin
       C := 1;
-      for I := 0 to Trunc(Params[1].DecValue / 2 - 1) do
+      for I := 0 to Integer(XTrunc(Params[1].DecValue / 2 - 1)) do // Delphi: low 32 bits
       Begin
         L := L + Params[2].Value[C];
         R := Params[2].Value[C] + R;
@@ -2319,7 +2355,7 @@ begin
           c:= 1;
       End;
 
-      if Length(L + R) < Trunc(Params[1].DecValue) then
+      if Length(L + R) < XTrunc(Params[1].DecValue) then
         L:= L + Params[2].Value[C];
 
       S := L + R;
@@ -2503,33 +2539,33 @@ var
   F,
   Fraction,
   Point5,
-  Factor : Extended;
+  Factor : TX80;
   Precision : Integer;
   //CW : Word;
 begin
   // CMD: round var <precision>
 
   //CW := Default8087CW;
-  Set8087CW(Default8087CW);
+  XSet8087CW(XDefault8087CW); // was Set8087CW(Default8087CW)
 
   if (Length(Params) < 2) then begin
     Precision := 0;
     Factor := 1;
   end
   else begin
-    Precision := Trunc(Params[1].DecValue);
+    Precision := Integer(XTrunc(Params[1].DecValue)); // Delphi: low 32 bits
     Factor := RaiseToPower(10, Precision);
   end;
 
   F := Params[0].DecValue * Factor;
   //F := Round(F) / Factor;
-  Fraction := Frac(F);
-  Point5 := 0.5 - 1E-17; // add a little fuzz factor
+  Fraction := XFrac(F);
+  Point5 := XFromParts(QWord($FFFFFFFFFFFFFE8F), $3FFD); // 0.5 - 1E-17 as Delphi 2007 folded it (twxp.exe)
   // 1E-19
   if (Fraction >= Point5) then
-    F := (Int(F) + 1) / Factor
+    F := (XInt(F) + 1) / Factor
   else
-    F := Int(F) / Factor;
+    F := XInt(F) / Factor;
 
   UpdateParam(Params[0], F, Precision);
 
@@ -2795,11 +2831,11 @@ begin
   // EP
   LastPrecision := SetPrecision;
   SetPrecision := V1;
-  LastMultiplier := IntPower(10, SetPrecision);
+  LastMultiplier := XIntPower(10, SetPrecision);
   if SetPrecision = 0 then
     MaxFloatVariance := 0
   else
-    MaxFloatVariance := 0.5/LastMultiplier; // EP: Effectively half of the next decimal beyond Precision
+    MaxFloatVariance := XHalf/LastMultiplier; // EP: Effectively half of the next decimal beyond Precision
 
   Result := caNone;
 end;
@@ -3032,7 +3068,7 @@ end;
 function CmdSubtract(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   F1,
-  F2 : Extended;
+  F2 : TX80;
 begin
   // CMD: subtract var <value>
   // subtract a value from a variable
@@ -3293,7 +3329,7 @@ begin
     FontStyle := '';
     FontName := Params[2].Value;
     if Length(Params) > 3 then
-      FontSize := Floor(Params[3].DecValue)
+      FontSize := XFloor(Params[3].DecValue)
     else
       FontSize := 0;
 
@@ -3381,6 +3417,7 @@ begin
     raise EScriptError.Create('Unable to write to file ''' + Params[0].Value + '''');
 {$I+}
 
+  UseCRLF(F); // port: CRLF on every OS, as the original writes
   WriteLn(F, Text);
   CloseFile(F);
 
@@ -3427,6 +3464,7 @@ begin
     raise EScriptError.Create('Unable to write to file ''' + Params[0].Value + '''');
 {$I+}
 
+  UseCRLF(F); // port: CRLF on every OS, as the original writes
   WriteLn(F, Text);
   CloseFile(F);
 
@@ -3768,7 +3806,7 @@ begin
         break;
   end;
   until S = '0';
-  Data.Sort;
+  SortStringsDelphi(Data); // was Data.Sort (FPC: random pivot)
 
   Params[1].Value := IntToStr(Data.Count);
   TVarParam(Params[1]).SetArrayFromStrings(Data);
@@ -3861,10 +3899,14 @@ begin
   // CMD: moduals var <value>
   // Get the remainder from variable divided by a value
 
-  F2 := floor(Params[1].DecValue);
+  F2 := XFloor(Params[1].DecValue);
   if (F2 = 0) then
     raise EScriptError.Create('Division by zero');
-  F1 := floor(Params[0].DecValue);
+  F1 := XFloor(Params[0].DecValue);
+  // port: IDIV faults on Low(Integer) mod -1 in the original (an "unknown" run-time error); not
+  // every target traps it
+  if (F1 = Low(Integer)) and (F2 = -1) then
+    raise EIntOverflow.Create('Integer overflow');
   UpdateParam(Params[0], F1 mod F2, TScript(Script).DecimalPrecision);
 
   Result := caNone;
@@ -4390,7 +4432,7 @@ begin
       //Params[0].Value := FormatDateTime('hh:nn:ss', Time - TTimerItem(TWXTimers[I]).Time);
       QueryPerformanceFrequency(Frequency);
       QueryPerformanceCounter(EndTime);
-      Params[0].DecValue :=  ((EndTime - TTimerItem(TWXTimers[I]).StartTime) / Frequency) * 1000;
+      Params[0].DecValue :=  ((XFromInt64(EndTime - TTimerItem(TWXTimers[I]).StartTime) / XFromInt64(Frequency)) * 1000);
       TTimerItem(TWXTimers[I]).Destroy;
       TWXTimers.Delete(I);
       break;
@@ -4739,7 +4781,7 @@ end;
 
 function SCDate(Indexes : TStringArray) : string;
 begin
-  Result := DateToStr(Now);
+  Result := XDateToStr(XNow);
 end;
 
 function SCFalse(Indexes : TStringArray) : string;
@@ -4981,7 +5023,7 @@ begin
   ConvertToNumber(Indexes[0], SectIndex);
   CheckSector(SectIndex);
 
-  Result := DateTimeToStr(TWXDatabase.Sectors[SectIndex].SPort.UpDate);
+  Result := XDateTimeToStr(TWXDatabase.Sectors[SectIndex].SPort.UpDate);
 end;
 
 function SCRawPacket(Indexes : TStringArray) : string;
@@ -5359,7 +5401,7 @@ begin
   ConvertToNumber(Indexes[0], SectIndex);
   CheckSector(SectIndex);
 
-  Result := DateTimeToStr(TWXDatabase.Sectors[SectIndex].Update);
+  Result := XDateTimeToStr(TWXDatabase.Sectors[SectIndex].Update);
 end;
 
 function SCSector_WarpCount(Indexes : TStringArray) : string;
@@ -5449,7 +5491,7 @@ end;
 
 function SCTime(Indexes : TStringArray) : string;
 begin
-  Result := TimeToStr(Now);
+  Result := XTimeToStr(XNow);
 end;
 
 function SCTrue(Indexes : TStringArray) : string;
@@ -5622,7 +5664,7 @@ end;
 
 function SCCurrentUpdated(Indexes : TStringArray) : string;
 begin
-  Result := DateTimeToStr(TWXExtractor.CurrentUpdated)
+  Result := XDateTimeToStr(TWXExtractor.CurrentUpdated)
 end;
 
 function SCCurrentAnsiQuickStats(Indexes : TStringArray) : string;
@@ -6072,6 +6114,8 @@ end;
 
 initialization
   SetRoundMode(rmDown); // EP - We want all floats rounded down (truncated).
+  XSetRoundMode(xrDown); // port: the same for the emulated x87 that runs script decimals
+  XWallClock := @Now; // port: CurrentYear in StrToDateTime from the wall clock core reads
 
 finalization
   LastReadStrings.Free;

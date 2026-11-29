@@ -211,7 +211,7 @@ jobs:
           mkdir -p out
           make -f build.mk NATIVE=1 all 2>&1 | tee out/ci-build.log
       - name: Test (every stage runs, results are judged by ci/report.py)
-        run: make -i -f build.mk NATIVE=1 test 2>&1 | tee out/ci-test.log
+        run: make -i -f build.mk NATIVE=1 SHA256SUM='shasum -a 256' test 2>&1 | tee out/ci-test.log
       - name: Report
         if: always()
         run: |

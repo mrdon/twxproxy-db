@@ -60,7 +60,11 @@ const
   OP_NONE = #0;
 
 type
-  EScriptError = class(Exception);
+  // port: ScriptRef declares an EScriptError too. Delphi's `on E: EScriptError` matches an
+  // exception class by name as well as by identity, so the original catches either one in every
+  // handler (oracle: isEqual/isNotEqual fall back to a string compare when GetDecValue raises
+  // ScriptRef's); FPC matches by identity only, so the two are made one class.
+  EScriptError = ScriptRef.EScriptError; // was class(Exception)
 
   TScriptFileHeader = record // header at top of compiled script file
     ProgramName : string[10];
@@ -189,7 +193,8 @@ uses
 {$ENDIF}
   Ansi,
   Encryptor,
-  TWXFiles;
+  TWXFiles,
+  TWXExtended;
 
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
 type
@@ -798,7 +803,7 @@ var
   ID         : Integer;
   Found      : Boolean;
   CodeWord   : Word;
-  DecValue   : Extended;
+  DecValue   : TX80; // was Extended
 begin
   PType := 0;
 
@@ -884,7 +889,7 @@ begin
         NewVar := TVarParam.Create;
         NewVar.Name := Value;
         // EP - See if it could be a number
-        if TextToFloatDelphi(PChar(Value), DecValue) then // was SysUtils.TextToFloat
+        if XTextToFloat(PChar(Value), DecValue) then // was TextToFloat(PChar(Value), DecValue, fvExtended)
           NewVar.DecValue := DecValue;
 
         ID := FParamList.Add(NewVar);

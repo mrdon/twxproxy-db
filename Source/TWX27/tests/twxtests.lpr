@@ -11,7 +11,11 @@ uses
   TestCompilerStrings,
   TestLayouts,
   TestPersistence,
-  TestScriptTraps;
+  TestScriptTraps,
+  TestTWXExtended,
+  TestEventLoop,
+  TestTWXNet,
+  TestTelnet;
 
 var
   App: TTestRunner;

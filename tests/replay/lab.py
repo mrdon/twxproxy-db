@@ -21,7 +21,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO / 'tests' / 'replay' / 'compose.replay.yaml'
 PROJECT = os.environ.get('REPLAY_PROJECT', 'twxreplay')
-OUT = REPO / 'out' / 'replay-dryrun'
+OUT = Path(os.environ.get('REPLAY_OUT') or (REPO / 'out' / 'replay')).resolve()   # scratch: recordings, runs, arm file (must be under the repo: it is mounted at /work)
+PIN_IMAGE = 'twx/twx-original-pinned'
 ARM_NAME = 'arm.json' if PROJECT == 'twxreplay' else 'arm-%s.json' % PROJECT   # one arm file per lab project
 ARM = OUT / ARM_NAME
 
@@ -45,19 +46,22 @@ def compose(*args, env=None, check=True, capture=False, input=None, timeout=None
 def _gs_env(mode):
     if mode == 'record':
         return {'GS_SCRIPT': 'tap.py',
-                'GS_ARGS': '--listen 0.0.0.0:23 --target twgs:23 --arm /work/out/replay-dryrun/' + ARM_NAME + ' '
-                           '--out-dir /work/out/replay-dryrun/rec'}
+                'GS_ARGS': '--listen 0.0.0.0:23 --target twgs:23 --arm %s --out-dir %s' % (cpath(OUT / ARM_NAME), cpath(OUT / 'rec'))}
     return {'GS_SCRIPT': 'fake_server.py',
-            'GS_ARGS': '--listen 0.0.0.0:23 --arm /work/out/replay-dryrun/' + ARM_NAME}
+            'GS_ARGS': '--listen 0.0.0.0:23 --arm ' + cpath(OUT / ARM_NAME)}
 
 
 _ENV = {}
 
 
 def up(mode: str, env=None):
-    """mode 'record' (twgs + tap) or 'replay' (fake server). Recreates gameserver + oracle."""
+    """mode 'record' (twgs + tap) or 'replay' (fake server). Recreates gameserver + oracle.
+
+    The oracle image is twx/twx-original-pinned; the clock is pinned only when env has REPLAY_FAKETIME
+    (replays pass it, recording leaves the oracle on the real clock)."""
     OUT.mkdir(parents=True, exist_ok=True)
     _ENV.clear()
+    _ENV['ORACLE_IMAGE'] = PIN_IMAGE
     _ENV.update(_gs_env(mode))
     _ENV.update(env or {})
     args = ['--profile', 'record'] if mode == 'record' else []
@@ -86,20 +90,16 @@ def oracle_restart(recreate=False, timeout=180) -> float:
     raise RuntimeError('oracle did not become ready')
 
 
-T6_SCRIPTS = {
-    'ls_CLV': 'corpus/scripts/twxs27/ls_CLV.ts',
-    'dny_quicklogs': 'corpus/scripts/twxs27/dny_quicklogs.ts',
-    'ls_Ports': 'corpus/scripts/twxs27/ls_Ports.ts',
-    'EP_ansi': 'corpus/scripts/twxs27/EP_ansi.ts',
-}
-
-
-def stage_scripts(names=None):
-    """Copy the T6 shipped scripts into the oracle's Scripts dir (they are not in the MSI's set)."""
-    for n, rel in T6_SCRIPTS.items():
-        if names is None or n in names:
-            subprocess.run(['docker', 'cp', str(REPO / rel), '%s-oracle-1:/wine/drive_c/TWX27/Scripts/%s.ts' % (PROJECT, n)],
-                           check=True, stdout=subprocess.DEVNULL)
+def stage_scripts(paths=None):
+    """Copy scripts (repo-relative paths under corpus/scripts/) into the oracle's Scripts dir
+    (the shipped T6 scripts are not in the MSI's set). paths=None stages every script of sessions.SESSIONS."""
+    if paths is None:
+        import sessions
+        paths = sessions.all_scripts()
+    for rel in paths:
+        name = Path(rel).name
+        subprocess.run(['docker', 'cp', str(REPO / rel), '%s-oracle-1:/wine/drive_c/TWX27/Scripts/%s' % (PROJECT, name)],
+                       check=True, stdout=subprocess.DEVNULL)
 
 
 def runner(cmd, check=True, capture=False, timeout=None):
@@ -129,9 +129,9 @@ def cpath(p) -> str:
     return '/work/' + os.path.relpath(p, REPO)
 
 
-def replay_once(name, rec_dir, outdir, policy='coalesce', gap_ms=0.0, inject=None, restart=True,
-                recreate=False, xdb=True, extra_drive=()):
-    """One full replay of rec_dir/name.{srv,term}.jsonl through the oracle. Returns dict of results."""
+def replay_once(srv, term, outdir, policy='coalesce', gap_ms=0.0, inject=None, restart=True,
+                recreate=False, xdb=True, extra_drive=(), scripts=None):
+    """One full replay of the recording (srv = .srv.jsonl, term = .term.jsonl) through the oracle. Returns dict of results."""
     outdir = Path(outdir)
     if outdir.exists():
         shutil.rmtree(outdir, ignore_errors=True)
@@ -139,10 +139,10 @@ def replay_once(name, rec_dir, outdir, policy='coalesce', gap_ms=0.0, inject=Non
     t0 = time.time()
     if restart:
         oracle_restart(recreate=recreate)
-    stage_scripts()
+    stage_scripts(scripts)
     t_ready = time.time() - t0
-    arm(recording=cpath(Path(rec_dir) / (name + '.srv.jsonl')), out=cpath(outdir), policy=policy, gap_ms=gap_ms)
-    cmd = ['python3', '-u', 'tests/replay/drive.py', '--keys', cpath(Path(rec_dir) / (name + '.term.jsonl')),
+    arm(recording=cpath(srv), out=cpath(outdir), policy=policy, gap_ms=gap_ms)
+    cmd = ['python3', '-u', 'tests/replay/drive.py', '--keys', cpath(term),
            '--out', cpath(outdir), *extra_drive]
     if inject:
         (outdir / 'inject.json').write_text(json.dumps(inject))

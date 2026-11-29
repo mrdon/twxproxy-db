@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Compare the runs of one study (out/replay-dryrun/runs/<tag>/run-NN) stream by stream.
+"""Compare the runs of one study (out/replay/runs/<tag>/run-NN) stream by stream.
 
   compare_runs.py RUNS_DIR [--streams term.recv.raw p2s.raw ...] [--max-diffs 12] [--json OUT]
+                  [--expected DIR] [--mask]
+
+Exit status: 0 only if every run is byte-identical (to the other runs, or with --expected to the files in DIR:
+term.recv.raw p2s.raw test.xdb proxy.log script-list.txt var-dump.txt), every run has the same streams, and every
+run's fake-result.json / drive-result.json say "ok". 1 on any difference or missing stream, 2 if there are no runs.
 
 For each stream: how many runs are byte-identical to the most common version, and every
 distinct difference (byte ranges vs. the reference run, with context), classified. For the
@@ -129,18 +134,41 @@ def group_field_diffs(diffs):
     return c, ex
 
 
+EXPECTED_NAME = {'term.recv.raw': 'term.recv.raw', 'p2s.raw': 'p2s.raw', 'oracle-data/data/test.xdb': 'test.xdb',
+                 'oracle-data/logs/*.log': 'proxy.log', 'script-list.txt': 'script-list.txt', 'var-dump.txt': 'var-dump.txt'}
+
+
+def load_expected(d):
+    return {f.name: f.read_bytes() for f in Path(d).iterdir() if f.is_file()}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('runs')
-    ap.add_argument('--streams', nargs='*', default=STREAMS)
+    ap.add_argument('--streams', nargs='*', default=None)
     ap.add_argument('--max-diffs', type=int, default=10)
     ap.add_argument('--mask', action='store_true', help='apply normalize.py masks (option B) before comparing')
     ap.add_argument('--json')
+    ap.add_argument('--expected', help='directory with the expected files: every run must equal them byte for byte')
     a = ap.parse_args()
     runs = sorted(p for p in Path(a.runs).glob('run-*') if p.is_dir())
     report = {'runs': len(runs), 'streams': {}}
     print('%d runs in %s' % (len(runs), a.runs))
-    for s in a.streams:
+    failures = []
+    if not runs:
+        print('FAIL: no runs found')
+        sys.exit(2)
+    for r in runs:                       # the replay itself must have gone well in every run
+        for fn, what in (('fake-result.json', 'fake server'), ('drive-result.json', 'terminal driver')):
+            f = r / fn
+            if not f.exists():
+                failures.append('%s: no %s' % (r.name, fn))
+            else:
+                st = json.loads(f.read_text()).get('status')
+                if st != 'ok':
+                    failures.append('%s: %s status %r (see %s)' % (r.name, what, st, f))
+    expected = load_expected(a.expected) if a.expected else None
+    for s in (a.streams or (list(EXPECTED_NAME) if a.expected else STREAMS)):
         data = {}
         for r in runs:
             f = r / s
@@ -149,15 +177,34 @@ def main():
                 f = hits[0] if hits else f
             if f.exists():
                 data[r.name] = normalize.norm_for(s)(f.read_bytes()) if a.mask else f.read_bytes()
+        exp_name = EXPECTED_NAME.get(s)
+        if expected is not None and (exp_name in expected) != bool(data):
+            failures.append('%s: %s' % (s, 'expected file exists but no run produced it' if exp_name in expected
+                                        else 'runs produced it but there is no expected file'))
         if not data:
             continue
+        if len(data) != len(runs):
+            failures.append('%s: only %d of %d runs have it' % (s, len(data), len(runs)))
         groups = defaultdict(list)
         for name, b in data.items():
             groups[sha(b)].append(name)
         modal = max(groups.items(), key=lambda kv: len(kv[1]))
         ref = data[modal[1][0]]
-        print('\n== %s%s: %d/%d runs byte-identical (modal sha %s, %d bytes); %d distinct versions' % (
-            s, ' (masked)' if a.mask else '', len(modal[1]), len(data), modal[0], len(ref), len(groups)))
+        if len(groups) > 1:
+            failures.append('%s: runs differ from each other (%d distinct versions)' % (s, len(groups)))
+        if expected is not None and exp_name in expected:
+            exp = expected[exp_name]
+            if a.mask:
+                exp = normalize.norm_for(s)(exp)
+            ref = exp
+            modal = (sha(exp), [n for n, b in data.items() if b == exp])
+            bad = [n for n, b in data.items() if b != exp]
+            if bad:
+                failures.append('%s: %d of %d runs differ from the expected file (%s)' % (s, len(bad), len(data), ', '.join(bad[:3])))
+        print('\n== %s%s: %d/%d runs byte-identical to %s (sha %s, %d bytes); %d distinct versions among the runs' % (
+            s, ' (masked)' if a.mask else '', len(modal[1]), len(data),
+            'the expected file' if (expected is not None and exp_name in expected) else 'the most common version',
+            modal[0], len(ref), len(groups)))
         entry = {'identical': len(modal[1]), 'total': len(data), 'distinct': len(groups), 'size': len(ref), 'diffs': []}
         sigs = Counter()
         sample = {}
@@ -185,6 +232,12 @@ def main():
         report['streams'][s] = entry
     if a.json:
         Path(a.json).write_text(json.dumps(report, indent=1))
+    if failures:
+        print('\nFAIL (%d problem%s):' % (len(failures), '' if len(failures) == 1 else 's'))
+        for f in failures:
+            print('  -', f)
+        sys.exit(1)
+    print('\nOK: %d runs, all streams byte-identical%s' % (len(runs), ' to the expected files' if expected is not None else ''))
 
 
 if __name__ == '__main__':

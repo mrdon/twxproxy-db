@@ -30,6 +30,7 @@ TARGETS := linux-x86_64 win64
 #   macOS arm64 -> darwin-aarch64, macOS Intel -> darwin-x86_64, Linux -> linux-x86_64,
 #   Windows (fpc is the win32 driver there) -> win64 via -Px86_64.
 PY ?= python3
+SHA256SUM ?= sha256sum   # macOS: SHA256SUM='shasum -a 256'
 ifdef NATIVE
 HOST_OS  := $(shell $(FPC) -iTO)
 HOST_CPU := $(shell $(FPC) -iTP)
@@ -49,7 +50,7 @@ endif
 # ScriptCmd shim wins over core/ScriptCmd.pas), then the -Fu paths in the order given, then the
 # fpc.cfg defaults. core/ before the FCL means the local `Process` unit can never be shadowed by
 # FCL's `process`.
-CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core
+CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 
 .PHONY: all twxc full test check lint clean
 all: twxc full
@@ -114,7 +115,7 @@ TB := $(OUT)/bin/$(TEST_T)
 
 TX := $(EXE_$(TEST_T))
 
-test: lint $(TEST_BIN) $(TB)/twxc$(TX) $(TB)/twxc-full$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
+test: lint lnet-check $(TEST_BIN) $(TB)/twxc$(TX) $(TB)/twxc-full$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
 
 # the run half of `test`, on binaries that are already built (CI runs it on the cross-built win64 ones)
 check:
@@ -124,6 +125,25 @@ check:
 	$(TB)/twxpd$(TX) --version
 	$(TB)/twxpd$(TX) --selftest
 	$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2
+
+# lNet (Source/TWX27/third_party/lnet, pinned in its UPSTREAM file): offline checksum of the
+# vendored files; lnet-verify-upstream also byte-compares them with a fresh clone of the pinned
+# upstream commit (needs network and git)
+LNET := $(SRC)/third_party/lnet
+.PHONY: lnet-check lnet-verify-upstream test-replay-port
+lnet-check:
+	cd $(LNET) && $(SHA256SUM) --quiet -c SHA256SUMS
+
+lnet-verify-upstream: lnet-check
+	git clone -q https://github.com/almindor/lnet out/lnet-upstream-$$$$ && \
+	  git -C out/lnet-upstream-$$$$ checkout -q $$(sed -n 's/^commit=//p' $(LNET)/UPSTREAM) && \
+	  for f in $$(sed -n 's/^files=//p' $(LNET)/UPSTREAM); do cmp $(LNET)/$$f out/lnet-upstream-$$$$/lib/$$f || exit 1; done && \
+	  echo "lnet: vendored files equal the pinned upstream commit (clone left in out/lnet-upstream-$$$$)"
+
+# T3/T5/T6 through the port (twxpd) against fixtures/golden/replay. HOST side: it needs the docker
+# CLI (one twx/toolchain or twx/wine-base container per replay); run after `make build`.
+test-replay-port:
+	python3 tests/replay/port_lab.py run --target linux --target win64
 
 lint:
 	$(PY) tests/lint/lint_core.py --baseline tests/lint/baseline.json

@@ -15,9 +15,9 @@ import lab  # noqa: E402
 lab._ENV.update(lab._gs_env('replay'))
 rec = lab.OUT / 'rec'
 base = lab.OUT / 'runs' / 'leak'
-r0 = lab.replay_once('sess-new', rec, base / 'fresh', restart=True)
+r0 = lab.replay_once(rec / 'sess-new.srv.jsonl', rec / 'sess-new.term.jsonl', base / 'fresh', restart=True)
 print('fresh :', r0['fake']['status'], r0['drive']['status'])
-r1 = lab.replay_once('sess-new', rec, base / 'second', restart=False)
+r1 = lab.replay_once(rec / 'sess-new.srv.jsonl', rec / 'sess-new.term.jsonl', base / 'second', restart=False)
 print('second:', r1['fake']['status'], r1['drive']['status'], r1['drive'].get('error', '')[:300])
 
 SNIP = r'''

@@ -1,0 +1,45 @@
+{
+ "38": [
+  {
+   "send": "$",
+   "expect": "Main> ",
+   "timeout": 10
+  },
+  {
+   "send": "s",
+   "expect": "Script> ",
+   "timeout": 10
+  },
+  {
+   "send": "i",
+   "expect": "Script> ",
+   "timeout": 10,
+   "capture": "script-list"
+  },
+  {
+   "send": "v",
+   "expect": "blank to list them all\\)\\s*> ",
+   "timeout": 10
+  },
+  {
+   "send": "\r",
+   "expect": "Variable Dump Complete\\.",
+   "timeout": 240,
+   "capture": "var-dump"
+  },
+  {
+   "expect": "Script> ",
+   "timeout": 10
+  },
+  {
+   "send": "q",
+   "expect": "Main> ",
+   "timeout": 10
+  },
+  {
+   "send": "q",
+   "expect": "Command \\[TL=",
+   "timeout": 10
+  }
+ ]
+}

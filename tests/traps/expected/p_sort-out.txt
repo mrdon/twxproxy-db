@@ -1,0 +1,294 @@
+alnum 1: 49
+alnum 2: 49
+alnum 3: 49
+alnum 4: 49
+alnum 5: 49
+alnum 6: 49
+alnum 7: 49
+alnum 8: 49 48
+alnum 9: 49 49 99 49
+alnum 10: 49 50
+alnum 11: 49 50
+alnum 12: 49 50 98 66
+alnum 13: 49 98 50
+alnum 14: 49 99
+alnum 15: 49 99 98
+alnum 16: 49 67 67
+alnum 17: 50
+alnum 18: 50
+alnum 19: 50
+alnum 20: 50
+alnum 21: 50
+alnum 22: 50
+alnum 23: 50
+alnum 24: 50 50 49
+alnum 25: 50 50 97
+alnum 26: 50 50 98 49
+alnum 27: 50 50 67 67
+alnum 28: 50 99
+alnum 29: 50 99 49 65
+alnum 30: 50 67 50 97
+alnum 31: 50 99 65
+alnum 32: 97
+alnum 33: 97
+alnum 34: 65
+alnum 35: 65
+alnum 36: 97
+alnum 37: 97
+alnum 38: 65 49
+alnum 39: 65 49
+alnum 40: 97 49
+alnum 41: 97 49
+alnum 42: 97 49 48
+alnum 43: 97 49 50
+alnum 44: 97 49 65
+alnum 45: 97 49 65
+alnum 46: 97 49 97
+alnum 47: 65 49 98 97
+alnum 48: 65 49 67 50
+alnum 49: 97 50
+alnum 50: 97 50
+alnum 51: 97 50
+alnum 52: 65 65 49 66
+alnum 53: 65 65 50
+alnum 54: 65 97 97 49
+alnum 55: 65 66
+alnum 56: 97 66
+alnum 57: 65 66
+alnum 58: 97 98
+alnum 59: 65 66
+alnum 60: 65 66
+alnum 61: 65 98
+alnum 62: 97 66
+alnum 63: 65 98
+alnum 64: 65 98 66
+alnum 65: 65 66 99 98
+alnum 66: 65 99
+alnum 67: 65 67
+alnum 68: 97 99 50 50
+alnum 69: 65 99 65
+alnum 70: 65 99 98 99
+alnum 71: 66
+alnum 72: 66
+alnum 73: 66
+alnum 74: 66
+alnum 75: 66
+alnum 76: 98
+alnum 77: 66
+alnum 78: 98
+alnum 79: 98
+alnum 80: 66
+alnum 81: 98 49
+alnum 82: 98 49
+alnum 83: 98 49 50
+alnum 84: 98 49 50 49
+alnum 85: 66 49 50 99
+alnum 86: 66 49 97 50
+alnum 87: 66 49 97 67
+alnum 88: 98 49 99
+alnum 89: 66 50
+alnum 90: 66 50 98
+alnum 91: 98 65
+alnum 92: 66 65
+alnum 93: 98 97
+alnum 94: 98 65 66
+alnum 95: 66 97 66
+alnum 96: 66 65 98 67
+alnum 97: 98 66
+alnum 98: 66 98
+alnum 99: 98 98 49 99
+alnum 100: 98 66 97
+alnum 101: 66 66 97
+alnum 102: 66 98 66 50
+alnum 103: 66 66 99
+alnum 104: 98 99
+alnum 105: 98 67 65 50
+alnum 106: 98 67 65 67
+alnum 107: 66 99 67 99
+alnum 108: 67
+alnum 109: 67
+alnum 110: 99
+alnum 111: 67
+alnum 112: 99
+alnum 113: 67
+alnum 114: 67
+alnum 115: 67
+alnum 116: 67
+alnum 117: 99
+alnum 118: 67
+alnum 119: 99 49 49 49
+alnum 120: 67 49 50
+alnum 121: 67 50
+alnum 122: 99 50
+alnum 123: 67 65 67
+alnum 124: 67 65 67
+alnum 125: 67 98
+alnum 126: 67 66 98 67
+alnum 127: 67 99 49
+alnum 128: 67 67 49
+alnum 129: 99 99 49 97
+alnum 130: 67 67 97
+alnum 131: 67 67 97
+alnum 132: 99 99 66
+alnum 133: 67 99 99 65
+alnum 134: 99 111 79 112
+alnum 135: 99 111 111 112
+alnum 136: 67 79 79 80
+alnum 137: 100
+alnum 138: 69
+alnum 139: 101
+alnum 140: 102
+alnum 141: 109
+alnum 142: 111
+alnum 143: 79
+alnum 144: 83
+alnum 145: 115 115
+alnum 146: 83 83
+alnum 147: 116 104
+alnum 148: 120 121
+alnum 149: 121
+alnum 150: 90
+alnum 151: 122
+alnum 152: 122 122
+case128 up=128 low=128
+case129 up=129 low=129
+case130 up=130 low=130
+case131 up=131 low=131
+case132 up=132 low=132
+case133 up=133 low=133
+case134 up=134 low=134
+case135 up=135 low=135
+case136 up=136 low=136
+case137 up=137 low=137
+case138 up=138 low=138
+case139 up=139 low=139
+case140 up=140 low=140
+case141 up=141 low=141
+case142 up=142 low=142
+case143 up=143 low=143
+case144 up=144 low=144
+case145 up=145 low=145
+case146 up=146 low=146
+case147 up=147 low=147
+case148 up=148 low=148
+case149 up=149 low=149
+case150 up=150 low=150
+case151 up=151 low=151
+case152 up=152 low=152
+case153 up=153 low=153
+case154 up=154 low=154
+case155 up=155 low=155
+case156 up=156 low=156
+case157 up=157 low=157
+case158 up=158 low=158
+case159 up=159 low=159
+case160 up=160 low=160
+case161 up=161 low=161
+case162 up=162 low=162
+case163 up=163 low=163
+case164 up=164 low=164
+case165 up=165 low=165
+case166 up=166 low=166
+case167 up=167 low=167
+case168 up=168 low=168
+case169 up=169 low=169
+case170 up=170 low=170
+case171 up=171 low=171
+case172 up=172 low=172
+case173 up=173 low=173
+case174 up=174 low=174
+case175 up=175 low=175
+case176 up=176 low=176
+case177 up=177 low=177
+case178 up=178 low=178
+case179 up=179 low=179
+case180 up=180 low=180
+case181 up=181 low=181
+case182 up=182 low=182
+case183 up=183 low=183
+case184 up=184 low=184
+case185 up=185 low=185
+case186 up=186 low=186
+case187 up=187 low=187
+case188 up=188 low=188
+case189 up=189 low=189
+case190 up=190 low=190
+case191 up=191 low=191
+case192 up=192 low=192
+case193 up=193 low=193
+case194 up=194 low=194
+case195 up=195 low=195
+case196 up=196 low=196
+case197 up=197 low=197
+case198 up=198 low=198
+case199 up=199 low=199
+case200 up=200 low=200
+case201 up=201 low=201
+case202 up=202 low=202
+case203 up=203 low=203
+case204 up=204 low=204
+case205 up=205 low=205
+case206 up=206 low=206
+case207 up=207 low=207
+case208 up=208 low=208
+case209 up=209 low=209
+case210 up=210 low=210
+case211 up=211 low=211
+case212 up=212 low=212
+case213 up=213 low=213
+case214 up=214 low=214
+case215 up=215 low=215
+case216 up=216 low=216
+case217 up=217 low=217
+case218 up=218 low=218
+case219 up=219 low=219
+case220 up=220 low=220
+case221 up=221 low=221
+case222 up=222 low=222
+case223 up=223 low=223
+case224 up=224 low=224
+case225 up=225 low=225
+case226 up=226 low=226
+case227 up=227 low=227
+case228 up=228 low=228
+case229 up=229 low=229
+case230 up=230 low=230
+case231 up=231 low=231
+case232 up=232 low=232
+case233 up=233 low=233
+case234 up=234 low=234
+case235 up=235 low=235
+case236 up=236 low=236
+case237 up=237 low=237
+case238 up=238 low=238
+case239 up=239 low=239
+case240 up=240 low=240
+case241 up=241 low=241
+case242 up=242 low=242
+case243 up=243 low=243
+case244 up=244 low=244
+case245 up=245 low=245
+case246 up=246 low=246
+case247 up=247 low=247
+case248 up=248 low=248
+case249 up=249 low=249
+case250 up=250 low=250
+case251 up=251 low=251
+case252 up=252 low=252
+case253 up=253 low=253
+case254 up=254 low=254
+case255 up=255 low=255
+case97 up=65 low=97
+case90 up=90 low=122
+repl 233 201: len=3
+repl 201 233: len=3
+repl 255 159: len=3
+repl 154 138: len=3
+repl 156 140: len=3
+repl 223 83: len=4
+repl 230 198: len=3
+repl 181 77: len=3
+repl 97 65: len=3
+repl 254 222: len=3
+repl 240 208: len=3
+done

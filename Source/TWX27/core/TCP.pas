@@ -52,6 +52,8 @@ type
     TFunc = (None, IAC, Op, Sub, Command, Done); // EP - Set here to persist between receives
   private
     FOptionSent : array[0..255] of Boolean;
+  protected
+    // port: protected (was private) so the unit tests can drive it
     function ProcessTelnet(S : string; Socket : TCustomWinSocket) : string;
   end;
 

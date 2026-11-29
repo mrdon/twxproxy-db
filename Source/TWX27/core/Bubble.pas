@@ -312,6 +312,7 @@ begin
     WriteBubbles(False)
   else
   begin
+    UseCRLF(F); // port: CRLF on every OS, as the original writes
     ExportBubbles(F);
     CloseFile(F);
   end;
@@ -323,6 +324,7 @@ end;
 
 procedure TModBubble.ExportBubbles(var F : TextFile);
 begin
+  UseCRLF(F); // port: CRLF on every OS, as the original writes (the caller opened F)
   FTargetFile := @F;
   WriteBubbles(True);
 end;

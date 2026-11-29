@@ -1,0 +1,386 @@
+{ TWXNet (ScktComp on lNet) over loopback, driven by the headless event loop. }
+unit TestTWXNet;
+
+interface
+
+uses
+  SysUtils,
+  Classes,
+  fpcunit,
+  testregistry,
+  TWXEvents,
+  TWXNet;
+
+type
+  TTestTWXNet = class(TTestCase)
+  private
+    FLoop: THeadlessEventLoop;
+    FServer: TServerSocket;
+    FClient: TClientSocket;
+    FLog: TStringList;
+    FPort: Integer;
+    FServerGot, FClientGot: string;
+    FCloseOnRead: Boolean;
+    FFreeClientOnError: Boolean;
+    FLastError: Integer;
+    FWrites: Integer;
+    procedure SrvConnect(Sender: TObject; Socket: TCustomWinSocket);
+    procedure SrvDisconnect(Sender: TObject; Socket: TCustomWinSocket);
+    procedure SrvRead(Sender: TObject; Socket: TCustomWinSocket);
+    procedure SrvError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+    procedure CliConnect(Sender: TObject; Socket: TCustomWinSocket);
+    procedure CliDisconnect(Sender: TObject; Socket: TCustomWinSocket);
+    procedure CliRead(Sender: TObject; Socket: TCustomWinSocket);
+    procedure CliWrite(Sender: TObject; Socket: TCustomWinSocket);
+    procedure CliError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+    function Pump(const UntilText: string; Ms: Integer = 3000): Boolean;
+    procedure StartServer;
+    procedure StartClient(const Host: string; Port: Integer);
+  protected
+    procedure SetUp; override;
+    procedure TearDown; override;
+  published
+    procedure TestListenAcceptOrder;
+    procedure TestSendReceiveBothWays;
+    procedure TestOpenReturnsBeforeConnect;
+    procedure TestPeerCloseFiresDisconnectAfterData;
+    procedure TestCloseInsideOwnReadHandler;
+    procedure TestServerConnectionFreedDeferred;
+    procedure TestPartialSendAndOnWrite;
+    procedure TestConnectRefused;
+    procedure TestLookupFailure;
+    procedure TestFreeClientInsideErrorHandler;
+    procedure TestBindFailureRaises;
+    procedure TestNotConnectedSendsReturnZero;
+  end;
+
+implementation
+
+uses
+  TWXPlat;
+
+var
+  NextPort: Integer = 0;
+
+procedure TTestTWXNet.SetUp;
+begin
+  if (NextPort = 0) then
+    NextPort := 20000 + (GetProcessID mod 20000);
+  Inc(NextPort);
+  FPort := NextPort;
+  FLoop := THeadlessEventLoop.Create;
+  SetHeadlessEventLoop(FLoop);
+  FLog := TStringList.Create;
+  FServerGot := '';
+  FClientGot := '';
+  FCloseOnRead := FALSE;
+  FFreeClientOnError := FALSE;
+  FLastError := 0;
+  FWrites := 0;
+end;
+
+procedure TTestTWXNet.TearDown;
+begin
+  FreeAndNil(FClient);
+  FreeAndNil(FServer);
+  // let deferred frees run
+  FLoop.RunOnce(0);
+  FLog.Free;
+  SetHeadlessEventLoop(THeadlessEventLoop.Create);
+  FLoop := nil;
+end;
+
+procedure TTestTWXNet.SrvConnect(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FLog.Add('srv-connect ' + Socket.RemoteAddress + ' n=' + IntToStr(FServer.Socket.ActiveConnections));
+end;
+
+procedure TTestTWXNet.SrvDisconnect(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FLog.Add('srv-disconnect n=' + IntToStr(FServer.Socket.ActiveConnections));
+end;
+
+procedure TTestTWXNet.SrvRead(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FServerGot := FServerGot + Socket.ReceiveText;
+  FLog.Add('srv-read');
+  if FCloseOnRead then
+  begin
+    Socket.Close;
+    FLog.Add('after-close connected=' + BoolToStr(Socket.Connected, TRUE) + ' send=' + IntToStr(Socket.SendText('x')));
+  end;
+end;
+
+procedure TTestTWXNet.SrvError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  FLog.Add('srv-error ' + IntToStr(Ord(ErrorEvent)) + ' ' + IntToStr(ErrorCode));
+  ErrorCode := 0;
+end;
+
+procedure TTestTWXNet.CliConnect(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FLog.Add('cli-connect active=' + BoolToStr(FClient.Active, TRUE));
+end;
+
+procedure TTestTWXNet.CliDisconnect(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  FLog.Add('cli-disconnect active=' + BoolToStr(FClient.Active, TRUE));
+end;
+
+procedure TTestTWXNet.CliRead(Sender: TObject; Socket: TCustomWinSocket);
+var
+  Buf: array[0..255] of Char;
+  N: Integer;
+  S: string;
+begin
+  // TCP.pas tcpClientOnRead: ReceiveBuf(256) until it returns <= 0
+  N := Socket.ReceiveBuf(Buf, 256);
+  while (N > 0) do
+  begin
+    SetString(S, Buf, N);
+    FClientGot := FClientGot + S;
+    N := Socket.ReceiveBuf(Buf, 256);
+  end;
+  FLog.Add('cli-read last=' + IntToStr(N));
+end;
+
+procedure TTestTWXNet.CliWrite(Sender: TObject; Socket: TCustomWinSocket);
+begin
+  Inc(FWrites);
+  FLog.Add('cli-write');
+end;
+
+procedure TTestTWXNet.CliError(Sender: TObject; Socket: TCustomWinSocket; ErrorEvent: TErrorEvent; var ErrorCode: Integer);
+begin
+  FLog.Add('cli-error ' + IntToStr(Ord(ErrorEvent)) + ' ' + IntToStr(ErrorCode));
+  FLastError := ErrorCode;
+  ErrorCode := 0;
+  if FFreeClientOnError then
+    FreeAndNil(FClient); // TCP.pas: tcpClientOnError -> CloseClient frees the socket component
+end;
+
+function TTestTWXNet.Pump(const UntilText: string; Ms: Integer): Boolean;
+var
+  T0: Int64;
+begin
+  T0 := MonotonicMs;
+  repeat
+    FLoop.RunOnce(5);
+    if (UntilText <> '') and (Pos(UntilText, FLog.Text) > 0) then
+      Exit(TRUE);
+  until (MonotonicMs - T0 > Ms);
+  Result := (UntilText = '');
+end;
+
+procedure TTestTWXNet.StartServer;
+begin
+  FServer := TServerSocket.Create(nil);
+  FServer.OnClientConnect := SrvConnect;
+  FServer.OnClientDisconnect := SrvDisconnect;
+  FServer.OnClientRead := SrvRead;
+  FServer.OnClientError := SrvError;
+  FServer.Port := FPort;
+  FServer.Active := TRUE;
+end;
+
+procedure TTestTWXNet.StartClient(const Host: string; Port: Integer);
+begin
+  FClient := TClientSocket.Create(nil);
+  FClient.OnConnect := CliConnect;
+  FClient.OnDisconnect := CliDisconnect;
+  FClient.OnRead := CliRead;
+  FClient.OnWrite := CliWrite;
+  FClient.OnError := CliError;
+  FClient.Host := Host;
+  FClient.Port := Port;
+  FClient.Open;
+end;
+
+procedure TTestTWXNet.TestListenAcceptOrder;
+begin
+  StartServer;
+  AssertTrue('Active after listen', FServer.Active);
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  // the connection is in Connections before OnClientConnect fires
+  AssertTrue(FLog.Text, Pos('srv-connect 127.0.0.1 n=1', FLog.Text) > 0);
+  AssertTrue('Active is TRUE inside OnConnect', Pos('cli-connect active=True', FLog.Text) > 0);
+  AssertTrue('FD_WRITE follows FD_CONNECT', Pump('cli-write'));
+  AssertEquals('127.0.0.1', FClient.Socket.RemoteAddress);
+end;
+
+procedure TTestTWXNet.TestSendReceiveBothWays;
+begin
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('cli-connect'));
+  AssertTrue(Pump('srv-connect'));
+  AssertEquals(5, FClient.Socket.SendText('hello'));
+  AssertTrue(Pump('srv-read'));
+  AssertEquals('hello', FServerGot);
+  AssertEquals(6, FServer.Socket.Connections[0].SendText(#255#253#246'abc'));
+  AssertTrue(Pump('cli-read'));
+  AssertEquals(#255#253#246'abc', FClientGot);
+  AssertTrue('ReceiveBuf returns SOCKET_ERROR when nothing waits', Pos('cli-read last=-1', FLog.Text) > 0);
+end;
+
+procedure TTestTWXNet.TestOpenReturnsBeforeConnect;
+begin
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  // Open is asynchronous: no event yet, not Active
+  AssertEquals(0, FLog.Count);
+  AssertFalse(FClient.Active);
+  AssertEquals('send before connect', 0, FClient.Socket.SendText('x'));
+  AssertTrue(Pump('cli-connect'));
+end;
+
+procedure TTestTWXNet.TestPeerCloseFiresDisconnectAfterData;
+begin
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  FServer.Socket.Connections[0].SendText('bye');
+  FServer.Socket.Connections[0].Close;
+  AssertTrue(Pump('cli-disconnect'));
+  AssertEquals('data before FD_CLOSE', 'bye', FClientGot);
+  AssertTrue(FLog.Text, Pos('cli-read', FLog.Text) < Pos('cli-disconnect', FLog.Text));
+  AssertTrue('Active is FALSE in OnDisconnect', Pos('cli-disconnect active=False', FLog.Text) > 0);
+  AssertFalse(FClient.Active);
+end;
+
+procedure TTestTWXNet.TestCloseInsideOwnReadHandler;
+begin
+  StartServer;
+  FCloseOnRead := TRUE;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('cli-connect'));
+  FClient.Socket.SendText('x');
+  AssertTrue(Pump('after-close'));
+  // Close disconnects synchronously: OnClientDisconnect ran inside the read handler, before
+  // Close returned; the socket is still listed (deferred free); sends on it return 0
+  AssertTrue(FLog.Text, Pos('srv-read', FLog.Text) < Pos('srv-disconnect n=1', FLog.Text));
+  AssertTrue(FLog.Text, Pos('srv-disconnect', FLog.Text) < Pos('after-close connected=False send=0', FLog.Text));
+  AssertTrue(Pump('cli-disconnect'));
+end;
+
+procedure TTestTWXNet.TestServerConnectionFreedDeferred;
+begin
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-connect'));
+  FClient.Close; // connected: OnDisconnect fires inside Close
+  AssertTrue(FLog.Text, Pos('cli-disconnect', FLog.Text) > 0);
+  AssertTrue(Pump('srv-disconnect'));
+  AssertTrue('still listed inside OnClientDisconnect', Pos('srv-disconnect n=1', FLog.Text) > 0);
+  Pump('', 50);
+  AssertEquals('removed by the deferred free', 0, FServer.Socket.ActiveConnections);
+end;
+
+procedure TTestTWXNet.TestPartialSendAndOnWrite;
+var
+  Chunk: string;
+  N, Total, Got: Integer;
+begin
+  StartServer;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('srv-connect'));
+  AssertTrue(Pump('cli-write'));
+  FLog.Clear;
+  // the server never reads: fill the socket buffers until send reports WSAEWOULDBLOCK
+  FServer.OnClientRead := nil;
+  Chunk := StringOfChar('z', 65536);
+  Total := 0;
+  repeat
+    N := FClient.Socket.SendText(Chunk);
+    if (N > 0) then
+      Inc(Total, N);
+    // a partial count is possible before the buffer is full; FD_WRITE only follows a
+    // send that failed with WSAEWOULDBLOCK (SOCKET_ERROR)
+  until (N = -1) or (Total > 256 * 1024 * 1024);
+  AssertEquals('SOCKET_ERROR once the buffers are full', -1, N);
+  AssertEquals('no OnWrite yet', 0, FLog.Count);
+  // drain the server side: the client then gets exactly one FD_WRITE
+  Got := 0;
+  repeat
+    Inc(Got, Length(FServer.Socket.Connections[0].ReceiveText));
+    FLoop.RunOnce(2);
+  until (Pos('cli-write', FLog.Text) > 0) or (Got >= Total);
+  AssertTrue('OnWrite after the buffer drained', Pump('cli-write'));
+end;
+
+procedure TTestTWXNet.TestConnectRefused;
+begin
+  StartClient('127.0.0.1', FPort); // nothing listens
+  AssertTrue(Pump('cli-error'));
+  AssertTrue(FLog.Text, Pos('cli-error 3 10061', FLog.Text) > 0); // eeConnect, WSAECONNREFUSED
+  AssertFalse(FClient.Active);
+  AssertTrue('no OnDisconnect for a failed connect', Pos('cli-disconnect', FLog.Text) = 0);
+end;
+
+procedure TTestTWXNet.TestLookupFailure;
+begin
+  StartClient('no-such-host.invalid', 23);
+  AssertTrue(Pump('cli-disconnect', 10000));
+  // CMLookupComplete: Error(eeLookup), then Disconnect (OnDisconnect)
+  AssertTrue(FLog.Text, Pos('cli-error 6 11001', FLog.Text) > 0);
+  AssertTrue(FLog.Text, Pos('cli-error', FLog.Text) < Pos('cli-disconnect', FLog.Text));
+end;
+
+procedure TTestTWXNet.TestFreeClientInsideErrorHandler;
+begin
+  FFreeClientOnError := TRUE;
+  StartClient('127.0.0.1', FPort);
+  AssertTrue(Pump('cli-error'));
+  AssertNull(FClient);
+  Pump('', 100); // nothing may touch the freed socket afterwards
+  AssertEquals(1, FLog.Count);
+end;
+
+procedure TTestTWXNet.TestBindFailureRaises;
+var
+  Second: TServerSocket;
+  Raised: Boolean;
+begin
+  StartServer;
+  Second := TServerSocket.Create(nil);
+  try
+    Second.Port := FPort;
+    Raised := FALSE;
+    try
+      Second.Active := TRUE;
+    except
+      on E: ESocketError do
+        Raised := TRUE;
+    end;
+    AssertTrue('bind on a used port raises ESocketError', Raised);
+    AssertFalse(Second.Active);
+  finally
+    Second.Free;
+  end;
+end;
+
+procedure TTestTWXNet.TestNotConnectedSendsReturnZero;
+var
+  C: TClientSocket;
+  Buf: array[0..3] of Char;
+begin
+  C := TClientSocket.Create(nil);
+  try
+    AssertEquals(0, C.Socket.SendText('abc'));
+    AssertEquals(0, C.Socket.ReceiveBuf(Buf, 4));
+    AssertEquals('', C.Socket.ReceiveText);
+    C.Close; // not connected: nothing happens
+    AssertFalse(C.Active);
+  finally
+    C.Free;
+  end;
+end;
+
+initialization
+  RegisterTest(TTestTWXNet);
+
+end.

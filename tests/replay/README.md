@@ -14,8 +14,11 @@ Recording is the same chain with the real TWGS behind a relay:
 record_session.py  <->  proxy (oracle)  <->  tap.py  <->  real TWGS
 ```
 
-Status: dry run against the oracle (2.7.00a, Wine) complete; nothing here is a golden yet. All outputs live
-under `out/replay-dryrun/` (gitignored). Proposed fixture layout in "Golden layout" below.
+Status: the goldens are committed in `fixtures/golden/replay/` (created 2026-11-28 with owner approval; see its
+README). `make test-replay-oracle` replays every committed session through the oracle with a pinned clock and
+compares byte for byte. `make test-replay-port` is a stub until Phase 2 (contract below). Scratch output (recordings,
+runs, arm file) lives under `out/replay/` (gitignored, override with `REPLAY_OUT`). The study results below were
+measured in the dry run before the goldens were generated (the old paths `out/replay-dryrun/` are gone).
 
 ## Files
 
@@ -32,7 +35,10 @@ under `out/replay-dryrun/` (gitignored). Proposed fixture layout in "Golden layo
 | `record_all.py` | host-side: records all sessions (`python3 tests/replay/record_all.py [new return clv ...]`) |
 | `study.py`, `study_matrix.sh` | N-run determinism study; `compare_runs.py` compares runs; `fidelity.py` live-vs-replay |
 | `normalize.py` | option B: the exact masks for non-pinned clocks |
-| `faketime/` | THROWAWAY image recipe for option A (pinned clock under Wine) |
+| `sessions.py` | the session table (fixture dir, recording, inject spec, scripts to stage, expected-file mapping), clock pin and chunk policy |
+| `replay_tests.py` | host-side entry point used by the Makefile: `oracle` (the test), `validate`, `goldens`, `manifest-check` |
+| `scripts/rp_menudata.ts` | tiny test script used by the `menu-with-server-data` session (not shipped with TWX) |
+| (image) `docker/twx-original-pinned/` | oracle image with a pinnable clock (libfaketime 0.9.12, sha256-pinned, i386 loader only) |
 | `inject/*.json` | T6 injected menu interactions (script list, variable dump) |
 | `test_replay_selftest.py` | pytest self-tests of the harness (no Docker needed): `pytest tests/replay/test_replay_selftest.py` |
 
@@ -108,9 +114,11 @@ appears in the banner ("Active connection detected from:").
 ## How to record
 
 ```
-python3 tests/replay/record_all.py            # all six sessions, ~4 min, resets TWGS between them
+OWNER_APPROVED=yes make replay-record        # all seven sessions, ~6 min, resets TWGS between them; writes out/replay/rec
 python3 tests/replay/record_all.py new return # subset (`return` must follow `new` without a TWGS reset: it does)
 ```
+Recordings become golden inputs, so `make replay-record` and `make replay-goldens` need `OWNER_APPROVED=yes` and
+`replay-goldens` refuses to run while `fixtures/golden/replay/` exists.
 Each session: fresh TWGS (`reset-twgs.sh` inside the `twxreplay` twgs container), fresh proxy (empty `.xdb`), runner connects
 to the oracle, tap records the server side, `record_session.py` records the keys. The shipped T6 scripts are copied into the
 oracle's `Scripts` dir with `docker cp` (they are not in the MSI's set; the port run must stage the same files).
@@ -120,13 +128,14 @@ oracle's `Scripts` dir with `docker cp` (they are not in the MSI's set; the port
 ```
 python3 - <<'EOF'
 import sys; sys.path.insert(0, 'tests/replay'); import lab, json
-lab.up('replay', env={'ORACLE_IMAGE': 'twxreplay/twx-original-faketime', 'REPLAY_FAKETIME': '2026-03-14 15:09:26'})
-r = lab.replay_once('sess-ports', lab.OUT/'rec', lab.OUT/'runs/mine',
-                    inject=json.load(open('tests/replay/inject/t6-ports.json')))
+lab.up('replay', env={'REPLAY_FAKETIME': '2026-03-14 12:00:00'})      # oracle image twx/twx-original-pinned
+r = lab.replay_once(lab.OUT/'rec/sess-ports.srv.jsonl', lab.OUT/'rec/sess-ports.term.jsonl', lab.OUT/'runs/mine',
+                    inject=json.load(open('tests/replay/inject/t6-ports.json')),
+                    scripts=['corpus/scripts/twxs27/ls_Ports.ts'])
 print(r)
 EOF
-python3 tests/replay/study.py --rec sess-new --n 20 --tag mytag [--env ORACLE_IMAGE=... --env 'REPLAY_FAKETIME=...']
-python3 tests/replay/compare_runs.py out/replay-dryrun/runs/mytag [--mask]
+python3 tests/replay/study.py --rec sess-new --n 20 --tag mytag [--env 'REPLAY_FAKETIME=2026-03-14 12:00:00']
+python3 tests/replay/compare_runs.py out/replay/runs/mytag [--mask] [--expected fixtures/golden/replay/new-player/expected]   # exit status 1 on any difference
 python3 tests/replay/lab.py down
 ```
 One replay = restart oracle (12 s, mostly its xdotool provisioning) + 1 s replay. For the port: same, with the port
@@ -147,7 +156,7 @@ the T6 variable dump of ls_CLV adds 26 s because the proxy dribbles 146 KB throu
 | A0-real-new | 20 | 20 | 1/20 | 20/20 | 1/20 | 1/20 | - | - |
 | A0-real-new (masked) | 20 | 20 | 20/20 | 20/20 | 20/20 | 20/20 | - | - |
 
-Every difference, with its cause (evidence: `compare_runs.py out/replay-dryrun/runs/A0-real-new`):
+Every difference, with its cause (evidence: `compare_runs.py out/replay/runs/A0-real-new`):
 
 | stream | difference | cause | narrowest fix |
 |---|---|---|---|
@@ -192,9 +201,9 @@ each only if non-zero. Dates are NOT zero padded (`3-14-2026`, `3/14/2026 3:09:2
 - Things to know about A under Wine 10 (all measured here):
   1. Debian's `libfaketime:i386` (0.9.10) does NOT work: the oracle's Wine host (`/opt/wine-stable/bin/wine`, the 32-bit loader) is i386 and the
      packaged i386 lib silently fakes nothing (symbol-version lookups fail; `date` under it prints the real time).
-     Upstream libfaketime 0.9.12 built with `-m32` works. `faketime/Dockerfile` builds it.
+     Upstream libfaketime 0.9.12 built with `-m32` works. `docker/twx-original-pinned/Dockerfile` builds it.
   2. Only the i386 wine host should be preloaded. With the (working, amd64) packaged lib applied to everything under a frozen clock, Wine hung at
-     startup in my probes (cause not isolated; wineserver is x86_64 and was the only process that lib could fake). `faketime/wine-faketime` starts
+     startup in my probes (cause not isolated; wineserver is x86_64 and was the only process that lib could fake). `docker/twx-original-pinned/wine-faketime` starts
      wineserver unpreloaded (`wineserver -p`) and preloads only `wine`; that setup ran all ~190 runs without a hang.
   3. `FAKETIME_DONT_FAKE_MONOTONIC=1`, `FAKETIME_NO_CACHE=1`; the clock is frozen (`2026-03-14 15:09:26`), every timer still works because
      Wine's timers use the real monotonic clock.
@@ -250,7 +259,7 @@ Findings:
 
 - **Banner client IP**: "Active connection detected from: 10.77.0.10". Fixed by giving the runner a static IP in the compose network
   (the port must be run from the same address, or the banner masked).
-- **Menu state leaking between clients / state between replays on one proxy**: YES, both (experiment `leak_experiment.py`, output `out/replay-dryrun/runs/leak/`): (1) a second replay on the same proxy process stalls: the telnet option state
+- **Menu state leaking between clients / state between replays on one proxy**: YES, both (experiment `leak_experiment.py`, output `out/replay/runs/leak/`): (1) a second replay on the same proxy process stalls: the telnet option state
 (`FOptionSent`) is per proxy, not per client, so the second terminal never receives the `IAC WILL 3/0/1` the first one got and the driver's
 first anchor (`...ff fb 03 ff fb 00 ff fb 01 Main> `) never appears; (2) `$` then `d` on client A, drop client A: client B connecting later
 sees the proxy still inside the menu (`d` prints `Sector> `): menu state is global and survives the disconnect. => the proxy MUST be restarted
@@ -277,49 +286,73 @@ Replay reproduces the live bytes: the fake server accepted the proxy's bytes as 
 recorded commands in the recorded order, which is the T6 "bytes sent to the server" criterion; terminal echo and dump are byte-identical
 across runs (tables above).
 
-## Golden layout and comparison rules (proposal; nothing is written to `fixtures/golden/` without owner approval)
+## Golden layout and comparison rules (as committed)
 
 ```
 fixtures/golden/replay/
-  MANIFEST.tsv                       session, oracle build, pinned clock, sha256 + size of every file below
-  <session>/                         new-player, returning-player, script-ls_CLV, script-dny_quicklogs, script-ls_Ports, script-EP_ansi
-    session.srv.jsonl                INPUT: recorded server conversation (the tap output, as is)
-    session.term.jsonl               INPUT: recorded terminal keys + anchors
-    inject.json                      INPUT (T6 only): menu interactions to run at the end
-    expected/term.recv.raw           T5: every byte proxy -> terminal
-    expected/p2s.raw                 T5/T6: every byte proxy -> server
-    expected/test.xdb                T3: the proxy database after the session
-    expected/var-dump.txt            T6: `$ s v <enter>` dump (only where the script is still resident: ls_CLV)
-    expected/script-list.txt         T6: `$ s i`
-    expected/proxy.log               optional: logs\<date> test.log
+  README.md  MANIFEST.tsv  replay.json         provenance, sha256 of every file, clock pin + policy
+  <session>/                                   new-player returning-player script-ls_CLV script-dny_quicklogs
+                                               script-ls_Ports script-EP_ansi menu-with-server-data
+    server.srv.jsonl      INPUT  recorded server conversation (tap output, as is)
+    terminal.term.jsonl   INPUT  recorded terminal keys + anchors
+    inject.json           INPUT  (T6 sessions) menu interactions run at the end
+    scripts.txt           INPUT  repo-relative paths of the scripts to stage (empty file = none)
+    expected/term.recv.raw   every byte proxy -> terminal                    (T5, T6)
+    expected/p2s.raw         every byte proxy -> server                      (T5, T6)
+    expected/test.xdb        the proxy database after the session            (T3)
+    expected/proxy.log       logs\3-14-2026 test.log                         (text log)
+    expected/script-list.txt `$ s i` (T6 sessions)
+    expected/var-dump.txt    `$ s v` (only script-ls_CLV: the only script still resident with variables)
 ```
 
-All `expected/*` files are produced by the ORACLE with the clock pinned (`FAKETIME` below) and the chunk policy `coalesce`.
-Inputs and expected outputs are committed together; the manifest records the pin so the port run uses the same.
+All `expected/*` files are produced by the ORACLE with the clock pinned (`2026-03-14 12:00:00`) and the chunk policy `coalesce`.
 
 | test | what runs | comparison rule |
 |---|---|---|
-| T3 DB write | replay `session` through the proxy, fetch `data/test.xdb` | `test.xdb` byte-identical to `expected/test.xdb` (clock pinned). Fallback without a pinned clock: `normalize.norm_xdb` on both sides (the 8-byte `TDateTime` stamps at sector offsets 72 and 312, header 712, only where non-zero) |
-| T5 telnet | same run | `term.recv.raw` and `p2s.raw` byte-identical to `expected/` (clock pinned). Fallback: `normalize.norm_term` (the two `DateTimeToStr(Now)` fields of "Connection accepted/lost" and the date in the banner's log file name). Also required: `fake-result.json` status `ok` (the proxy->server stream matched the recording byte for byte, i.e. the proxy performed the same telnet negotiation) |
-| T6 VM | replay with `inject.json` | bytes to the server (`p2s.raw`), terminal output (`term.recv.raw`), `var-dump.txt`, `script-list.txt` byte-identical |
+| T3 DB write | replay `session`, fetch `data/test.xdb` | `test.xdb` byte-identical to `expected/test.xdb` (clock pinned). Fallback without a pinned clock: `normalize.norm_xdb` on both sides |
+| T5 telnet | same run | `term.recv.raw` and `p2s.raw` byte-identical; `fake-result.json` status `ok` (the proxy->server stream matched the recording byte for byte, i.e. the same telnet negotiation) |
+| T6 VM | replay with `inject.json` | `p2s.raw`, `term.recv.raw`, `var-dump.txt`, `script-list.txt` byte-identical |
 
-## Proposed Makefile text (not applied)
+`compare_runs.py RUNS --expected DIR` implements all three: exit status 0 only if every run equals the expected files byte for byte
+and every run has `fake-result.json` and `drive-result.json` with status `ok`; 1 otherwise (with a per-range diff); 2 if there are no runs.
 
-```make
-REPLAY_FT := ORACLE_IMAGE=twxreplay/twx-original-faketime REPLAY_FAKETIME="2026-03-14 15:09:26"
+## Make targets
 
-image-twx-original-faketime: image-twx-original   ## (throwaway until docker/twx-original absorbs it)
-	docker build -t twxreplay/twx-original-faketime -f tests/replay/faketime/Dockerfile tests/replay/faketime
+| target | what |
+|---|---|
+| `make image-twx-original-pinned` | builds `twx/twx-original-pinned` (part of `make images`) |
+| `make replay-record` | OWNER APPROVAL (`OWNER_APPROVED=yes`): records the sessions against real TWGS into `out/replay/rec` |
+| `make replay-goldens` | OWNER APPROVAL: validates the recordings (5 identical replays each) and writes `fixtures/golden/replay` |
+| `make test-replay-oracle` | `REPLAY_N` (default 2) replays of every committed session through the pinned oracle, byte-compared with `expected/`; first checks `MANIFEST.tsv`; exit 1 on any difference. Restarts the oracle per replay (about 14 s each; ls_CLV about 40 s) |
+| `make test-replay-port` | stub, fails with "not implemented until Phase 2" |
 
-replay-record: ## record the six sessions through the tap (needs twgs; writes out/replay-dryrun/rec)
-	python3 tests/replay/record_all.py
+The compose project is `twxreplay` (`tests/replay/compose.replay.yaml`), torn down at the end of every target; it never touches the `twx` stack.
 
-test-replay-oracle: image-twx-original-faketime ## T3/T5/T6 replay through the oracle, N runs must be identical
-	python3 tests/replay/study.py --rec sess-new --n 5 --tag t-new --env ORACLE_IMAGE=... --env REPLAY_FAKETIME=...
-	python3 tests/replay/compare_runs.py out/replay-dryrun/runs/t-new     # exit status to be added: nonzero on any diff
+## Contract for the port run (`make test-replay-port`, Phase 2)
 
-test-replay-port: build ## same replays through twxpd (to be written in Phase 2; same lab.replay_once with the port service)
-```
+Same orchestration as the oracle (`replay_tests.py oracle`: for every session dir, N times: fresh proxy -> `lab.replay_once` -> `compare_runs.py --expected`),
+with a `port` service in `compose.replay.yaml` replacing the `oracle` service (a `PROXY_SERVICE` switch in `lab.py`). What the proxy under test must offer:
+
+1. **Fresh process per replay.** Menu and telnet-option state are global to the proxy (see the oddities below); an empty `data/` and `logs/` every time,
+   exactly like the oracle entrypoint which wipes them and re-provisions.
+2. **Terminal listener** on `port:2300` of the service named in `ORACLE_HOST`/`ORACLE_PORT`, with external connections allowed from the runner. The driver connects
+   as the runner at the fixed address `10.77.0.10` (the banner prints it), refuses every telnet option, and sends the recorded keys.
+3. **Game server address** `gameserver:23` stored in the database header (`.xdb` Address `gameserver`, ServerPort 23): the fake server has that name in the lab network.
+   DB name `test`, 1000 sectors, listen port 2300, auto-connect off (the recorded session types `$ c`), same program settings as the oracle provisioning
+   (`docker/twx-original/twx-provision`). The string ends up in `test.xdb`, so it must equal the oracle's.
+4. **Clock pinned** at local `2026-03-14 12:00:00`, frozen, read from the environment (`TWXP_FAKE_NOW`, the planned hook; the oracle gets `REPLAY_FAKETIME`).
+   The port's `Now` must be en-US formatted (`3/14/2026 12:00:00 PM`, `logs\3-14-2026 test.log`) and stamp the same TDateTime values (46095.5) into the `.xdb`.
+5. **Scripts staged**: every path in `scripts.txt` is copied into the proxy's `Scripts` directory under its base name before the session (the oracle run uses `docker cp`).
+6. **Outputs fetched** into the run dir the same way `lab.copy_xdb` does for the oracle: `RUN/oracle-data/data/test.xdb` and `RUN/oracle-data/logs/*.log`
+   (the `.xdb` is write-through, so it can be copied while the proxy runs; otherwise stop the proxy first). `compare_runs.py` reads exactly those paths.
+7. **Read behaviour matters**: process a server read like the oracle (per-read telnet parse with no state kept between reads, per-read menu wrapper); the fake server
+   sends with the `coalesce` policy (one `send()` per gate window), which is the only policy validated.
+
+## Oracle clock image
+
+`docker/twx-original-pinned/Dockerfile` (tag `twx/twx-original-pinned`, `FROM twx/twx-original`): libfaketime 0.9.12 built `-m32` in a throwaway stage from the
+upstream release tag tarball with a sha256 check, only the 90 KB `.so` and a `wine` wrapper copied into the final image. `REPLAY_FAKETIME="YYYY-MM-DD HH:MM:SS"` pins the clock
+(local time, UTC container); unset or empty = real clock.
 
 ## Oracle oddities seen (matter for the port)
 
@@ -345,12 +378,11 @@ test-replay-port: build ## same replays through twxpd (to be written in Phase 2;
 
 ## Open problems
 
-- Terminal output is sensitive to read boundaries while a menu is open or inside an IAC; our sessions never have server data in flight while a menu is open, and only the `coalesce` policy is validated for the port. A "menu open while server data arrives" session is not recorded.
+- Terminal output is sensitive to read boundaries while a menu is open or inside an IAC; only the `coalesce` policy is validated for the port. One session (`menu-with-server-data`) has server data arriving while the menu is open (a script timer sends `d` 4 s after the menu was opened); it replays identically with `coalesce`, which sends the reply in whole reads.
 - A final variable dump exists only for ls_CLV. The two other server-interactive scripts halt or wait in `getConsoleInput`.
 - One server connection per replay (a script that makes the proxy reconnect would get the recording replayed from the start); reconnect/login scripts are not covered.
 - `lab.py`/`study.py` need the docker CLI (Linux host). On macOS/Windows runners the port is started natively: `fake_server.py`, `drive.py`, `compare_runs.py` run unchanged, only the orchestration glue has to be written (`lab.replay_once` is ~25 lines).
-- `compare_runs.py` has no exit status yet (report only); a CI target must add one.
-- The throwaway faketime image is built from the network (apt + GitHub tarball of libfaketime 0.9.12); pinning a checksum is needed before it moves into `docker/`.
+- The pinned image still downloads the libfaketime tarball and Debian build packages at build time (tarball is sha256-pinned, apt packages are not).
 - Replays were not repeated with `--recreate` (fresh container instead of `restart`); `restart` kept the Wine prefix and gave identical results.
 - The date pin must use an exactly representable time (12:00:00) or the port must replicate Delphi's truncation.
 

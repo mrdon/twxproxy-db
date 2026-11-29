@@ -1,4 +1,4 @@
-﻿{
+{
 Copyright (C) 2005  Remco Mulder
 
 This program is free software; you can redistribute it and/or modify
@@ -175,7 +175,8 @@ uses
   Global,
   Utility,
   Ansi,
-  TWXFiles;
+  TWXFiles,
+  TWXPlat;
 
 
 procedure TModExtractor.AfterConstruction;

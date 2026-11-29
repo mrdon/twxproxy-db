@@ -2,10 +2,7 @@
 
 One line per `NotPorted(...)` call: name, location, reason, plan.
 
-- `PostNotification dispatch (event queued, no event loop until Phase 2)`: `core/TWXEvents.pas` `PostEvent` (called by `Core.PostNotification`, only caller `Script.pas:986`). The original posted `WM_USER` to the VCL message pump. Events are queued FIFO but not dispatched. Plan: the Phase 2 event loop calls `ProcessPostedEvents`.
 - `rdtsc`: `core/Utility.pas` `rdtsc` on CPUs other than i386/x86_64 (e.g. macOS arm64). The original is an x86 `rdtsc` instruction; only `ScriptCmd.pas:1659` uses it. Returns 0. Plan: a monotonic high-resolution counter if a script needs it.
-- `TTimer (timer armed, no event loop until Phase 2)`: `core/TWXEvents.pas` `TTWXTimer.UpdateTimer`, reported when a timer becomes armed (enabled, interval non-zero, `OnTimer` assigned). This is the VCL condition for `SetTimer`. It replaces `ExtCtrls.TTimer` in Log (capture playback), TCP (1 ms output buffer, reconnect, idle) and Script (`Time hit` events, delay triggers). The timer never fires. Plan: the Phase 2 event loop drives `TTWXTimer`.
-- `TWXNet listen on port N`, `TWXNet connect to H:P`, `TWXNet send`, `TWXNet receive`, `TWXNet close` (networking is Phase 2): `core/TWXNet.pas`. These are ScktComp-shaped `TServerSocket`/`TClientSocket`/`TCustomWinSocket` with no implementation. Activating a socket reports NotPorted and leaves it inactive. Plan: implement them on lNet in Phase 2, keeping TCP.pas's call structure.
 - `GUI form (<name>): no forms in headless`: `core/TWXGUIIntf.pas` `TNullGUI.ShowForm`. It covers `TModGUI.ShowForm`, for example the main form after the settings are loaded. Plan: the LCL backend in Phase 4. Headless has no forms by design.
 - `GUI tray hint/main form caption`, `GUI tray icon`: `TNullGUI.SetTrayHint` and `TNullGUI.LoadTrayIcon`, called by `Database.OpenDataBase`/`CloseDataBase` through `TModGUI`. Plan: Phase 4 tray (LCL `TTrayIcon`).
 - `GUI recording menu check`: `TNullGUI.SetRecording`. The state is kept in `TModGUI`, and only the menu check mark is lost. Plan: Phase 4.
@@ -13,7 +10,6 @@ One line per `NotPorted(...)` call: name, location, reason, plan.
 - `GUI script menu`: `TNullGUI.AddScriptMenu`/`RemoveScriptMenu`, called by Script on load and stop. Plan: Phase 4.
 - `MessageDlg with buttons other than OK (headless cannot answer)`: `TNullGUI.MessageDlg`. Every MessageDlg in core is OK-only: Database, Persistence, TCP, TWXExport and ScriptCmd `saveHelp`. Their text goes to stderr and the result is `mrOk`. Plan: the LCL dialog in Phase 4.
 - `SetForegroundWindow`: `TNullGUI.BringToFront`, called by `Database.SaveSector` on a bad sector index. Plan: Phase 4.
-- `Application.Terminate`: `TNullGUI.Terminate`, for the terminal menu `$` `X` (`Menu.miExit`). Plan: the Phase 2/3 event loop quits.
 - `script sound (PlaySound)`: `TNullGUI.PlaySound`, for the script `sound` command. Plan: a small per-OS backend in Phase 4. Headless keeps NotPorted (port-plan Phase 3).
 - `script window ...` (display, position, style, font, image, draw, append, clear): `core/TWXGUIIntf.pas` `TScriptWindow` when the backend gives no window. The script `window` commands keep the window's state (name, caption, size, text), but nothing is shown. Plan: LCL script windows in Phase 4. Phase 3 routes them to the menu or log.
 - `OPENINSTANCE (starting another proxy instance)`: `core/ScriptCmd.pas` `CmdOpenInstance`. The original did `ShellExecute(twxp.exe <args>)`. Plan: Phase 3/4 starts the port's own executable.

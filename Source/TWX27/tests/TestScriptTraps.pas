@@ -6,6 +6,12 @@
   for the same .cts (out/traps/oracle/arith-out.txt, made by tests/traps/run_oracle.sh; optional:
   the test says so and passes vacuously when it is absent).
 
+  TestProbesAgainstOracle runs every probe script tests/traps/probes/NAME.ts that has an
+  expectation tests/traps/expected/NAME-out.txt (what the ORIGINAL wrote for it, made by
+  tests/traps/run_probes.sh --save; committed) in the port's interpreter and compares, byte for
+  byte, NAME-out.txt and every other NAME-*.txt file the original wrote for it. TWX_PROBES="a b" also runs probes without an expectation (output
+  saved under out/traps/port/ only), for working on new probes.
+
   The other tests pin single RTL behaviours the port relies on, with the value the original
   gives (from the oracle run or from Delphi 2007's documented behaviour, noted per test). }
 unit TestScriptTraps;
@@ -22,6 +28,7 @@ type
   TTestScriptTraps = class(TTestCase)
   published
     procedure TestArithAgainstOracle;
+    procedure TestProbesAgainstOracle;
     procedure TestLocaleIsUSWindows;
     procedure TestCopyIndexZero;
     procedure TestPendingIOErrorBlocksNextOp;
@@ -30,6 +37,7 @@ type
 var
   TrapsOracleDir: string;
   TrapsOutDir: string;
+  TrapsDir: string;
 
 implementation
 
@@ -38,17 +46,28 @@ uses
   Script,
   TestModules;
 
-// Results that differ and are NOT fixed yet (each is listed in the Phase 1 report and needs an
-// owner decision / Phase 2 work). Anything else that differs fails the test.
-//   add.1_.2_p18, fmt_s2dt  Delphi parses and formats Extended with x87 code under
-//                           SetRoundMode(rmDown) and 18 significant digits; FPC's conversions
-//                           round to nearest and print up to 20 digits
+// Results that differ and are NOT fixed yet (owner decision pending). Anything else that differs
+// fails the test.
 //   sort*                   sortArray uses TStringList.Sort = Windows CompareString
 //                           (NORM_IGNORECASE word sort: '-' ignored, symbols < digits < letters,
 //                           accented letters next to their base letter); FPC compares bytes
+// (add.1_.2_p18 and fmt_s2dt were fixed by TWXExtended, the software x87.)
 function IsKnownDivergence(const Line: string): Boolean;
 begin
-  Result := (Pos('add.1_.2_p18=', Line) = 1) or (Pos('fmt_s2dt=', Line) = 1) or (Pos('sort', Line) = 1);
+  Result := (Pos('sort', Line) = 1);
+end;
+
+// On Windows each drive keeps a current directory: after a script ran in a temporary program
+// directory that is then deleted, the temp drive's one is gone, and FPC's ForceDirectories (which
+// checks DirectoryExists('C:')) fails for every later temporary directory. Point it back at the
+// temp root.
+procedure ResetDriveDir;
+var
+  Cwd: string;
+begin
+  Cwd := GetCurrentDir;
+  SetCurrentDir(GetTempDir(FALSE));
+  SetCurrentDir(Cwd);
 end;
 
 procedure TTestScriptTraps.TestArithAgainstOracle;
@@ -71,6 +90,8 @@ begin
     TWXInterpreter.Load(Dir + '\scripts\arith.cts', TRUE);
   finally
     FreeModules;
+    IOResult; // the script's failed `delete` left an I/O error pending (see RunProbe)
+    ResetDriveDir;
   end;
   Expected := ReadFileBytes(TrapsOracleDir + '/arith-out.txt');
   if FileExists(Dir + '/arith-out.txt') then
@@ -81,8 +102,8 @@ begin
     WriteFileBytes(TrapsOutDir + '/port-arith-out.txt', Actual);
   DeleteTree(Dir);
 
-  // `write` uses WriteLn: CRLF in the original, the platform's line end in the port (open owner
-  // decision, reported separately); compare the lines
+  // `write` ends lines with CRLF in both (TWXFiles.UseCRLF); compared line by line here, byte
+  // for byte by the probes
   Exp := TStringList.Create;
   Act := TStringList.Create;
   try
@@ -110,6 +131,190 @@ begin
     Exp.Free;
     Act.Free;
   end;
+end;
+
+// Run probes/Name.ts in a fresh program directory (probes/*.ts in scripts\, probes/data/* in the
+// program directory). Returns that directory (the caller deletes it); every Name-*.txt the probe
+// wrote, except its Name-in-*.txt inputs, is also copied to out/traps/port/.
+function RunProbe(const Name: string): string;
+var
+  Dir: string;
+  SR: TSearchRec;
+begin
+  Dir := MakeTempDir('twxprobe');
+  ForceDirectories(Dir + '/scripts');
+  // every probe source goes to scripts\ (a probe may `load` a sub-script), as run_probes.sh does
+  if SysUtils.FindFirst(TrapsDir + '/probes/*.ts', faAnyFile, SR) = 0 then
+  try
+    repeat
+      WriteFileBytes(Dir + '/scripts/' + SR.Name, ReadFileBytes(TrapsDir + '/probes/' + SR.Name));
+    until SysUtils.FindNext(SR) <> 0;
+  finally
+    SysUtils.FindClose(SR);
+  end;
+  if SysUtils.FindFirst(TrapsDir + '/probes/data/*', faAnyFile, SR) = 0 then
+  try
+    repeat
+      if (SR.Attr and faDirectory) = 0 then
+        WriteFileBytes(Dir + '/' + SR.Name, ReadFileBytes(TrapsDir + '/probes/data/' + SR.Name));
+    until SysUtils.FindNext(SR) <> 0;
+  finally
+    SysUtils.FindClose(SR);
+  end;
+  CreateModules(Dir);
+  try
+    TWXInterpreter.Load(Dir + '\scripts\' + Name + '.ts', TRUE);
+  finally
+    FreeModules;
+    // a script's failed `delete` leaves the I/O error pending, as in the original: clear it
+    IOResult;
+    ResetDriveDir;
+  end;
+  // saveVar's INI file is <database>.cfg, '.cfg' with no database (as run_probes.sh collects it)
+  if (Name = 'p_ini') and FileExists(Dir + '/.cfg') then
+    WriteFileBytes(Dir + '/p_ini-dotcfg.txt', ReadFileBytes(Dir + '/.cfg'));
+  if (TrapsOutDir <> '') and ForceDirectories(TrapsOutDir + '/port') then
+    if SysUtils.FindFirst(Dir + '/' + Name + '-*.txt', faAnyFile, SR) = 0 then
+    try
+      repeat
+        if (Pos(Name + '-in-', SR.Name) <> 1) then
+          WriteFileBytes(TrapsOutDir + '/port/' + SR.Name, ReadFileBytes(Dir + '/' + SR.Name));
+      until SysUtils.FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
+  Result := Dir;
+end;
+
+// first differing lines of two outputs (lines end at LF; a CR is shown as \r)
+function DiffReport(const Expected, Actual: string; out Count: Integer): string;
+var
+  Exp, Act: TStringList;
+  I, N: Integer;
+
+  function Show(const S: string): string;
+  begin
+    Result := StringReplace(S, #13, '\r', [rfReplaceAll]);
+  end;
+
+begin
+  Exp := TStringList.Create;
+  Act := TStringList.Create;
+  try
+    Exp.LineBreak := #10;
+    Act.LineBreak := #10;
+    Exp.Text := Expected;
+    Act.Text := Actual;
+    Count := 0;
+    Result := '';
+    N := Exp.Count;
+    if (Act.Count > N) then
+      N := Act.Count;
+    for I := 0 to N - 1 do
+      if (I >= Exp.Count) or (I >= Act.Count) or (Exp[I] <> Act[I]) then
+      begin
+        Inc(Count);
+        if (Count <= 12) then
+        begin
+          if (I < Exp.Count) then
+            Result := Result + LineEnding + '    original: ' + Show(Exp[I])
+          else
+            Result := Result + LineEnding + '    original: (no line)';
+          if (I < Act.Count) then
+            Result := Result + LineEnding + '    port:     ' + Show(Act[I])
+          else
+            Result := Result + LineEnding + '    port:     (no line)';
+        end;
+      end;
+  finally
+    Exp.Free;
+    Act.Free;
+  end;
+end;
+
+procedure TTestScriptTraps.TestProbesAgainstOracle;
+var
+  SR: TSearchRec;
+  Names, Files: TStringList;
+  Name, Dir, Expected, Actual, Report, Failures, Extra: string;
+  I, J, Count, Lines, Total: Integer;
+begin
+  Names := TStringList.Create;
+  Files := TStringList.Create;
+  try
+    Names.Sorted := TRUE;
+    Names.Duplicates := dupIgnore;
+    if SysUtils.FindFirst(TrapsDir + '/expected/*-out.txt', faAnyFile, SR) = 0 then
+    try
+      repeat
+        Name := Copy(SR.Name, 1, Length(SR.Name) - Length('-out.txt'));
+        if FileExists(TrapsDir + '/probes/' + Name + '.ts') then
+          Names.Add(Name);
+      until SysUtils.FindNext(SR) <> 0;
+    finally
+      SysUtils.FindClose(SR);
+    end;
+    Extra := Trim(GetEnvironmentVariable('TWX_PROBES'));
+    while (Extra <> '') do
+    begin
+      I := Pos(' ', Extra + ' ');
+      Names.Add(Copy(Extra, 1, I - 1));
+      Extra := Trim(Copy(Extra, I + 1, MaxInt));
+    end;
+    Failures := '';
+    Total := 0;
+    for I := 0 to Names.Count - 1 do
+    begin
+      Name := Names[I];
+      Dir := RunProbe(Name);
+      try
+        // the expected files of this probe: Name-out.txt and every other Name-*.txt it writes
+        Files.Clear;
+        Files.Sorted := TRUE;
+        if SysUtils.FindFirst(TrapsDir + '/expected/' + Name + '-*.txt', faAnyFile, SR) = 0 then
+        try
+          repeat
+            Files.Add(SR.Name);
+          until SysUtils.FindNext(SR) <> 0;
+        finally
+          SysUtils.FindClose(SR);
+        end;
+        if (Files.Count = 0) then
+          WriteLn('  (probes: ', Name, ': no expectation; port output in out/traps/port/)');
+        for J := 0 to Files.Count - 1 do
+        begin
+          Expected := ReadFileBytes(TrapsDir + '/expected/' + Files[J]);
+          if FileExists(Dir + '/' + Files[J]) then
+            Actual := ReadFileBytes(Dir + '/' + Files[J])
+          else
+            Actual := '';
+          Lines := 0;
+          for Count := 1 to Length(Expected) do
+            if (Expected[Count] = #10) then
+              Inc(Lines);
+          Inc(Total, Lines);
+          if (Actual = Expected) then
+            WriteLn('  (probes: ', Files[J], ': ', Lines, ' lines identical to the original)')
+          else
+          begin
+            Report := DiffReport(Expected, Actual, Count);
+            if (Count = 0) then
+              Report := LineEnding + '    (same lines, different bytes: line ends?)';
+            Failures := Failures + LineEnding + '  ' + Files[J] + ': ' + IntToStr(Count) + ' of ' +
+              IntToStr(Lines) + ' lines differ' + Report;
+          end;
+        end;
+      finally
+        DeleteTree(Dir);
+      end;
+    end;
+  finally
+    Names.Free;
+    Files.Free;
+  end;
+  if (Failures <> '') then
+    Fail('probe output differs from the original:' + Failures);
+  WriteLn('  (probes: ', Total, ' result lines compared with the original)');
 end;
 
 procedure TTestScriptTraps.TestLocaleIsUSWindows;
@@ -164,6 +369,9 @@ initialization
     TrapsOracleDir := ExpandFileName('out/traps/oracle');
   if DirectoryExists('out') then
     TrapsOutDir := ExpandFileName('out/traps');
+  TrapsDir := GetEnvironmentVariable('TWX_TRAPS_DIR');
+  if (TrapsDir = '') then
+    TrapsDir := ExpandFileName('tests/traps');
   RegisterTest(TTestScriptTraps);
 
 end.
