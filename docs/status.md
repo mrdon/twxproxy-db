@@ -2,7 +2,7 @@
 
 | Phase | State | Gate | Last verifier run | Open issues |
 |---|---|---|---|---|
-| 0 Environment, oracle, TWGS | in progress | `make up && make test-oracle` | 2026-11-28 run 2: gate NOT met (`test-results/verify-phase0b-20261128-172708/`): 7 replay log goldens were missing from git; fixed in `66b4509`; run 3 started | `.TWX` export GUI-only; no Pack1 script in the oracle test; no `.cap` replay |
+| 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | in progress | T1 100%, T2/T4 pass, 3 OSes | - | macOS arm64 does not build (record layout); no verifier run yet |
 | 2 Event loop + networking | in progress | T3, T5, T6 | - | replay through the port: 13 of 14 runs identical; linux `script-dny_quicklogs` differs; no verifier run yet |
 | 3 Headless twxpd | not started | T7 vs TWGS | - | - |
@@ -11,7 +11,7 @@
 
 ## Phase 0 evidence (2026-11-28)
 
-Not done: waiting for a passing verifier.
+Done on 2026-11-28: the gate command passes and verifier run 3 could not make any part of the gate fail. The gaps listed at the end of this section remain open and are carried forward.
 
 | Item | State | Evidence |
 |---|---|---|
@@ -21,7 +21,7 @@ Not done: waiting for a passing verifier.
 | Oracle path end to end | passes | `make test-oracle`: passed in every orchestrator and verifier run |
 | DB export | partly | the oracle-written `.xdb` is copied out and checked; `.TWX` export exists only in the GUI menu and is not automated |
 | File formats | written and partly confirmed | `docs/file-formats.md`; `.xdb` and settings sections checked against original-written files |
-| Corpus | extracted | 5 packs under `corpus/scripts/`; re-extraction identical (verifier run 2) |
+| Corpus | extracted | 5 MSI packs plus `pro211-dist` under `corpus/scripts/`; re-extraction identical (verifier run 2) |
 | T1 goldens | committed (owner approved) | `fixtures/golden/t1`: 384 `.cts`, 20 recorded rejections; regeneration identical (verifier runs 1 and 2); native Windows `twxc` agrees on all 404 rows |
 | T4 goldens | committed (owner approved) | `fixtures/golden/t4`: 23 settings files; Windows files match the CI run's artifacts (verifier run 2) |
 | T3/T5/T6 goldens | committed (owner approved) | `fixtures/golden/replay`: 7 sessions from the pinned-clock oracle; `make test-replay-oracle` 7/7; 27 single-bit corruptions all detected (verifier run 2, with the logs supplied) |
@@ -29,7 +29,7 @@ Not done: waiting for a passing verifier.
 Verifier history:
 - Run 1 (`6cca242`): gate not met. No replay goldens; `make build`/`make test` broken. Both fixed since.
 - Run 2 (`75da844`): gate not met. The 7 `expected/proxy.log` goldens were excluded by a `*.log` ignore rule, so a clean clone failed `make test-replay-oracle`. Fixed in `66b4509`.
-- Run 3: started after that fix.
+- Run 3 (`5027c4e`): PASS. `make up`, `make test-oracle` twice, its own oracle session, `make reset-twgs`, all three golden manifests in git with matching hashes, `make test-replay-oracle` 7/7 from the clone with no file outside git, T1 regeneration identical, single-bit corruptions detected.
 
 Known gaps against the plan's Phase 0 bullets (not named by the gate sentence):
 1. `.TWX` export is GUI-only in the original and is not automated.

@@ -16,7 +16,7 @@ record_session.py  <->  proxy (oracle)  <->  tap.py  <->  real TWGS
 
 Status: the goldens are committed in `fixtures/golden/replay/` (created 2026-11-28 with owner approval; see its
 README). `make test-replay-oracle` replays every committed session through the oracle with a pinned clock and
-compares byte for byte. `make test-replay-port` is a stub until Phase 2 (contract below). Scratch output (recordings,
+compares byte for byte. `make test-replay-port` runs the same replays through the port (`port_lab.py`, contract below). Scratch output (recordings,
 runs, arm file) lives under `out/replay/` (gitignored, override with `REPLAY_OUT`). The study results below were
 measured in the dry run before the goldens were generated (the old paths `out/replay-dryrun/` are gone).
 
@@ -324,7 +324,7 @@ and every run has `fake-result.json` and `drive-result.json` with status `ok`; 1
 | `make replay-record` | OWNER APPROVAL (`OWNER_APPROVED=yes`): records the sessions against real TWGS into `out/replay/rec` |
 | `make replay-goldens` | OWNER APPROVAL: validates the recordings (5 identical replays each) and writes `fixtures/golden/replay` |
 | `make test-replay-oracle` | `REPLAY_N` (default 2) replays of every committed session through the pinned oracle, byte-compared with `expected/`; first checks `MANIFEST.tsv`; exit 1 on any difference. Restarts the oracle per replay (about 14 s each; ls_CLV about 40 s) |
-| `make test-replay-port` | stub, fails with "not implemented until Phase 2" |
+| `make test-replay-port` | replays every session through `twxpd` (linux, and win64 under Wine) and compares with `expected/` |
 
 The compose project is `twxreplay` (`tests/replay/compose.replay.yaml`), torn down at the end of every target; it never touches the `twx` stack.
 
