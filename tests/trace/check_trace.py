@@ -115,7 +115,7 @@ def run(twxpd, out, trace_on, redact=False, quick=False, demo=False):
         open(os.path.join(d, 'scripts', 'demo.ts'), 'w').write(DEMO_SCRIPT)
         args += ['demo.ts']
     if trace_on:
-        args += ['--trace', 'trace.jsonl']
+        args += ['--trace', 'trace.jsonl', '--trace-note', 'session label']
     if redact:
         args += ['--trace-redact']
     env = dict(os.environ)
@@ -158,6 +158,27 @@ def run(twxpd, out, trace_on, redact=False, quick=False, demo=False):
             seen = os.path.getsize(srvlog)
             read_until(term, b'ECHO:', 1.0)
         time.sleep(0.3)
+        if not quick:
+            # a note typed on the terminal (Ctrl-T): not sent to the server, not echoed by it; a second
+            # terminal talks to the server meanwhile and its reply still reaches the first one
+            term.sendall(b'\x14my note')
+            got = read_until(term, b'my note', 3.0)
+            if b'Trace note>' not in got:
+                raise SystemExit('FAIL: no note prompt on the terminal: %r' % got[-200:])
+            term2 = socket.create_connection(('127.0.0.1', lport), timeout=1)
+            read_until(term2, b'terminal menu')
+            term2.sendall(b'other\r')
+            got = read_until(term, b'ECHO:other\r', 5.0)
+            term2.close()
+            if b'ECHO:other\r' not in got:
+                raise SystemExit('FAIL: server data did not reach the terminal during note entry: %r' % got[-200:])
+            term.sendall(b' text\r')
+            got = read_until(term, b'Note saved (seq', 3.0)
+            if b'Note saved (seq' not in got:
+                raise SystemExit('FAIL: no confirmation: %r' % got[-200:])
+            term.sendall(b'after\r')
+            read_until(term, b'ECHO:after', 3.0)
+            time.sleep(0.3)
     finally:
         if term:
             term.close()
@@ -214,8 +235,27 @@ def main():
     srv_got = open(srvlog, 'rb').read()
     if tosrv != srv_got:
         fails.append('bytes sent to the server in the trace differ from what it logged:\n  server %r\n  trace %r' % (srv_got, tosrv))
+    # the note: in the trace, never at the server
+    notes = [r for r in recs if r['ev'] == 'note']
+    lab = [r for r in notes if r['source'] == 'cmdline']
+    if len(lab) != 1 or lab[0]['text'] != 'session label' or lab[0]['conn'] is not None:
+        fails.append('expected the cmdline note "session label", got %r' % lab)
+    notes = [r for r in notes if r['source'] == 'terminal']
+    if len(notes) != 1 or notes[0]['text'] != 'my note text' or notes[0]['source'] != 'terminal':
+        fails.append('expected one terminal note "my note text", got %r' % notes)
+    else:
+        n = notes[0]
+        if n['len'] != 12 or not isinstance(n['conn'], int) or not n['connected']:
+            fails.append('note fields: %r' % n)
+        if n['last_server_seq'] not in [r['seq'] for r in recs if r['ev'] == 'net.recv' and r['role'] == 'server']:
+            fails.append('note last_server_seq %r is not a server net.recv' % n['last_server_seq'])
+    for bad in (b'my note', b'\x14', b'text\r'):
+        if bad in srv_got:
+            fails.append('the fake server received %r (the note leaked upstream)' % bad)
+    if b'ECHO:after\r' not in sent:
+        fails.append('input after the note did not reach the server')
     evs = {r['ev'] for r in recs}
-    for need in ('start', 'settings', 'net.listen', 'net.accept', 'net.open', 'net.event', 'db.opened', 'exit'):
+    for need in ('note', 'start', 'settings', 'net.listen', 'net.accept', 'net.open', 'net.event', 'db.opened', 'exit'):
         if need not in evs:
             fails.append('no %s record (have: %s)' % (need, sorted(evs)))
     print('records: %d, server bytes: %d (%d chunks), sent to server: %d' % (

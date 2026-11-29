@@ -25,6 +25,9 @@ type
     FServerGot: string;
     FConnected, FSrvConnected: Boolean;
     FPort: Integer;
+    FSaved: TStringList;
+    FOldKey: Integer;
+    function NoteSave(const Text: string): Int64;
     procedure SrvConnect(Sender: TObject; Socket: TCustomWinSocket);
     procedure SrvRead(Sender: TObject; Socket: TCustomWinSocket);
     procedure CliConnect(Sender: TObject; Socket: TCustomWinSocket);
@@ -52,6 +55,16 @@ type
     procedure TestNoRedactModeIsFaithful;
     procedure TestPendingIOErrorSurvivesTracing;
     procedure TestBadTraceFileLeavesTraceOff;
+    procedure TestNoteKeyForwardedWhenTracingOff;
+    procedure TestNoteKeyInterceptedWhenTracing;
+    procedure TestNoteTypingBackspaceAndSave;
+    procedure TestNoteEscCancels;
+    procedure TestNoteBytesAfterCrAreForwarded;
+    procedure TestNoteOtherTerminalKeepsFlowing;
+    procedure TestNoteKeyConfigurable;
+    procedure TestNoteKeyDisabled;
+    procedure TestNoteKeyParse;
+    procedure TestNoteRecordContent;
   end;
 
 implementation
@@ -236,10 +249,20 @@ begin
   FServerGot := '';
   FConnected := FALSE;
   FSrvConnected := FALSE;
+  FSaved := TStringList.Create;
+  FOldKey := TraceNoteKey;
+end;
+
+function TTestTrace.NoteSave(const Text: string): Int64;
+begin
+  FSaved.Add(Text);
+  Result := 100 + FSaved.Count;
 end;
 
 procedure TTestTrace.TearDown;
 begin
+  TraceNoteKey := FOldKey;
+  FSaved.Free;
   TraceClose;
   FreeAndNil(FClient);
   FreeAndNil(FServer);
@@ -684,6 +707,233 @@ begin
   AssertFalse(TraceOn);
   AssertTrue(Trace = nil);
   AssertTrue(Err <> '');
+end;
+
+procedure TTestTrace.TestNoteKeyForwardedWhenTracingOff;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertFalse(TraceOn);
+    AssertEquals('Ctrl-T passes unchanged', 'a'#20'b'#13, E.Filter(Self, 'a'#20'b'#13, Echo));
+    AssertEquals('', Echo);
+    AssertFalse(E.Active);
+    AssertEquals(0, FSaved.Count);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteKeyInterceptedWhenTracing;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('the key and what follows are not forwarded', 'a', E.Filter(Self, 'a'#20'bc', Echo));
+    AssertTrue('prompt shown: ' + Echo, Pos('Trace note> ', Echo) > 0);
+    AssertTrue('typed characters echoed', Pos('bc', Echo) > 0);
+    AssertTrue(E.Active);
+    AssertEquals('bc', E.Text);
+    AssertEquals('nothing saved yet', 0, FSaved.Count);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteTypingBackspaceAndSave;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('', E.Filter(Self, #20'hellp', Echo));
+    AssertEquals('', E.Filter(Self, #8'o ' + #127 + 'w', Echo));
+    AssertTrue('backspace erases on screen', Pos(#8' '#8, Echo) > 0);
+    AssertEquals('', E.Filter(Self, #10, Echo));
+    AssertEquals('', E.Filter(Self, #13, Echo));
+    AssertEquals(1, FSaved.Count);
+    AssertEquals('hellow', FSaved[0]);
+    AssertTrue('confirmation with the seq: ' + Echo, Pos('Note saved (seq 101)', Echo) > 0);
+    AssertFalse(E.Active);
+    // backspace on an empty note does nothing
+    AssertEquals('', E.Filter(Self, #20#8#8'x'#13, Echo));
+    AssertEquals('x', FSaved[1]);
+    // a second note works too, and an empty note is saved as empty
+    AssertEquals('', E.Filter(Self, #20#13, Echo));
+    AssertEquals('', FSaved[2]);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteEscCancels;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('', E.Filter(Self, #20'oops'#27, Echo));
+    AssertTrue(Echo, Pos('Note cancelled', Echo) > 0);
+    AssertEquals('nothing saved', 0, FSaved.Count);
+    AssertFalse(E.Active);
+    AssertEquals('typing now is ordinary input again', 'x'#13, E.Filter(Self, 'x'#13, Echo));
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteBytesAfterCrAreForwarded;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('before' + 'after', E.Filter(Self, 'before'#20'note'#13'after', Echo));
+    AssertEquals('note', FSaved[0]);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteOtherTerminalKeepsFlowing;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+  Other: TObject;
+begin
+  OpenTrace(FALSE);
+  Other := TObject.Create;
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('', E.Filter(Self, #20'abc', Echo));
+    // another terminal's input is not a part of the note, and its own Ctrl-T is not taken while one note is open
+    AssertEquals('hi'#13#20, E.Filter(Other, 'hi'#13#20, Echo));
+    AssertEquals('', Echo);
+    AssertEquals('abc', E.Text);
+    // the first terminal goes away: the entry is dropped
+    E.Drop(Self);
+    AssertFalse(E.Active);
+    AssertEquals('xyz', E.Filter(Self, 'xyz', Echo));
+  finally
+    E.Free;
+    Other.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteKeyConfigurable;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  TraceNoteKey := 2;
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('Ctrl-T is ordinary now', #20, E.Filter(Self, #20, Echo));
+    AssertEquals('', E.Filter(Self, #2'n'#13, Echo));
+    AssertEquals('n', FSaved[0]);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteKeyDisabled;
+var
+  E: TTraceNoteEntry;
+  Echo: string;
+begin
+  OpenTrace(FALSE);
+  TraceNoteKey := 0;
+  E := TTraceNoteEntry.Create(NoteSave);
+  try
+    AssertEquals('every byte passes', #0#2#20#13, E.Filter(Self, #0#2#20#13, Echo));
+    AssertEquals('', Echo);
+  finally
+    E.Free;
+  end;
+end;
+
+procedure TTestTrace.TestNoteKeyParse;
+var
+  K: Integer;
+begin
+  AssertTrue(TraceParseNoteKey('20', K));
+  AssertEquals(20, K);
+  AssertTrue(TraceParseNoteKey('0', K));
+  AssertEquals(0, K);
+  AssertTrue(TraceParseNoteKey('31', K));
+  AssertFalse(TraceParseNoteKey('32', K));
+  AssertFalse(TraceParseNoteKey('-1', K));
+  AssertFalse(TraceParseNoteKey('x', K));
+  AssertFalse(TraceParseNoteKey('', K));
+end;
+
+procedure TTestTrace.TestNoteRecordContent;
+var
+  L: TStringList;
+  I, N: Integer;
+  Seq: Int64;
+  Text: string;
+begin
+  CreateModules(FDir);
+  try
+    OpenTrace(TRUE);
+    TraceSetSecret('hunter2');
+    TraceLastServerSeq := 77;
+    TraceLastLine := 'Command [TL=00:00:00]:[1] (?=Help)? :';
+    Seq := TraceNote('terminal', 5, 'the port said "no" to hunter2');
+    TraceNote('cmdline', 0, 'testing ports');
+    TraceNote('gui', 0, 'x');
+    AssertTrue('seq of the record is returned', Seq > 0);
+    TraceClose;
+  finally
+    FreeModules;
+  end;
+  Text := ReadFileBytes(FFile);
+  AssertTrue('stored password not in the file in redact mode', Pos('hunter2', Text) = 0);
+  L := Records;
+  try
+    N := 0;
+    for I := 0 to L.Count - 1 do
+      if (Field(L[I], 'ev') = 'note') then
+      begin
+        Inc(N);
+        if (N = 1) then
+        begin
+          AssertEquals('terminal', Field(L[I], 'source'));
+          AssertEquals('5', Field(L[I], 'conn'));
+          AssertEquals('the port said "no" to <redacted>', Field(L[I], 'text'));
+          AssertEquals('true', Field(L[I], 'redacted'));
+          AssertEquals('77', Field(L[I], 'last_server_seq'));
+          AssertEquals('Command [TL=00:00:00]:[1] (?=Help)? :', Field(L[I], 'last_line'));
+          AssertEquals('false', Field(L[I], 'connected'));
+          AssertEquals(IntToStr(Length('the port said "no" to hunter2')), Field(L[I], 'len'));
+          AssertEquals('seq returned = seq written', IntToStr(Seq), Field(L[I], 'seq'));
+        end
+        else if (N = 2) then
+        begin
+          AssertEquals('cmdline', Field(L[I], 'source'));
+          AssertEquals('null', Field(L[I], 'conn'));
+          AssertEquals('testing ports', Field(L[I], 'text'));
+        end
+        else
+          AssertEquals('gui', Field(L[I], 'source'));
+      end;
+    AssertEquals('three notes', 3, N);
+  finally
+    L.Free;
+  end;
 end;
 
 initialization
