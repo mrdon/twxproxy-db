@@ -254,6 +254,10 @@ function NetHandleCount: Integer;
 // stays the same for the life of the program. kqueue applies watch changes only inside NetPoll,
 // so the loop must also call NetPoll(0) after it dispatched any event, not only on readiness.
 function NetWaitHandle: THandle;
+// Winsock inet_addr: 'a.b.c.d', 'a.b.c', 'a.b' or 'a', each part decimal, octal (0..) or hex
+// (0x..). TRUE with the address in host byte order. A name that parses is used as is: no
+// resolver call, so a numeric host never blocks the loop (gethostbyname does the same).
+function WinInetAddr(const S: string; out Addr: Cardinal): Boolean;
 
 implementation
 
@@ -495,6 +499,74 @@ begin
     Result := 0
   else
     Result := Eventer.Count;
+end;
+
+function WinInetAddr(const S: string; out Addr: Cardinal): Boolean;
+var
+  Parts: array[0..3] of QWord;
+  N, I, Base, D: Integer;
+  V: QWord;
+  Digits: Boolean;
+begin
+  Result := FALSE;
+  Addr := 0;
+  if (S = '') then
+    Exit;
+  N := 0;
+  I := 1;
+  while TRUE do
+  begin
+    if (N > 3) or (I > Length(S)) then
+      Exit;
+    Base := 10;
+    if (S[I] = '0') then
+    begin
+      Base := 8;
+      if (I < Length(S)) and (S[I + 1] in ['x', 'X']) then
+      begin
+        Base := 16;
+        Inc(I, 2);
+      end;
+    end;
+    V := 0;
+    Digits := (Base = 8); // a lone '0' is a part
+    while (I <= Length(S)) and (S[I] <> '.') do
+    begin
+      case S[I] of
+        '0'..'9': D := Ord(S[I]) - Ord('0');
+        'a'..'f': D := Ord(S[I]) - Ord('a') + 10;
+        'A'..'F': D := Ord(S[I]) - Ord('A') + 10;
+      else
+        Exit;
+      end;
+      if (D >= Base) then
+        Exit;
+      V := V * QWord(Base) + QWord(D);
+      if (V > $FFFFFFFF) then
+        Exit;
+      Digits := TRUE;
+      Inc(I);
+    end;
+    if not Digits then
+      Exit;
+    Parts[N] := V;
+    Inc(N);
+    if (I > Length(S)) then
+      Break;
+    Inc(I); // '.'
+  end;
+  case N of
+    1: V := Parts[0];
+    2: if (Parts[0] > $FF) or (Parts[1] > $FFFFFF) then Exit
+       else V := (Parts[0] shl 24) or Parts[1];
+    3: if (Parts[0] > $FF) or (Parts[1] > $FF) or (Parts[2] > $FFFF) then Exit
+       else V := (Parts[0] shl 24) or (Parts[1] shl 16) or Parts[2];
+  else
+    if (Parts[0] > $FF) or (Parts[1] > $FF) or (Parts[2] > $FF) or (Parts[3] > $FF) then Exit
+    else V := (Parts[0] shl 24) or (Parts[1] shl 16) or (Parts[2] shl 8) or Parts[3];
+  end;
+  Addr := V;
+  Result := TRUE;
 end;
 
 function NetWaitHandle: THandle;
@@ -877,6 +949,7 @@ var
   Name, IP: string;
   Addr: TInetSockAddr;
   R, Err: Integer;
+  A: Cardinal;
 begin
   if not FLookingUp or (FSocket = -1) then
     Exit;
@@ -886,9 +959,11 @@ begin
     Name := FAddress
   else
     Name := FHost;
-  if (Name <> '') and (StrToNetAddr(Name).s_addr <> 0) then
-    IP := Name
+  if WinInetAddr(Name, A) then
+    IP := Format('%d.%d.%d.%d', [A shr 24, (A shr 16) and $FF, (A shr 8) and $FF, A and $FF])
   else if (Name <> '') then
+    // blocks the loop while the name is looked up (WSAAsyncGetHostByName did not): see
+    // docs/not-ported.md
     IP := GetHostIP(Name)
   else
     IP := '';
