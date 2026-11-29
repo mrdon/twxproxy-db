@@ -53,6 +53,8 @@ SNORMS = {
     'CUT': 'both runs are cut at the Nth match of the case\'s marker in the game\'s output: a stop request arrives at different points of each proxy\'s in-flight commands',
 }
 SNORMS['HAGGLE_REPLY'] = 'structural mode: the port\'s one-line answer after "Your offer [#] ?" (accepts, counter-offers, scolding: picked at random by the game) is replaced by <PORT_REPLY>'
+SNORMS['LONE_ESC_POS'] = ('a lone ESC byte sent upstream between two paced keys (Zedbot pages through the game\'s ship list one key per ~150 ms; one extra ESC arrives on its own clock, '
+                          'about 2-2.6 s after the preceding ESC burst) lands after a different key on each run: it is moved to the end of its CR-terminated chunk as <ESC1>, so the count per chunk is still compared, the position inside the chunk is not')
 SHITS: dict[str, int] = {}
 CASE_NORMS: list = []        # [(name, regex, replacement)] of the case being compared (set by compare_case)
 
@@ -69,6 +71,8 @@ PORT_OUT_OK = ('GUI form (main)', 'GUI tray', 'GUI script menu')
 SNORMS['HEADLESS_WINDOW'] = 'twxpd prints "NOT PORTED: script window (...)" for script window commands (setWindowContents etc.): headless has no script windows, documented in docs/not-ported.md; counted per line'
 HEADLESS_OK = re.compile(r'\*\*\* NOT PORTED: (script window \(|GUI history window)')
 SNORMS['HEADLESS_HISTORY'] = 'twxpd prints "NOT PORTED: GUI history window" when fighter/computer/message history would be added to the main form\'s history window: documented headless stub (docs/not-ported.md); counted with HEADLESS_WINDOW'
+SNORMS['HEADLESS_SOUND'] = 'twxpd prints "NOT PORTED: script sound (PlaySound)" when a script uses the sound command (z-login/z-bot play sounds): headless has no sound backend, documented in docs/not-ported.md; counted per line'
+HEADLESS_SOUND_RX = re.compile(r'\*\*\* NOT PORTED: script sound \(PlaySound\)')
 
 
 class Side:
@@ -328,7 +332,8 @@ def check_health_errors(case, o: Side, p: Side):
         if fp.exists():
             lines = [ln for ln in fp.read_text(errors='replace').splitlines() if ln.strip() and not any(k in ln for k in PORT_OUT_OK)]
             shit('HEADLESS_WINDOW', sum(1 for ln in lines if HEADLESS_OK.search(ln)))
-            bad = [ln for ln in lines if not HEADLESS_OK.search(ln)]
+            shit('HEADLESS_SOUND', sum(1 for ln in lines if HEADLESS_SOUND_RX.search(ln)))
+            bad = [ln for ln in lines if not HEADLESS_OK.search(ln) and not HEADLESS_SOUND_RX.search(ln)]
             if bad:
                 msgs.append('twxpd %s printed:\n  %s' % (f, '\n  '.join(bad[:15])))
     for sd in (o, p):

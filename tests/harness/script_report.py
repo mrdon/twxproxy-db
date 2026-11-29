@@ -13,9 +13,11 @@ def scrub(t: str) -> str:
 
 
 def write_report(root: Path, summaries: list, wall: float):
+    nskip = sum(1 for s in summaries if s.get('status') == 'SKIPPED')
     L = ['# Scenario script tests: oracle (original under Wine) vs port (twxpd)', '',
-         '%d cases, %d PASS, %d FAIL; wall time %.0f s.' % (len(summaries), sum(1 for s in summaries if s.get('status') == 'PASS'),
-                                                             sum(1 for s in summaries if s.get('status') != 'PASS'), wall), '',
+         '%d cases, %d PASS, %d FAIL, %d SKIPPED (scenario missing in the TWGS image); wall time %.0f s.' % (
+             len(summaries), sum(1 for s in summaries if s.get('status') == 'PASS'),
+             sum(1 for s in summaries if s.get('status') not in ('PASS', 'SKIPPED')), nskip, wall), '',
          '| scenario/script | result | mode | failing checks | normalisations applied | session s (oracle/port) |', '|---|---|---|---|---|---|']
     hits: dict = {}
     for s in summaries:
@@ -35,7 +37,7 @@ def write_report(root: Path, summaries: list, wall: float):
         L.append('- **%s** (applied %d times): %s' % (k, n, what))
     L += ['', '## Failures', '']
     for s in summaries:
-        if s.get('status') == 'PASS':
+        if s.get('status') in ('PASS', 'SKIPPED'):
             continue
         L += ['### %s (%s)' % (s.get('case'), s.get('mode')), '', s.get('title', ''), '']
         if s.get('error'):

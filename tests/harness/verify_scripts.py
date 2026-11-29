@@ -37,6 +37,18 @@ def log(msg):
     print('[%s] %s' % (time.strftime('%H:%M:%S'), msg), flush=True)
 
 
+def image_scenarios():
+    """Scenario snapshots the TWGS image has (its own reset-twgs.sh --list; nothing is started); None when that cannot be told."""
+    img = os.environ.get('TWGS_IMAGE', 'twx/twgs')
+    try:
+        r = subprocess.run(['docker', 'run', '--rm', '--entrypoint', '/opt/twgs/reset-twgs.sh', img, '--list'],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    names = [ln.split()[0] for ln in r.stdout.splitlines() if ln.strip()]
+    return set(names) if r.returncode == 0 and names else None
+
+
 def tap_files(live: Path):
     return {f.name: f.stat().st_mtime for f in live.glob('tap-*.srv.jsonl')}
 
@@ -142,6 +154,21 @@ def main():
     if not todo:
         print('no case selected')
         return 2
+    skipped = []
+    have = image_scenarios()
+    if have is not None:
+        for scen in list(todo):
+            if scen not in have:
+                print('*' * 100, flush=True)
+                log('SKIPPED scenario %s (%d cases): TWGS image %s has no such scenario (has: %s). Not run, not a pass.' % (
+                    scen, len(todo[scen]), os.environ.get('TWGS_IMAGE', 'twx/twgs'), ' '.join(sorted(have))))
+                print('*' * 100, flush=True)
+                for c in todo.pop(scen):
+                    skipped.append({'case': '%s/%s' % (scen, c.name), 'title': c.title, 'mode': c.mode, 'status': 'SKIPPED',
+                                    'error': 'TWGS image %s has no scenario %s' % (os.environ.get('TWGS_IMAGE', 'twx/twgs'), scen)})
+    if not todo:
+        log('nothing left to run (%d cases skipped)' % len(skipped))
+        return 0 if skipped else 2
     run = par.Run('verify-scripts')
     rundir = REPO / 'out' / 'par' / 'verify-scripts' / run.id
     shutil.rmtree(rundir, ignore_errors=True)
@@ -168,14 +195,15 @@ def main():
             summaries.append({'case': key, 'status': 'FAIL', 'error': 'scenario run failed: %r' % err})
         else:
             summaries.extend(res)
+    summaries.extend(skipped)
     try:
         import script_report as REP
         REP.write_report(root, summaries, time.time() - t0)
     except ImportError:
         pass
     (root / 'summary.json').write_text(json.dumps({'wall_s': round(time.time() - t0, 1), 'cases': summaries}, indent=1, default=str) + '\n')
-    bad = [s for s in summaries if s.get('status') != 'PASS']
-    log('done in %.0fs: %d cases, %d not PASS' % (time.time() - t0, len(summaries), len(bad)))
+    bad = [s for s in summaries if s.get('status') not in ('PASS', 'SKIPPED')]
+    log('done in %.0fs: %d cases, %d not PASS, %d SKIPPED (scenario missing in the TWGS image)' % (time.time() - t0, len(summaries), len(bad), len(skipped)))
     return 1 if bad else 0
 
 

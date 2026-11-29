@@ -138,7 +138,7 @@ class Ctx:
         c.send('q')
         time.sleep(0.3)
 
-    def dump(self, tag: str, var: str = ''):
+    def dump(self, tag: str, var: str = '', var_timeout: float = 60.0):
         """Script menu state at this point: active list, triggers, variables (all or matching `var`)."""
         s, c = self.s, self.c
         try:
@@ -154,7 +154,7 @@ class Ctx:
             c.send('v')
             c.expect_plain(rb'blank to list them all\)\s*> ', 10)
             c.send(var + '\r')
-            return to_text(c.expect_plain(rb'Variable Dump Complete\..*?Script> ', 60))
+            return to_text(c.expect_plain(rb'Variable Dump Complete\..*?Script> ', var_timeout))
         s.run(tag + '_variables', vars_all)
         s.run(tag + '_menu_leave', self.menu_leave)
         return True

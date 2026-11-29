@@ -13,6 +13,7 @@ restored to the scenario; the case metadata (`CASES`) is also read on the host b
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from scriptlib import Answer, Ctx
 
@@ -22,6 +23,7 @@ PLAYERS = {
     'planet-builder': dict(name='Planet Boss', password='planpw'),
     'explorer': dict(name='Scout One', password='scoutpw'),
     'bot-base': dict(name='Botmaster', password='botpw'),
+    'hostile': dict(name='Hunter One', password='huntpw'),     # only in the TWGS image that has the scenario (verify_scripts.py skips it loudly otherwise)
 }
 SCENARIOS = list(PLAYERS)
 
@@ -130,11 +132,11 @@ def settings_menu(x: Ctx, title: bytes, timeout=20):
     return x.s.run('settings_menu', lambda: to_text(x.c.expect_plain(title + rb'.*?Main> ', timeout)))
 
 
-def finish(x: Ctx, dump=True, var=''):
+def finish(x: Ctx, dump=True, var='', var_timeout=60.0):
     x.mark('script_end')
     x.settle(3.0)
     if dump:
-        x.dump('after', var)
+        x.dump('after', var, var_timeout)
     x.stop_all()
     x.quit()
 
@@ -336,7 +338,10 @@ def planet_massupgrade(x: Ctx):
 ZMOTTO = [('RANDOM_BOT_CODE', r'\d{3,}(?=\[Z\])|(?<=\[Z\])\d{3,}|(?<=\[Z\]RESETALLSYSTEMS\[Z\])\d+', '#'), ('RANDOM_MOTTO', r'Z-Bot does MY dirty work!|Edit the\s+z-mottos\.cfg\s+file to add your own mottos\.|Edit the z-mottos\.cfg file to add your own mottos\.', '<MOTTO>')]
 
 
-@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO,
+ZESC = [('LONE_ESC_POS', r'([^\x1b\r])\x1b([^\x1b\r]*\r)', r'\1\2<ESC1>')]
+
+
+@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC,
       title='Zedbot z-login with the stored login: its options screen (G saves z-globals.cfg), then run again after the reconnect it asks for')
 def bot_zlogin(x: Ctx):
     x.login()
@@ -344,8 +349,9 @@ def bot_zlogin(x: Ctx):
     x.drive('options', [A(rb'\[ENTER\] to refresh this screen if necessary\..*?> $', 'G')], limit=120, stall=30, quiet_end=15)
     x.settle(3.0)
     x.s.run('load_again', x.load, 'z-login')
-    x.drive('second', [], limit=180, stall=60, quiet_end=30)
-    finish(x)
+    # the second run starts z-bot, which asks for its name (as in the z-bot case)
+    x.drive('second', [A(rb'Please enter your botname: > $', 'zed\r')], limit=240, stall=60, quiet_end=40)
+    finish(x, var_timeout=180.0)
 
 
 @case('bot-base', 'z-bot', mode='structural', roam=True, timeout=900, norms=ZMOTTO,
@@ -433,3 +439,118 @@ PROBES = [('trader', '2_WorldTrade', None, ['P', '?', '+', 'h']), ('trader', '2_
 for _sc, _sn, _pre, _keys in PROBES:
     CASES['%s/x_%s' % (_sc, _sn.replace('\\', '_'))] = Case(_sc, 'x_' + _sn.replace('\\', '_'), _probe(_sc, _sn.replace('_M',''), _pre, _keys), mode='structural',
                                                           title='probe ' + _sn, timeout=300)
+
+
+# =====================================================================================================================
+# hostile (Hunter One in sector 239, 10 photons, 5,000 fighters; alien trader in 303, 150 enemy fighters in 435, enemy player Target One in 777)
+# Scripts come from corpus/scripts/twxs27 (not part of the staged tree): they are written into the proxy's scripts directory per case.
+# =====================================================================================================================
+CORPUS = Path(__file__).resolve().parents[2] / 'corpus' / 'scripts'
+
+
+def corpus_files(pack: str, *names: str) -> dict:
+    """{published name: bytes} of scripts of a corpus pack (read on the host by the orchestrator; empty where the corpus is absent)."""
+    out = {}
+    for n in names:
+        f = CORPUS / pack / n
+        if f.is_file():
+            out[n] = f.read_bytes()
+    return out
+
+
+TWXS = lambda *n: corpus_files('twxs27', *n)      # noqa: E731
+
+
+@case('hostile', 'dny_quick_foton', mode='exact', timeout=400, files=TWXS('dny_quick_foton.ts'),
+      title='twxs27 dny_quick_foton (photon script) from the command prompt: every corpus photon script wants a Citadel/planet prompt and Hunter One has none, so it must refuse and halt the same way')
+def hostile_foton(x: Ctx):
+    x.login()
+    x.mark('script_start')
+    x.s.run('load', x.load, 'dny_quick_foton')
+    x.drive('run', [], limit=40, quiet_end=8, stall=30)
+    finish(x)
+
+
+@case('hostile', 'Rin_burst_and_retreat', mode='structural', timeout=600, files=TWXS('Rin_burst_and_retreat.ts'),
+      title='twxs27 Rin_burst_and_retreat: from 239 burst into 435 (150 enemy fighters), attack wave 400, deploy 10 fighters, retreat')
+def hostile_burst(x: Ctx):
+    x.login()
+    x.s.run('load', x.load, 'Rin_burst_and_retreat')
+    x.mark('script_start')
+    x.drive('run', [A(rb'Deploy how many figs in sector\?\s*> $', '10\r'), A(rb'\(d, o, t\)\s*(> )?$', 'd'),
+                    A(rb'Attack with how many fighters\?\s*> $', '400\r'), A(rb'Deploy mines\?\s*(> )?$', 'n'),
+                    A(rb'citadel prompt\)\s*(> )?$', 'n'),
+                    A(rb'MIGHT get photoned!\s*$', '+'),
+                    A(rb'\(0 to reset\)\s*> $', '435\r')],
+            until=rb'sector 435 secured', limit=120, stall=45, quiet_end=30)
+    finish(x)
+
+
+@case('hostile', 'dny_killfig', mode='structural', timeout=600, files=TWXS('dny_killfig.ts'),
+      title='twxs27 dny_killfig against the alien trader sector 303 (M303, attack with 10 fighters, retreat, density scan)')
+def hostile_killfig(x: Ctx):
+    x.login()
+    x.s.run('load', x.load, 'dny_killfig')
+    x.mark('script_start')
+    x.drive('run', [A(rb'Hit which sector\?\s*> $', '303\r'), A(rb'default = 10\)\?\s*> $', '10\r')], limit=120, stall=45, quiet_end=25)
+    finish(x)
+
+
+@case('hostile', 'dny_target', mode='structural', timeout=600, files=TWXS('dny_target.ts'),
+      title='twxs27 dny_target (attack script) on the enemy player Target One in 777: 10 fighters, one wave, retreat')
+def hostile_target(x: Ctx):
+    x.login()
+    g = game(x)
+    x.s.run('move_777', g.move, 777)
+    x.s.run('load', x.load, 'dny_target')
+    x.mark('script_start')
+    x.drive('run', [A(rb'Target \(case sensitive\):\s*> $', 'Target One\r'), A(rb'Number of figs to attack with:\s*> $', '10\r'),
+                    A(rb'Maximum number of attack waves:\s*> $', '1\r')], limit=120, stall=45, quiet_end=25)
+    finish(x)
+
+
+@case('hostile', 'Al_Surround_Photon_2', mode='structural', timeout=600, files=TWXS('Al_Surround_Photon_2.cts'),
+      title='twxs27 Al_Surround_Photon_2 (DU Surround Photon, compiled): surround sector ON, start; it holo scans, visits 303/435/777 (fights the 150 fighters in 435), drops a fighter in each, returns and waits as the photon script')
+def hostile_surround_photon(x: Ctx):
+    x.login()
+    x.s.run('load', x.load, 'Al_Surround_Photon_2')
+    x.mark('script_start')
+    x.drive('run', [A(rb'Surround Sector\s+No\b.*?> $', '2'), A(rb'Surround Sector\s+Yes\b.*?> $', 'S')],
+            until=rb'Running photon script at my location', limit=150, stall=60, quiet_end=30)
+    finish(x)
+
+
+@case('hostile', '2_Ping', mode='structural', timeout=600,
+      title='Pack2 2_Ping (attack script) from 777 against Target One, safe pings: the first ping on GO, then one more on the trigger text "PING 1" typed into the subspace radio')
+def hostile_ping(x: Ctx):
+    x.login()
+    g = game(x)
+    x.s.run('move_777', g.move, 777)
+    x.s.run('load', x.load, '2_Ping')
+    settings_menu(x, rb'Ping Settings:')
+    menu_key(x, 'T', 'Target One', 'set_target')
+    x.mark('script_start')
+    x.c.send('G')
+    x.drive('first_ping', [], limit=60, stall=45, quiet_end=15)
+
+    def trigger():
+        x.c.send("'")
+        x.c.expect_plain(rb'Sub-space radio', 10)
+        x.c.send('PING 1\r')
+        return to_text(x.c.expect_plain(rb'Message sent on sub-space channel|Command \[TL=[^\]]*\]:\[\d+\] \(\?=Help\)\? : $', 15))
+    x.s.run('trigger_ping', trigger)
+    x.drive('second_ping', [], limit=60, stall=45, quiet_end=15)
+    finish(x)
+
+
+@case('hostile', 'Al_Quick_Kill_2', mode='structural', timeout=600, files=TWXS('Al_Quick_Kill_2.cts'),
+      title='twxs27 Al_Quick_Kill_2 (DU Quick Kill, compiled) started in 303 next to the alien trader: Kill on Sight ON, target ALL; it reads ship/ranking data, announces on subspace and waits (it does not attack the alien: both proxies must agree on that)')
+def hostile_quick_kill(x: Ctx):
+    x.login()
+    g = game(x)
+    x.s.run('move_303', g.move, 303)
+    x.s.run('load', x.load, 'Al_Quick_Kill_2')
+    x.mark('script_start')
+    x.drive('run', [A(rb'Kill on Sight\s+No\b.*?> $', '3'), A(rb'Kill on Sight\s+Yes\b.*?> $', 'S')],
+            until=rb'Targeting ALL with', limit=90, stall=45, quiet_end=25)
+    finish(x)
