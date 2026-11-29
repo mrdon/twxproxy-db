@@ -11,7 +11,8 @@ uses
   TestCompilerStrings,
   TestLayouts,
   TestPersistence,
-  TestScriptTraps;
+  TestScriptTraps,
+  TestTWXExtended;
 
 var
   App: TTestRunner;
