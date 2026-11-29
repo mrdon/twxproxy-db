@@ -154,7 +154,7 @@ def cts_snapshot(stage):
     for d, _, fs in os.walk(stage):
         for n in fs:
             if n.lower().endswith(".cts"):
-                p = os.path.join(d, n)
+                p = os.path.normpath(os.path.join(d, n))        # same spelling as want_cts (Windows: backslashes)
                 st = os.stat(p)
                 snap[p] = (st.st_size, st.st_mtime_ns)
     return snap
@@ -205,7 +205,7 @@ def do_pack(pack, gen, mrows, a, runner):
         gold_err = os.path.join(GOLD, pack, base + ".err.txt")
         argp = "scripts\\" + rel.replace("/", "\\")
         sp = "scripts/" + rel
-        want_cts = os.path.join(stage, sp.split(".")[0] + ".cts")     # the original's name: cut at the FIRST '.'
+        want_cts = os.path.normpath(os.path.join(stage, sp.split(".")[0] + ".cts"))   # the original's name: cut at the FIRST '.'
         if os.path.exists(want_cts):
             os.remove(want_cts)
         before = cts_snapshot(stage)
