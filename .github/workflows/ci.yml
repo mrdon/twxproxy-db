@@ -176,11 +176,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install FPC 3.2.2 (official dmg, sha256 pinned)
+        timeout-minutes: 10
         run: |
+          set -x
           sw_vers; uname -m; xcodebuild -version || true; xcrun --show-sdk-path
           curl -fL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/fpc.dmg" "$FPC_MAC_URL"
           echo "$FPC_MAC_SHA256  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
-          hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -mountpoint /Volumes/fpcdmg
+          hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -noverify -noautoopen -mountpoint /Volumes/fpcdmg
           ls -R /Volumes/fpcdmg | head -20
           mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg | head -1)
           grep -nE 'allowed-os-versions|os-version|compareVersions|ProductVersion|hostArchitectures' "$mpkg/Contents/distribution.dist" || true
