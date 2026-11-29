@@ -6,6 +6,7 @@ scriptable path is its admin telnet menu, which can run BIGBANG on an empty
 game slot. This script is used at image build time to create the test game.
 
   twgs_admin.py create-game --slot A --title "TWX Test" --seed 2002 --sectors 1000
+  twgs_admin.py create-game --slot B --title "TWX Gold" --seed 2002 --sectors 1000 --gold
   twgs_admin.py activate --slot A
   twgs_admin.py status
 
@@ -133,6 +134,25 @@ def _set_field(s, key, value, verify):
     raise RuntimeError('BIGBANG field %s: editor did not return' % key)
 
 
+def _enable_gold(s):
+    """BIGBANG option J (Enable Gold Features). Observed flow: the help text and the Y/N prompt are only
+    flushed after one more key (ENTER); then 'Clear all custom Aliens, Ships and Planets?' (Y), a
+    [Pause] (ENTER), and the editor redraws with Gold Features Yes and the internal aliens/Ferrengi No.
+    This is independent of the TWGS registration (works unregistered too)."""
+    s.send('J')
+    time.sleep(1.5)
+    s.send('\r')
+    s.expect(rb'Enable Trade Wars Gold features\?(?:\x1b\[[0-9;]*m| )*', timeout=15)
+    s.send('Y')
+    s.expect(rb'Clear all custom Aliens, Ships and Planets to INACTIVE\?(?:\x1b\[[0-9;]*m| )*', timeout=15)
+    s.send('Y')
+    s.expect(rb'\[Pause\]', timeout=15)
+    s.send('\r')
+    out = _plain(s.expect(EDITOR, timeout=15))
+    if not re.search(rb'Enable Gold Features\s*:\s*Yes', out):
+        raise RuntimeError('BIGBANG: Gold features not shown as enabled')
+
+
 def cmd_create_game(args, log):
     s = login(args, log)
     s.send('B')
@@ -145,6 +165,8 @@ def cmd_create_game(args, log):
     s.expect(rb'Start with default data.*?Select')
     s.send('B')
     menu = _plain(s.expect(EDITOR, timeout=120))
+    if args.gold:
+        _enable_gold(s)        # before the seed/size: it redraws the editor with a new random seed
     _set_field(s, 'R', args.seed, rb'Random Seed[^\d]*%d\b' % args.seed)
     size_rx = rb'Universe Size in Sectors[^\d]*%d\b' % args.sectors
     if not re.search(size_rx, menu):
@@ -160,7 +182,8 @@ def cmd_create_game(args, log):
     s.expect(rb'Selection \(\? for menu\)', timeout=60)
     s.send('Q')
     s.close()
-    print('created game %s "%s" seed=%d sectors=%d' % (args.slot, args.title, args.seed, args.sectors))
+    print('created game %s "%s" seed=%d sectors=%d%s' % (args.slot, args.title, args.seed, args.sectors,
+                                                       ' gold' if args.gold else ''))
 
 
 def cmd_activate(args, log):
@@ -201,6 +224,7 @@ def main():
     c.add_argument('--title', default='TWX Test')
     c.add_argument('--seed', type=int, default=2002)
     c.add_argument('--sectors', type=int, default=1000)
+    c.add_argument('--gold', action='store_true', help='enable Trade Wars Gold features (BIGBANG J)')
     a = sub.add_parser('activate')
     a.add_argument('--slot', default='A')
     args = p.parse_args()

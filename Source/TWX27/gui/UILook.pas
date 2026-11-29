@@ -81,8 +81,16 @@ const
   // step 3 of the chain, fewest clipped captions first (tests/gui/check_clipping.py, 11 px, with
   // the check box metrics below): FreeSans 0, Liberation Sans/Arimo/Nimbus Sans 3 (by 2-6 px),
   // DejaVu Sans Condensed 5; fontconfig's usual substitutes, DejaVu Sans 14 and Noto Sans 9
+{$IFDEF DARWIN}
+  // macOS: faces that ship with the system, fewest clipped captions at 11 px first (measured on
+  // macOS 26 arm64 with the layout-check build, tests/gui/check_clipping.py --scenarios, ci/gui-mac
+  // on branch ci/gui-macos): Arial Narrow 0, Tahoma 6, Helvetica/Arial/Trebuchet MS 8, Helvetica
+  // Neue 9, Geneva and Lucida Grande 13, Verdana 17, fontconfig-less default ('none') 12
+  UIFontChain: array[0..4] of string = ('Arial Narrow', 'Tahoma', 'Helvetica', 'Arial', 'Geneva');
+{$ELSE}
   UIFontChain: array[0..4] of string = ('FreeSans', 'Liberation Sans', 'Arimo', 'Nimbus Sans',
     'DejaVu Sans Condensed');
+{$ENDIF}
 {$IFDEF LCLqt6}
   // step 2: where Wine's ms_sans_serif.ttf is found (distribution package, Wine builds)
   WineFontDirs: array[0..4] of string = ('/usr/share/wine/fonts/', '/usr/lib/wine/fonts/',

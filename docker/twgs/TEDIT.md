@@ -380,3 +380,71 @@ They are slow in wall-clock terms (a test lasts minutes) and changing them would
 
 Not controllable through TEDIT: the random start sector of a NEW player (scenario players are placed with the
 user editor's Location), random haggle replies and steal/bust outcomes, and the wall clock shown in port reports.
+
+## 15. Gold games and hostile targets (observed 2026-11-29 on a REGISTERED server; checked unregistered too)
+
+Findings from the registered instance (see README.md "Registration"). The question was what registration unlocks.
+**Answer: nothing in TEDIT.** Registration only lifts the connection limit (README.md). Every item below behaved the
+same on the unregistered server; the "only from a Gold game" refusals come from the game's own Gold flag, which is
+fixed when BIGBANG creates the game.
+
+### 15.1 Gold needs a Gold game, not a key
+- BIGBANG option `J` "Enable Gold Features" is offered and works with or without registration. Flow (all in
+  `twgs_admin.py create-game --gold`): `J`, then ENTER (the help text and the Y/N prompt are only flushed by one more
+  key, another hidden-ENTER spot), `Y` "Enable Trade Wars Gold features?", `Y` "Clear all custom Aliens, Ships and
+  Planets to INACTIVE?", ENTER at `[Pause]`. The editor then shows `Enable Gold Features : Yes`, and the internal
+  Alien Traders/Ferrengi (`V`/`W`) are switched to `No` (Gold aliens replace them).
+- Gold can NOT be switched on for the existing game A from TEDIT ("Gold features may only be enabled or disabled
+  during bigbang"), and registration does not change that. Game A (the base universe, all snapshots, the replay
+  goldens) therefore stays non-Gold.
+- A Gold game needs another slot. With the same seed and size (`create-game --slot B --seed 2002 --sectors 1000
+  --gold`, about 20 s; activate it with `twgs_admin.py activate --slot B`): the universe is NOT byte-identical to
+  slot A's. Compared with game A, `twport.dat`, `twship.dat` and `twuser.dat` are identical, `twsect.dat` and
+  `twplan.dat` differ (first difference at byte 68853 / 347), so port/sector contents may differ slightly; compare
+  before relying on sector numbers. It would need its own snapshot (`build-scenario.sh` uses slot A in
+  `tedit.py`, `SLOT`, so `tedit.py` needs a slot parameter) and a game selector in the test harness (`A` is hard-coded).
+
+### 15.2 What opens up in a Gold game (verified on slot B, read from the screens)
+| Area | Game A (non-Gold) | Gold game B |
+|---|---|---|
+| Main menu `1` Ship Editor (Gold) | unavailable | opens: classes with Maximum/Initial values, Settings, Ratings; `+` new class, `!` delete, `G` get class |
+| Main menu `2` Planet Editor (Gold) | unavailable | opens (planet classes/construction mode) |
+| Main menu `3` Alien Race Editor | unavailable | opens: race 0 `Alien Traders` (id `ALIENTRADERS`), Settings / Behaviors / Spawning profile / Resources, `+` new race; fields include days until the race appears, initial and maximum number of aliens, movement chance, aggressive, rob and steal, retreat threshold |
+| Main menu `4` Active Aliens Editor | unavailable | opens (`Total Races : 2`, race 0 `NOT ACTIVE` until activated) |
+| General Editor Three `A` (Citadel transport unit cost, 12,500 to 200,000) and the other "only from a Gold game" items | refused with `[Pause]` | opens a normal prompt |
+| Planet editor Gold fields (`Y T U V`, transport level, military control, quasar) | no-ops | not exercised (no Gold planet was created) |
+| Ship editor `0` Interdicting | no-op | not exercised |
+| Max bank credits (`T`) | refused | not exercised |
+
+Not done (stopped at the description, as agreed): activating a Gold race and running the alien server. Per
+`Game/TWGOLD.DOC`, aliens appear only when the race is marked active ("Race is active", Miscellaneous), has an initial
+number above 0 (or the game age is above its start day), and the Gold alien server (`NONPSERV <ID>`, started by
+TWGS's Alien Manager while the server is online and the game active) is running. Gold ships have deployment
+General/Alien/Manual; a Manual ship is placed by TEDIT.
+
+### 15.3 A hostile target in the NON-Gold game (this corrects section 5 of SCENARIOS.md)
+The standard editors of the base game can create enemies; no Gold, no registration needed. Main menu `A` (Aliens
+Editor, 50 records) and `F` (Ferrengi Editor, 40 records) hold the internal Alien Traders and Ferrengi that BIGBANG's
+`V`/`W` defaults (Yes) allow. An unused record shows `Unused Alien` and `<A> Initialize Alien`:
+- `A`, ship id + ENTER (`(0 to 50)` needs ENTER), `A` initializes a random record (name, ship, class, a start sector,
+  30 fighters, 5 holds, a few hundred credits, alignment, experience). Fields then: `A` name (`N` then text + ENTER),
+  `B` ship name, `C` make and class, `D` location, `E` fighters, `F` shields, `G` corbomite, `H` holds, `I` credits,
+  `J` alignment, `K` experience. Locations below 11 make the record inactive.
+- Verified in the game: with the alien in the player's sector, the sector display shows
+  `Aliens  : <name>, w/ 20 ftrs, in <ship> (Martel Matra Merchant Freighter)` and the `A` command offers
+  `Attack <name>'s <ship> (30-20) (Y/N) [N]?`, `How many fighters do you wish to use (0 to 30) [0]?`, a normal combat
+  with `TARGET DESTROYED`, experience and alignment changes. It works while the player is online (TEDIT edits are
+  live), including the player re-entering the sector. (Test used 25 fighters against 20: "too excellent", nothing to
+  salvage; use fewer fighters than needed to wipe the ship out if a test wants a capture, not verified.)
+- A Ferrengi record created the same way (`F`, same flow; fields name, ship name, location, fighters OH, shields OH,
+  corbomite, destination, 3 grudges, operating mode) is shown in the sector display (`Ferrengi: <name>, with 20 ftrs, in
+  <ship> (Ferrengi Assault Trader)`), but `A` answered `There is nothing here to attack.`; not understood, use aliens.
+- `alien_move_odds` 255 (common.json) keeps the alien where TEDIT put it.
+
+Proposal, scenario `hostile` (extends `common.json`, base universe, snapshots stay as they are): player `Raider`
+(`raidpw`) with a ship that has 1,000 fighters, 200 shields and photon missiles, placed one warp away from sector
+S; `aliens: [{"id": 1, "name": "Target Trader", "location": S, "fighters": 30, "shields": 0, "holds": 20, "credits":
+50000, "alignment": -500}]` (an evil, well-stocked target: attack, capture, photon, kill and steal-from-ship scripts
+all have something to hit). `tedit.py` needs an `aliens` section (keys above) with read-back verification like the
+other sections; the record lives in `GAMEA/ALIENS.DAT`, inside the snapshot tar. Keep the registration out of it: the
+scenario works single-connection.
