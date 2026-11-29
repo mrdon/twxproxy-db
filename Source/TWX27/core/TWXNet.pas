@@ -284,6 +284,8 @@ function ResolverJobCount: Integer;
 
 // One I/O round for the event loop (installed with TWXEvents.SetIOPoller at start-up).
 function NetPoll(TimeoutMs: Integer): Boolean;
+// the socket's connection id in the trace file (0 while not tracing)
+function SocketTraceId(S: TCustomWinSocket): Integer;
 // number of sockets registered with the eventer (tests)
 function NetHandleCount: Integer;
 // The eventer's pollable descriptor, for a main loop (GUI) that sleeps in its own wait call and
@@ -960,6 +962,14 @@ begin
   Result := S.FTraceId;
 end;
 
+function SocketTraceId(S: TCustomWinSocket): Integer;
+begin
+  if TraceOn then
+    Result := NetConn(S)
+  else
+    Result := 0;
+end;
+
 procedure NetTrace(S: TCustomWinSocket; const Ev: string; const KV: array of const);
 begin
   Trace.Rec2(Ev, ['conn', NetConn(S), 'role', NetRole(S), 'remote',
@@ -973,6 +983,8 @@ begin
   Role := NetRole(S);
   // --trace-redact: what goes to the game server and what a terminal types
   Trace.Data2(Ev, ['conn', NetConn(S), 'role', Role], KV, Buf, Len, (Role = 'server') or (Role = 'client'));
+  if (Role = 'server') and (Ev = 'net.recv') then
+    TraceLastServerSeq := Trace.Seq;
 end;
 
 const

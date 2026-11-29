@@ -66,15 +66,47 @@ type
     property Seq: Int64 read FSeq;
   end;
 
+  // The terminal side of "add a note to the trace" (docs/trace.md): a small state on the client
+  // connection, not a modal read. Filter takes what a terminal sent and returns what is to go on to the
+  // server and the scripts: the note key and the note typed after it are taken out. Echo is what to send
+  // back to that terminal only (prompt, typed characters, the confirmation). It does nothing, and returns
+  // Data as it is, while tracing is off or the note key is 0.
+  TNoteSaveEvent = function(const Text: string): Int64 of object;
+
+  TTraceNoteEntry = class(TObject)
+  private
+    FSave: TNoteSaveEvent;
+    FOwner: Pointer;
+    FText: string;
+  public
+    constructor Create(Save: TNoteSaveEvent);
+    function Filter(Owner: Pointer; const Data: string; out Echo: string): string;
+    // the terminal went away
+    procedure Drop(Owner: Pointer);
+    function Active: Boolean;
+    property Text: string read FText;
+  end;
+
 var
   // the guard of every hook
   TraceOn: Boolean = FALSE;
   Trace: TTraceWriter = nil;
+  // the byte that starts a note on a terminal (--trace-note-key, TWXP_TRACE_NOTE_KEY): 1..31, 0 = off
+  TraceNoteKey: Integer = 20; // Ctrl-T
+  // what the note record shows as context: the seq of the last net.recv from the game server, and
+  // the last complete line of server text (set by TWXNet and TWXProcess, only while tracing)
+  TraceLastServerSeq: Int64 = 0;
+  TraceLastLine: string = '';
 
 // Open the trace file. A relative FileName is relative to BaseDir. Returns FALSE (trace stays off, the
 // reason in Error) when it cannot be opened. Opening again closes the previous file.
 function TraceOpen(const FileName, BaseDir: string; Redact: Boolean; out Error: string): Boolean;
 procedure TraceClose;
+
+// the value of --trace-note-key / TWXP_TRACE_NOTE_KEY: 0..31
+function TraceParseNoteKey(const S: string; out Key: Integer): Boolean;
+// TWXP_TRACE_NOTE_KEY, -1 when not set or not valid
+function TraceEnvNoteKey: Integer;
 
 // TWXP_TRACE=FILE, TWXP_TRACE_REDACT=1
 function TraceEnvFile: string;
@@ -457,6 +489,82 @@ begin
     Data(Ev, KV, Pointer(S)^, Length(S), Redactable);
 end;
 
+// ------------------------------------------------------------------------------------ note entry
+
+function TTraceNoteEntry.Active: Boolean;
+begin
+  Result := FOwner <> nil;
+end;
+
+constructor TTraceNoteEntry.Create(Save: TNoteSaveEvent);
+begin
+  inherited Create;
+  FSave := Save;
+end;
+
+procedure TTraceNoteEntry.Drop(Owner: Pointer);
+begin
+  if (FOwner = Owner) then
+  begin
+    FOwner := nil;
+    FText := '';
+  end;
+end;
+
+function TTraceNoteEntry.Filter(Owner: Pointer; const Data: string; out Echo: string): string;
+var
+  I: Integer;
+  C: Char;
+  Seq: Int64;
+begin
+  Echo := '';
+  if not TraceOn or ((TraceNoteKey = 0) and (FOwner = nil)) then
+    Exit(Data);
+  Result := '';
+  for I := 1 to Length(Data) do
+  begin
+    C := Data[I];
+    if (FOwner = Owner) then
+    begin
+      if (C = #13) then
+      begin
+        Seq := FSave(FText);
+        FOwner := nil;
+        FText := '';
+        Echo := Echo + #13#10 + #27'[1;32mNote saved (seq ' + IntToStr(Seq) + ')' + #27'[0m'#13#10;
+      end
+      else if (C = #27) then
+      begin
+        FOwner := nil;
+        FText := '';
+        Echo := Echo + #13#10 + #27'[1;33mNote cancelled'#27'[0m'#13#10;
+      end
+      else if (C = #8) or (C = #127) then
+      begin
+        if (FText <> '') then
+        begin
+          Delete(FText, Length(FText), 1);
+          Echo := Echo + #8' '#8;
+        end;
+      end
+      else if (C >= ' ') then
+      begin
+        FText := FText + C;
+        Echo := Echo + C;
+      end;
+      // any other control byte (LF, NUL, ...) is dropped: it is not part of the note
+    end
+    else if (FOwner = nil) and (Ord(C) = TraceNoteKey) and (TraceNoteKey > 0) then
+    begin
+      FOwner := Owner;
+      FText := '';
+      Echo := Echo + #13#10 + #27'[1;35mTrace note> '#27'[0m';
+    end
+    else
+      Result := Result + C;
+  end;
+end;
+
 // ------------------------------------------------------------------------------------- the global
 
 procedure TraceClose;
@@ -505,6 +613,23 @@ begin
   Result := GetEnvironmentVariable('TWXP_TRACE');
 end;
 
+function TraceParseNoteKey(const S: string; out Key: Integer): Boolean;
+var
+  Code: Integer;
+begin
+  Val(S, Key, Code);
+  Result := (Code = 0) and (Key >= 0) and (Key <= 31);
+end;
+
+function TraceEnvNoteKey: Integer;
+var
+  V: string;
+begin
+  V := GetEnvironmentVariable('TWXP_TRACE_NOTE_KEY');
+  if (V = '') or not TraceParseNoteKey(V, Result) then
+    Result := -1;
+end;
+
 function TraceEnvRedact: Boolean;
 var
   V: string;
@@ -524,7 +649,7 @@ begin
     Exit;
   Trace.Rec('start', ['format', TRACE_FORMAT, 'program', ProgramName, 'version', Version,
     'os', OSName, 'pid', Int64(GetProcessID), 'cmdline', CommandLine, 'dir', Dir,
-    'trace_file', Trace.FileName, 'redact_mode', Trace.Redact]);
+    'trace_file', Trace.FileName, 'redact_mode', Trace.Redact, 'note_key', TraceNoteKey]);
 end;
 
 function TraceScrubArgs(Args: TStrings): string;

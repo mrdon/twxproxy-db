@@ -90,11 +90,49 @@ var
 // password are always written as <redacted>. Call it only under `if TraceOn`.
 procedure TraceSettings(const Reason: string);
 
+// A `note` record: the player's own words, with a little context. Source is 'terminal', 'gui' or
+// 'cmdline'; Conn the terminal's connection id (0 = none). Returns the record's seq. Call it only under
+// `if TraceOn`.
+function TraceNote(const Source: string; Conn: Integer; const Text: string): Int64;
+
 implementation
 
 uses
   TWXTrace,
   SysUtils;
+
+function TraceNote(const Source: string; Conn: Integer; const Text: string): Int64;
+var
+  Shown, Running: string;
+  Hit: Boolean;
+  I: Integer;
+begin
+  Result := 0;
+  try
+    Shown := TraceMaskSecret(Text, Hit);
+    Running := '';
+    for I := 0 to TWXInterpreter.Count - 1 do
+    begin
+      if (Running <> '') then
+        Running := Running + ', ';
+      Running := Running + TWXInterpreter.Scripts[I].Cmp.ScriptFile;
+    end;
+    if (Conn > 0) then
+      Trace.Rec('note', ['source', Source, 'conn', Conn, 'text', Shown, 'len', Length(Text), 'redacted', Hit,
+        'last_server_seq', TraceLastServerSeq, 'last_line', TraceLastLine,
+        'prompt', TWXExtractor.CurrentLine, 'sector', TWXExtractor.CurrentSector,
+        'scripts', Running, 'connected', TWXClient.Connected])
+    else
+      Trace.Rec('note', ['source', Source, 'conn', nil, 'text', Shown, 'len', Length(Text), 'redacted', Hit,
+        'last_server_seq', TraceLastServerSeq, 'last_line', TraceLastLine,
+        'prompt', TWXExtractor.CurrentLine, 'sector', TWXExtractor.CurrentSector,
+        'scripts', Running, 'connected', TWXClient.Connected]);
+    Result := Trace.Seq;
+  except
+    on E: Exception do
+      Trace.Rec('note', ['source', Source, 'text', Text, 'error', TraceExc(E)]);
+  end;
+end;
 
 procedure TraceSettings(const Reason: string);
 begin

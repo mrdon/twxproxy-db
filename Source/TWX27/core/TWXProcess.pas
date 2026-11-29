@@ -172,6 +172,7 @@ type
 implementation
 
 uses
+  TWXTrace,
   Global,
   Utility,
   Ansi,
@@ -1196,6 +1197,8 @@ var
   INI     : TINIFile;
 begin
   // Every line is passed to this procedure to be processed and recorded
+  if TraceOn then
+    TraceLastLine := Line; // for the trace file's note records
   if (FCurrentMessage <> '') then
   begin
     if (Line <> '') then

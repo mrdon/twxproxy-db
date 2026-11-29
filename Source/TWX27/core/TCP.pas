@@ -30,6 +30,7 @@ uses
   TWXPlat,
   Classes,
   TWXNet,
+  TWXTrace,
   //OverbyteICSTnCnx,
   TWXEvents,
   //OverbyteICSWSocket,
@@ -84,6 +85,8 @@ type
   TModServer = class(TTelnetServerSocket, IModServer)
   private
     FClientTypes     : array[0..255] of TClientType;
+    FNoteConn        : Integer;
+    FNote            : TTraceNoteEntry; // the trace note being typed on a terminal (nil unless tracing)
     FClientEchoMarks : array[0..255] of Boolean;
     FCurrentClient   : Integer;
     FBufferOut       : TStringList;
@@ -133,6 +136,8 @@ type
     procedure tcpServerClientError(Sender: TObject; Socket: TCustomWinSocket;
       ErrorEvent: TErrorEvent; var ErrorCode: Integer);
     procedure tcpServerClientRead(Sender: TObject; Socket: TCustomWinSocket);
+    function TraceNoteSave(const Text: string): Int64;
+    function TraceNoteFilter(Socket: TCustomWinSocket; const Data: string): string;
     procedure OnBufTimer(Sender : TObject);
 
   public
@@ -372,6 +377,7 @@ end;
 
 procedure TModServer.BeforeDestruction;
 begin
+  FNote.Free;
   tcpServer.Free;
   FBufferOut.Free;
   FBufTimer.Free;
@@ -813,6 +819,8 @@ var
   Index : Integer;
 begin
   Index := GetSocketIndex(Socket);
+  if (FNote <> nil) then
+    FNote.Drop(Socket);
 
   // manual client message to all sockets except the one disconnecting
   if (FClientTypes[Index] <> ctRejected) then
@@ -837,6 +845,23 @@ procedure TModServer.tcpServerClientError(Sender: TObject;
 begin
   // Disable error message
   ErrorCode := 0;
+end;
+
+function TModServer.TraceNoteSave(const Text: string): Int64;
+begin
+  Result := TraceNote('terminal', FNoteConn, Text);
+end;
+
+function TModServer.TraceNoteFilter(Socket: TCustomWinSocket; const Data: string): string;
+var
+  Echo: string;
+begin
+  if (FNote = nil) then
+    FNote := TTraceNoteEntry.Create(TraceNoteSave);
+  FNoteConn := SocketTraceId(Socket);
+  Result := FNote.Filter(Socket, Data, Echo);
+  if (Echo <> '') then
+    Socket.SendText(Echo);
 end;
 
 procedure TModServer.tcpServerClientRead(Sender: TObject;
@@ -883,6 +908,15 @@ begin
   if (ClientTypes[FCurrentClient] = ctMute) or
      (ClientTypes[FCurrentClient] = ctStream) then
     Exit; // mute / streaming clients can't talk
+
+  // Trace note key (docs/trace.md): taken out here, never reaches the server or the scripts. Nothing
+  // happens while tracing is off.
+  if TraceOn then
+  begin
+    InString := TraceNoteFilter(Socket, InString);
+    if (InString = '') then
+      Exit;
+  end;
 
   // Process data for telnet commands
   if (TWXExtractor.ProcessOutBound(InString, FCurrentClient)) and (TWXClient.Connected) then
