@@ -1,10 +1,12 @@
 { Tests that passing the script command parameters to a handler leaves nothing on the heap.
 
-  Script.ProcessCmd calls a handler `function(Script: TObject; Params: array of TCmdParam)` with
-  `Slice(CmdParams, ParamCount)`. The FPC for aarch64-darwin allocated a heap copy of the slice for
-  every call and never freed it (heaptrc: a leak of one block per executed script command, found by
-  TestGlobals.TestNoLeakOrDoubleFree on macOS arm64 only). Each way of making the call is measured
-  here on its own. }
+  Script.ProcessCmd calls a handler `function(Script: TObject; const Params: array of TCmdParam)` with
+  `Slice(CmdParams, ParamCount)`. The FPC for aarch64-darwin (3.2.4 RC2) allocates a heap copy of the
+  array for every call of a function whose open array parameter is a VALUE parameter and never frees
+  it (found by TestGlobals.TestNoLeakOrDoubleFree, macOS arm64 only: 192 bytes per executed script
+  command). A `const` open array parameter makes no copy. Every handler (ScriptCmd) and the array
+  builders of ScriptCmp take their open arrays as `const`; this test pins the calling convention on
+  every compiler and prints what each way of calling costs. }
 unit TestOpenArray;
 
 interface
@@ -23,18 +25,24 @@ type
 
 implementation
 
-type
-  THandlerV = function(S: TObject; P: array of TObject): Integer;
-  THandlerC = function(S: TObject; const P: array of TObject): Integer;
+uses
+  ScriptRef,
+  ScriptCmp;
 
-function HandlerV(S: TObject; P: array of TObject): Integer;
+type
+  THandlerV = function(S: TObject; P: array of TCmdParam): Integer;
+
+function HandlerV(S: TObject; P: array of TCmdParam): Integer;
 begin
   Result := Length(P);
 end;
 
-function HandlerC(S: TObject; const P: array of TObject): Integer;
+function CountParams(Script: TObject; const Params: array of TCmdParam): TCmdAction;
 begin
-  Result := Length(P);
+  if (Length(Params) = 7) then
+    Result := caNone
+  else
+    Result := caStop;
 end;
 
 function HeapUsed: PtrUInt;
@@ -46,41 +54,48 @@ procedure TTestOpenArray.TestHandlerCalls;
 const
   N = 1000;
 var
-  Buf, Exact: array of TObject;
+  Buf: array of TCmdParam;
+  Handler: TScriptCmdHandler;
   HV: THandlerV;
-  HC: THandlerC;
   Cnt: Integer;
   I, Sum: Integer;
   Before: PtrUInt;
-  A, B, C, D: Int64;
+  ValueCost, ConstCost, SetArrayCost: Int64;
+  V: TVarParam;
 begin
   SetLength(Buf, 20);
-  HV := @HandlerV;
-  HC := @HandlerC;
   Cnt := 7;
   Sum := 0;
-  HV(nil, Slice(Buf, Cnt)); HC(nil, Slice(Buf, Cnt)); // warm-up
+  // what a value parameter costs, for the record (0 on every compiler but the aarch64-darwin one)
+  HV := @HandlerV;
+  HV(nil, Slice(Buf, Cnt)); // warm-up
   Before := HeapUsed;
   for I := 1 to N do
     Inc(Sum, HV(nil, Slice(Buf, Cnt)));
-  A := Int64(HeapUsed) - Int64(Before);
-  SetLength(Exact, Cnt);
+  ValueCost := Int64(HeapUsed) - Int64(Before);
+  // the handler type itself: the call ProcessCmd makes for every script command
+  Handler := @CountParams;
+  AssertTrue(Handler(nil, Slice(Buf, Cnt)) = caNone); // also the warm-up
   Before := HeapUsed;
   for I := 1 to N do
-    Inc(Sum, HV(nil, Exact));
-  B := Int64(HeapUsed) - Int64(Before);
-  Before := HeapUsed;
-  for I := 1 to N do
-    Inc(Sum, HC(nil, Slice(Buf, Cnt)));
-  C := Int64(HeapUsed) - Int64(Before);
-  Before := HeapUsed;
-  for I := 1 to N do
-    Inc(Sum, HC(nil, Exact));
-  D := Int64(HeapUsed) - Int64(Before);
-  AssertEquals(4 * N * Cnt, Sum);
-  WriteLn('  (open array calls, heap bytes left after ', N, ' calls: value+Slice ', A, ', value+exact array ', B,
-    ', const+Slice ', C, ', const+exact array ', D, ')');
+    Handler(nil, Slice(Buf, Cnt));
+  ConstCost := Int64(HeapUsed) - Int64(Before);
+  // the array builders called by setArray with one dimension list per call
+  V := TVarParam.Create;
+  try
+    V.SetArray([3, 2]); // warm-up
+    Before := HeapUsed;
+    for I := 1 to N do
+      V.SetArray([3, 2]);
+    SetArrayCost := Int64(HeapUsed) - Int64(Before);
+  finally
+    V.Free;
+  end;
+  WriteLn('  (open array calls, heap bytes left after ', N, ' calls: value parameter ', ValueCost,
+    ' (informational); handler type ', ConstCost, '; SetArray ', SetArrayCost, ')');
   Flush(Output);
+  AssertEquals('handler calls leave nothing on the heap', 0, ConstCost);
+  AssertEquals('SetArray calls leave nothing on the heap', 0, SetArrayCost);
 end;
 
 initialization
