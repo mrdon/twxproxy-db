@@ -1,0 +1,113 @@
+C0 start fileExists existing
+C0 e=1
+C0 .
+C0 end
+C1 start fileExists missing
+C1 e=0
+C1 .
+C1 end
+C2 start fileExists empty name
+C2 e=0
+C2 .
+C2 end
+C3 start fileExists directory
+C3 e=0
+C3 .
+C3 end
+C4 start fileExists directory with slash
+C4 e=0
+C4 .
+C4 end
+C5 start fileExists dot
+C5 e=0
+C5 .
+C5 end
+C6 start fileExists parent
+C6 e=0
+C6 .
+C6 end
+C7 start fileExists wildcard
+C7 e=0
+C7 .
+C7 end
+C8 start fileExists case
+C8 e=1
+C8 .
+C8 end
+C9 start fileExists forward slash
+C9 e=1
+C9 .
+C9 end
+C10 start read line 1
+C10 v=[line1]
+C10 .
+C10 end
+C11 start read line 3
+C11 v=[line3]
+C11 .
+C11 end
+C12 start read line 4 (past the end)
+C12 v=[EOF]
+C12 .
+C12 end
+C13 start read line 0
+C13 end
+C14 start read line -1
+C14 end
+C15 start read line abc
+C15 end
+C16 start read missing file
+C16 v=[EOF]
+C16 .
+C16 end
+C17 start read missing file, line 5
+C17 v=[EOF]
+C17 .
+C17 end
+C18 start read directory
+C18 end
+C19 start read empty name
+C19 v=[EOF]
+C19 .
+C19 end
+C20 start read in a missing directory
+C20 v=[EOF]
+C20 .
+C20 end
+C21 start read parent directory file
+C21 v=[EOF]
+C21 .
+C21 end
+C22 start read after the file changed
+C22 v=[line4]
+C22 .
+C22 end
+C23 start readToArray existing
+C23 n=4 [1]=[line1] [4]=[line4]
+C23 .
+C23 end
+C24 start readToArray missing
+C24 n=[0]
+C24 .
+C24 end
+C25 start readToArray missing, element
+C25 [1]=[0]
+C25 .
+C25 end
+C26 start readToArray directory
+C26 n=[0]
+C26 .
+C26 end
+C27 start readToArray empty name
+C27 n=[0]
+C27 .
+C27 end
+C28 start readToArray missing directory
+C28 n=[0]
+C28 .
+C28 end
+C29 start readToArray parent
+C29 n=[0]
+C29 .
+C29 end
+done

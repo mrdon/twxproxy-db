@@ -1,0 +1,744 @@
+C0 start getDirList path only
+C0 n=[5]
+C0 [1]=[alpha.ts]
+C0 [2]=[beta.txt]
+C0 [3]=[sub1]
+C0 [4]=[sub2]
+C0 [5]=[Zed]
+C0 .
+C0 end
+C1 start getDirList path, 
+C1 n=[5]
+C1 [1]=[alpha.ts]
+C1 [2]=[beta.txt]
+C1 [3]=[sub1]
+C1 [4]=[sub2]
+C1 [5]=[Zed]
+C1 .
+C1 end
+C2 start getDirList path, .ts
+C2 n=[1]
+C2 [1]=[alpha.ts]
+C2 .
+C2 end
+C3 start getDirList path, .txt
+C3 n=[1]
+C3 [1]=[beta.txt]
+C3 .
+C3 end
+C4 start getDirList path, sub
+C4 n=[2]
+C4 [1]=[sub1]
+C4 [2]=[sub2]
+C4 .
+C4 end
+C5 start getDirList path, nomatch
+C5 n=[0]
+C5 .
+C5 end
+C6 start getDirList path, ?ub1
+C6 n=[1]
+C6 [1]=[sub1]
+C6 .
+C6 end
+C7 start getDirList path, .
+C7 n=[5]
+C7 [1]=[alpha.ts]
+C7 [2]=[beta.txt]
+C7 [3]=[sub1]
+C7 [4]=[sub2]
+C7 [5]=[Zed]
+C7 .
+C7 end
+C8 start getDirList path, zed (case)
+C8 n=[1]
+C8 [1]=[Zed]
+C8 .
+C8 end
+C9 start getDirList path, sub1
+C9 n=[1]
+C9 [1]=[sub1]
+C9 .
+C9 end
+C10 start getDirList path, a.ts (a directory named like a file)
+C10 n=[0]
+C10 .
+C10 end
+C11 start getDirList path, b.ts (a file)
+C11 n=[0]
+C11 .
+C11 end
+C12 start getDirList path, empty mask
+C12 n=[0]
+C12 .
+C12 end
+C13 start getDirList sub-directory of sub-directory
+C13 n=[0]
+C13 .
+C13 end
+C14 start getDirList missing path
+C14 n=[1]
+C14 [1]=[h_dir-d]
+C14 .
+C14 end
+C15 start getDirList path with slash
+C15 n=[5]
+C15 [1]=[alpha.ts]
+C15 [2]=[beta.txt]
+C15 [3]=[sub1]
+C15 [4]=[sub2]
+C15 [5]=[Zed]
+C15 .
+C15 end
+C16 start getDirList path with forward slash
+C16 n=[5]
+C16 [1]=[alpha.ts]
+C16 [2]=[beta.txt]
+C16 [3]=[sub1]
+C16 [4]=[sub2]
+C16 [5]=[Zed]
+C16 .
+C16 end
+C17 start getDirList dot
+C17 n=[1]
+C17 [1]=[h_dir-d]
+C17 .
+C17 end
+C18 start getDirList parent
+C18 n=[0]
+C18 .
+C18 end
+C19 start getDirList empty path
+C19 n=[1]
+C19 [1]=[h_dir-d]
+C19 .
+C19 end
+C20 start getDirList no path, mask via CR
+C20 n=[0]
+C20 .
+C20 end
+C21 start getDirList then a relative file op
+C21 rel=1 full=0
+C21 .
+C21 end
+C22 start padLeft [abc] 5
+C22 [  abc]
+C22 .
+C22 end
+C23 start padRight [abc] 5
+C23 [abc  ]
+C23 .
+C23 end
+C24 start padLeft [abc] 3
+C24 [abc]
+C24 .
+C24 end
+C25 start padRight [abc] 3
+C25 [abc]
+C25 .
+C25 end
+C26 start padLeft [abc] 2
+C26 [abc]
+C26 .
+C26 end
+C27 start padRight [abc] 2
+C27 [abc]
+C27 .
+C27 end
+C28 start padLeft [abc] 0
+C28 [abc]
+C28 .
+C28 end
+C29 start padRight [abc] 0
+C29 [abc]
+C29 .
+C29 end
+C30 start padLeft [abc] -1
+C30 [abc]
+C30 .
+C30 end
+C31 start padRight [abc] -1
+C31 [abc]
+C31 .
+C31 end
+C32 start padLeft [] 3
+C32 [   ]
+C32 .
+C32 end
+C33 start padRight [] 3
+C33 [   ]
+C33 .
+C33 end
+C34 start padLeft [abc] 5.7
+C34 [  abc]
+C34 .
+C34 end
+C35 start padRight [abc] 5.7
+C35 [abc  ]
+C35 .
+C35 end
+C36 start padLeft [abc] x
+C36 end
+C37 start padRight [abc] x
+C37 end
+C38 start padLeft [abc] 
+C38 end
+C39 start padRight [abc] 
+C39 end
+C40 start padLeft [12] 6
+C40 [    12]
+C40 .
+C40 end
+C41 start padRight [12] 6
+C41 [12    ]
+C41 .
+C41 end
+C42 start padLeft [abcdefghij] 100
+C42 [                                                                                          abcdefghij]
+C42 .
+C42 end
+C43 start padRight [abcdefghij] 100
+C43 [abcdefghij                                                                                          ]
+C43 .
+C43 end
+C44 start padLeft [abc] 6 fill [#42]
+C44 [***abc]
+C44 .
+C44 end
+C45 start padRight [abc] 6 fill [#42]
+C45 [abc***]
+C45 .
+C45 end
+C46 start padLeft [abc] 6 fill [xy]
+C46 [xyxyxyabc]
+C46 .
+C46 end
+C47 start padRight [abc] 6 fill [xy]
+C47 [abcxyxyxy]
+C47 .
+C47 end
+C48 start padLeft [abc] 6 fill []
+C48 [abc]
+C48 .
+C48 end
+C49 start padRight [abc] 6 fill []
+C49 [abc]
+C49 .
+C49 end
+C50 start padLeft [abc] 6 fill [0]
+C50 [000abc]
+C50 .
+C50 end
+C51 start padRight [abc] 6 fill [0]
+C51 [abc000]
+C51 .
+C51 end
+C52 start format CURRENCY [0] precision 0
+C52 [$0.00]
+C52 .
+C52 end
+C53 start format CURRENCY [0] precision 2
+C53 [$0.00]
+C53 .
+C53 end
+C54 start format CURRENCY [0] precision 5
+C54 [$0.00]
+C54 .
+C54 end
+C55 start format NUMBER [0] precision 0
+C55 [0]
+C55 .
+C55 end
+C56 start format NUMBER [0] precision 2
+C56 [0.00]
+C56 .
+C56 end
+C57 start format NUMBER [0] precision 5
+C57 [0.00000]
+C57 .
+C57 end
+C58 start format CURRENCY [1] precision 0
+C58 [$1.00]
+C58 .
+C58 end
+C59 start format CURRENCY [1] precision 2
+C59 [$1.00]
+C59 .
+C59 end
+C60 start format CURRENCY [1] precision 5
+C60 [$1.00]
+C60 .
+C60 end
+C61 start format NUMBER [1] precision 0
+C61 [1]
+C61 .
+C61 end
+C62 start format NUMBER [1] precision 2
+C62 [1.00]
+C62 .
+C62 end
+C63 start format NUMBER [1] precision 5
+C63 [1.00000]
+C63 .
+C63 end
+C64 start format CURRENCY [-1] precision 0
+C64 [$-1.00]
+C64 .
+C64 end
+C65 start format CURRENCY [-1] precision 2
+C65 [$-1.00]
+C65 .
+C65 end
+C66 start format CURRENCY [-1] precision 5
+C66 [$-1.00]
+C66 .
+C66 end
+C67 start format NUMBER [-1] precision 0
+C67 [-1]
+C67 .
+C67 end
+C68 start format NUMBER [-1] precision 2
+C68 [-1.00]
+C68 .
+C68 end
+C69 start format NUMBER [-1] precision 5
+C69 [-1.00000]
+C69 .
+C69 end
+C70 start format CURRENCY [1234.5] precision 0
+C70 [$1,234.50]
+C70 .
+C70 end
+C71 start format CURRENCY [1234.5] precision 2
+C71 [$1,234.50]
+C71 .
+C71 end
+C72 start format CURRENCY [1234.5] precision 5
+C72 [$1,234.50]
+C72 .
+C72 end
+C73 start format NUMBER [1234.5] precision 0
+C73 [1,235]
+C73 .
+C73 end
+C74 start format NUMBER [1234.5] precision 2
+C74 [1,234.50]
+C74 .
+C74 end
+C75 start format NUMBER [1234.5] precision 5
+C75 [1,234.50000]
+C75 .
+C75 end
+C76 start format CURRENCY [1234567.891] precision 0
+C76 [$1,234,567.89]
+C76 .
+C76 end
+C77 start format CURRENCY [1234567.891] precision 2
+C77 [$1,234,567.89]
+C77 .
+C77 end
+C78 start format CURRENCY [1234567.891] precision 5
+C78 [$1,234,567.89]
+C78 .
+C78 end
+C79 start format NUMBER [1234567.891] precision 0
+C79 [1,234,568]
+C79 .
+C79 end
+C80 start format NUMBER [1234567.891] precision 2
+C80 [1,234,567.89]
+C80 .
+C80 end
+C81 start format NUMBER [1234567.891] precision 5
+C81 [1,234,567.89100]
+C81 .
+C81 end
+C82 start format CURRENCY [-1234567.891] precision 0
+C82 [$-1,234,567.89]
+C82 .
+C82 end
+C83 start format CURRENCY [-1234567.891] precision 2
+C83 [$-1,234,567.89]
+C83 .
+C83 end
+C84 start format CURRENCY [-1234567.891] precision 5
+C84 [$-1,234,567.89]
+C84 .
+C84 end
+C85 start format NUMBER [-1234567.891] precision 0
+C85 [-1,234,568]
+C85 .
+C85 end
+C86 start format NUMBER [-1234567.891] precision 2
+C86 [-1,234,567.89]
+C86 .
+C86 end
+C87 start format NUMBER [-1234567.891] precision 5
+C87 [-1,234,567.89100]
+C87 .
+C87 end
+C88 start format CURRENCY [0.005] precision 0
+C88 [$0.00]
+C88 .
+C88 end
+C89 start format CURRENCY [0.005] precision 2
+C89 [$0.00]
+C89 .
+C89 end
+C90 start format CURRENCY [0.005] precision 5
+C90 [$0.00]
+C90 .
+C90 end
+C91 start format NUMBER [0.005] precision 0
+C91 [0]
+C91 .
+C91 end
+C92 start format NUMBER [0.005] precision 2
+C92 [0.00]
+C92 .
+C92 end
+C93 start format NUMBER [0.005] precision 5
+C93 [0.00500]
+C93 .
+C93 end
+C94 start format CURRENCY [0.015] precision 0
+C94 [$0.01]
+C94 .
+C94 end
+C95 start format CURRENCY [0.015] precision 2
+C95 [$0.01]
+C95 .
+C95 end
+C96 start format CURRENCY [0.015] precision 5
+C96 [$0.01]
+C96 .
+C96 end
+C97 start format NUMBER [0.015] precision 0
+C97 [0]
+C97 .
+C97 end
+C98 start format NUMBER [0.015] precision 2
+C98 [0.01]
+C98 .
+C98 end
+C99 start format NUMBER [0.015] precision 5
+C99 [0.01500]
+C99 .
+C99 end
+C100 start format CURRENCY [0.994] precision 0
+C100 [$0.99]
+C100 .
+C100 end
+C101 start format CURRENCY [0.994] precision 2
+C101 [$0.99]
+C101 .
+C101 end
+C102 start format CURRENCY [0.994] precision 5
+C102 [$0.99]
+C102 .
+C102 end
+C103 start format NUMBER [0.994] precision 0
+C103 [1]
+C103 .
+C103 end
+C104 start format NUMBER [0.994] precision 2
+C104 [0.99]
+C104 .
+C104 end
+C105 start format NUMBER [0.994] precision 5
+C105 [0.99400]
+C105 .
+C105 end
+C106 start format CURRENCY [1e15] precision 0
+C106 [$1,000,000,000,000,000.00]
+C106 .
+C106 end
+C107 start format CURRENCY [1e15] precision 2
+C107 [$1,000,000,000,000,000.00]
+C107 .
+C107 end
+C108 start format CURRENCY [1e15] precision 5
+C108 [$1,000,000,000,000,000.00]
+C108 .
+C108 end
+C109 start format NUMBER [1e15] precision 0
+C109 [1,000,000,000,000,000]
+C109 .
+C109 end
+C110 start format NUMBER [1e15] precision 2
+C110 [1,000,000,000,000,000.00]
+C110 .
+C110 end
+C111 start format NUMBER [1e15] precision 5
+C111 [1,000,000,000,000,000.00000]
+C111 .
+C111 end
+C112 start format CURRENCY [123456789012345678] precision 0
+C112 [$123,456,789,012,345,678.00]
+C112 .
+C112 end
+C113 start format CURRENCY [123456789012345678] precision 2
+C113 [$123,456,789,012,345,678.00]
+C113 .
+C113 end
+C114 start format CURRENCY [123456789012345678] precision 5
+C114 [$123,456,789,012,345,678.00]
+C114 .
+C114 end
+C115 start format NUMBER [123456789012345678] precision 0
+C115 [123,456,789,012,345,678]
+C115 .
+C115 end
+C116 start format NUMBER [123456789012345678] precision 2
+C116 [123,456,789,012,345,678.00]
+C116 .
+C116 end
+C117 start format NUMBER [123456789012345678] precision 5
+C117 [123,456,789,012,345,678.00000]
+C117 .
+C117 end
+C118 start format CURRENCY [abc] precision 0
+C118 end
+C119 start format CURRENCY [abc] precision 2
+C119 end
+C120 start format CURRENCY [abc] precision 5
+C120 end
+C121 start format NUMBER [abc] precision 0
+C121 end
+C122 start format NUMBER [abc] precision 2
+C122 end
+C123 start format NUMBER [abc] precision 5
+C123 end
+C124 start format CURRENCY [] precision 0
+C124 end
+C125 start format CURRENCY [] precision 2
+C125 end
+C126 start format CURRENCY [] precision 5
+C126 end
+C127 start format NUMBER [] precision 0
+C127 end
+C128 start format NUMBER [] precision 2
+C128 end
+C129 start format NUMBER [] precision 5
+C129 end
+C130 start format CURRENCY [1.5e3] precision 0
+C130 [$1,500.00]
+C130 .
+C130 end
+C131 start format CURRENCY [1.5e3] precision 2
+C131 [$1,500.00]
+C131 .
+C131 end
+C132 start format CURRENCY [1.5e3] precision 5
+C132 [$1,500.00]
+C132 .
+C132 end
+C133 start format NUMBER [1.5e3] precision 0
+C133 [1,500]
+C133 .
+C133 end
+C134 start format NUMBER [1.5e3] precision 2
+C134 [1,500.00]
+C134 .
+C134 end
+C135 start format NUMBER [1.5e3] precision 5
+C135 [1,500.00000]
+C135 .
+C135 end
+C136 start format CURRENCY [99999999999999999999] precision 0
+C136 [$1E20]
+C136 .
+C136 end
+C137 start format CURRENCY [99999999999999999999] precision 2
+C137 [$1E20]
+C137 .
+C137 end
+C138 start format CURRENCY [99999999999999999999] precision 5
+C138 [$1E20]
+C138 .
+C138 end
+C139 start format NUMBER [99999999999999999999] precision 0
+C139 [1E20]
+C139 .
+C139 end
+C140 start format NUMBER [99999999999999999999] precision 2
+C140 [1E20]
+C140 .
+C140 end
+C141 start format NUMBER [99999999999999999999] precision 5
+C141 [1E20]
+C141 .
+C141 end
+C142 start format CURRENCY [0.1] precision 0
+C142 [$0.10]
+C142 .
+C142 end
+C143 start format CURRENCY [0.1] precision 2
+C143 [$0.10]
+C143 .
+C143 end
+C144 start format CURRENCY [0.1] precision 5
+C144 [$0.10]
+C144 .
+C144 end
+C145 start format NUMBER [0.1] precision 0
+C145 [0]
+C145 .
+C145 end
+C146 start format NUMBER [0.1] precision 2
+C146 [0.10]
+C146 .
+C146 end
+C147 start format NUMBER [0.1] precision 5
+C147 [0.10000]
+C147 .
+C147 end
+C148 start format CURRENCY [-0.004] precision 0
+C148 [$0.00]
+C148 .
+C148 end
+C149 start format CURRENCY [-0.004] precision 2
+C149 [$0.00]
+C149 .
+C149 end
+C150 start format CURRENCY [-0.004] precision 5
+C150 [$0.00]
+C150 .
+C150 end
+C151 start format NUMBER [-0.004] precision 0
+C151 [0]
+C151 .
+C151 end
+C152 start format NUMBER [-0.004] precision 2
+C152 [0.00]
+C152 .
+C152 end
+C153 start format NUMBER [-0.004] precision 5
+C153 [-0.00400]
+C153 .
+C153 end
+C154 start format CURRENCY [1,5] precision 0
+C154 end
+C155 start format CURRENCY [1,5] precision 2
+C155 end
+C156 start format CURRENCY [1,5] precision 5
+C156 end
+C157 start format NUMBER [1,5] precision 0
+C157 end
+C158 start format NUMBER [1,5] precision 2
+C158 end
+C159 start format NUMBER [1,5] precision 5
+C159 end
+C160 start format CURRENCY [ 12 ] precision 0
+C160 [$12.00]
+C160 .
+C160 end
+C161 start format CURRENCY [ 12 ] precision 2
+C161 [$12.00]
+C161 .
+C161 end
+C162 start format CURRENCY [ 12 ] precision 5
+C162 [$12.00]
+C162 .
+C162 end
+C163 start format NUMBER [ 12 ] precision 0
+C163 [12]
+C163 .
+C163 end
+C164 start format NUMBER [ 12 ] precision 2
+C164 [12.00]
+C164 .
+C164 end
+C165 start format NUMBER [ 12 ] precision 5
+C165 [12.00000]
+C165 .
+C165 end
+C166 start format DATETIMETOSTR [0]
+C166 [12/30/1899]
+C166 .
+C166 end
+C167 start format DATETIMETOSTR [1]
+C167 [12/31/1899]
+C167 .
+C167 end
+C168 start format DATETIMETOSTR [36526]
+C168 [1/1/2000]
+C168 .
+C168 end
+C169 start format DATETIMETOSTR [40000.5]
+C169 [7/6/2009 12:00:00 PM]
+C169 .
+C169 end
+C170 start format DATETIMETOSTR [44000.123456]
+C170 [6/18/2020 2:57:46 AM]
+C170 .
+C170 end
+C171 start format DATETIMETOSTR [-1]
+C171 [12/29/1899]
+C171 .
+C171 end
+C172 start format DATETIMETOSTR [2958465]
+C172 [12/31/9999]
+C172 .
+C172 end
+C173 start format DATETIMETOSTR [abc]
+C173 end
+C174 start format DATETIMETOSTR []
+C174 end
+C175 start format DATETIMETOSTR [0.999999]
+C175 [12/30/1899 11:59:59 PM]
+C175 .
+C175 end
+C176 start format DATETIMETOSTR [1e5]
+C176 [10/14/2173]
+C176 .
+C176 end
+C177 start format STRTODATETIME [1/1/2000]
+C177 [36526.000000000000000]
+C177 .
+C177 end
+C178 start format STRTODATETIME [12/31/1999 11:59:59 PM]
+C178 [36525.999988425923200]
+C178 .
+C178 end
+C179 start format STRTODATETIME [1/1/2000 13:00]
+C179 [36526.541666666664200]
+C179 .
+C179 end
+C180 start format STRTODATETIME [13/1/2000]
+C180 end
+C181 start format STRTODATETIME [1/1/00]
+C181 [36526.000000000000000]
+C181 .
+C181 end
+C182 start format STRTODATETIME [2000-01-01]
+C182 end
+C183 start format STRTODATETIME [Jan 1 2000]
+C183 end
+C184 start format STRTODATETIME [1/1/2000 1:00 AM]
+C184 [36526.041666666664200]
+C184 .
+C184 end
+C185 start format STRTODATETIME []
+C185 end
+C186 start format STRTODATETIME [abc]
+C186 end
+C187 start format STRTODATETIME [1/1/2000 12:00:00 AM]
+C187 [36526.000000000000000]
+C187 .
+C187 end
+C188 start format STRTODATETIME [2/29/2000]
+C188 [36585.000000000000000]
+C188 .
+C188 end
+C189 start format STRTODATETIME [2/29/1900]
+C189 end
+C190 start format bad keyword
+C190 [0]
+C190 .
+C190 end
+C191 start format lower-case keyword
+C191 [$5.00]
+C191 .
+C191 end
+done

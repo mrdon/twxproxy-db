@@ -1032,6 +1032,8 @@ def main():
             gen_text(),
             gen_ini(),
             gen_sort()] + gen_collation()
+    import gen_hot
+    made += gen_hot.main()
     for m in made:
         print(m)
 

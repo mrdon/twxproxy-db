@@ -1,0 +1,352 @@
+C0 start set/get/list name n0 (0 chars) value v1 (1 chars) sector 100
+C0 set ok
+C0 get=[1]
+C0 list n=0
+C0 .
+C0 end
+C1 start set/get/list name n0 (0 chars) value v40 (40 chars) sector 101
+C1 set ok
+C1 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C1 list n=0
+C1 .
+C1 end
+C2 start set/get/list name n0 (0 chars) value v41 (41 chars) sector 102
+C2 end
+C3 start set/get/list name n1 (1 chars) value v1 (1 chars) sector 103
+C3 set ok
+C3 get=[1]
+C3 list n=1
+C3 list[1]=[a]
+C3 .
+C3 end
+C4 start set/get/list name n1 (1 chars) value v40 (40 chars) sector 104
+C4 set ok
+C4 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C4 list n=1
+C4 list[1]=[a]
+C4 .
+C4 end
+C5 start set/get/list name n1 (1 chars) value v41 (41 chars) sector 105
+C5 end
+C6 start set/get/list name n9 (9 chars) value v1 (1 chars) sector 106
+C6 set ok
+C6 get=[1]
+C6 list n=1
+C6 list[1]=[123456789]
+C6 .
+C6 end
+C7 start set/get/list name n9 (9 chars) value v40 (40 chars) sector 107
+C7 set ok
+C7 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C7 list n=1
+C7 list[1]=[123456789]
+C7 .
+C7 end
+C8 start set/get/list name n9 (9 chars) value v41 (41 chars) sector 108
+C8 end
+C9 start set/get/list name n10 (10 chars) value v1 (1 chars) sector 109
+C9 set ok
+C9 get=[1]
+C9 list n=1
+C9 list[1]=[1234567890]
+C9 .
+C9 end
+C10 start set/get/list name n10 (10 chars) value v40 (40 chars) sector 110
+C10 set ok
+C10 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C10 list n=1
+C10 list[1]=[1234567890]
+C10 .
+C10 end
+C11 start set/get/list name n10 (10 chars) value v41 (41 chars) sector 111
+C11 end
+C12 start set/get/list name n11 (11 chars) value v1 (1 chars) sector 112
+C12 end
+C13 start set/get/list name n11 (11 chars) value v40 (40 chars) sector 113
+C13 end
+C14 start set/get/list name n11 (11 chars) value v41 (41 chars) sector 114
+C14 end
+C15 start set/get/list name n40 (40 chars) value v1 (1 chars) sector 115
+C15 end
+C16 start set/get/list name n40 (40 chars) value v40 (40 chars) sector 116
+C16 end
+C17 start set/get/list name n40 (40 chars) value v41 (41 chars) sector 117
+C17 end
+C18 start set/get/list name n41 (41 chars) value v1 (1 chars) sector 118
+C18 end
+C19 start set/get/list name n41 (41 chars) value v40 (40 chars) sector 119
+C19 end
+C20 start set/get/list name n41 (41 chars) value v41 (41 chars) sector 120
+C20 end
+C21 start set/get/list name sp (3 chars) value v1 (1 chars) sector 121
+C21 set ok
+C21 get=[1]
+C21 list n=1
+C21 list[1]=[a b]
+C21 .
+C21 end
+C22 start set/get/list name sp (3 chars) value v40 (40 chars) sector 122
+C22 set ok
+C22 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C22 list n=1
+C22 list[1]=[a b]
+C22 .
+C22 end
+C23 start set/get/list name sp (3 chars) value v41 (41 chars) sector 123
+C23 end
+C24 start set/get/list name eq (3 chars) value v1 (1 chars) sector 124
+C24 set ok
+C24 get=[1]
+C24 list n=1
+C24 list[1]=[a=b]
+C24 .
+C24 end
+C25 start set/get/list name eq (3 chars) value v40 (40 chars) sector 125
+C25 set ok
+C25 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C25 list n=1
+C25 list[1]=[a=b]
+C25 .
+C25 end
+C26 start set/get/list name eq (3 chars) value v41 (41 chars) sector 126
+C26 end
+C27 start set/get/list name br (4 chars) value v1 (1 chars) sector 127
+C27 set ok
+C27 get=[1]
+C27 list n=1
+C27 list[1]=[a[1]]
+C27 .
+C27 end
+C28 start set/get/list name br (4 chars) value v40 (40 chars) sector 128
+C28 set ok
+C28 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C28 list n=1
+C28 list[1]=[a[1]]
+C28 .
+C28 end
+C29 start set/get/list name br (4 chars) value v41 (41 chars) sector 129
+C29 end
+C30 start set/get/list name tl (3 chars) value v1 (1 chars) sector 130
+C30 set ok
+C30 get=[1]
+C30 list n=1
+C30 list[1]=[a~b]
+C30 .
+C30 end
+C31 start set/get/list name tl (3 chars) value v40 (40 chars) sector 131
+C31 set ok
+C31 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C31 list n=1
+C31 list[1]=[a~b]
+C31 .
+C31 end
+C32 start set/get/list name tl (3 chars) value v41 (41 chars) sector 132
+C32 end
+C33 start set/get/list name lo (3 chars) value v1 (1 chars) sector 133
+C33 set ok
+C33 get=[1]
+C33 list n=1
+C33 list[1]=[abc]
+C33 .
+C33 end
+C34 start set/get/list name lo (3 chars) value v40 (40 chars) sector 134
+C34 set ok
+C34 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C34 list n=1
+C34 list[1]=[abc]
+C34 .
+C34 end
+C35 start set/get/list name lo (3 chars) value v41 (41 chars) sector 135
+C35 end
+C36 start set/get/list name up (3 chars) value v1 (1 chars) sector 136
+C36 set ok
+C36 get=[1]
+C36 list n=1
+C36 list[1]=[ABC]
+C36 .
+C36 end
+C37 start set/get/list name up (3 chars) value v40 (40 chars) sector 137
+C37 set ok
+C37 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C37 list n=1
+C37 list[1]=[ABC]
+C37 .
+C37 end
+C38 start set/get/list name up (3 chars) value v41 (41 chars) sector 138
+C38 end
+C39 start set/get/list name hi (3 chars) value v1 (1 chars) sector 139
+C39 set ok
+C39 get=[1]
+C39 list n=1
+C39 list[1]=[abé]
+C39 .
+C39 end
+C40 start set/get/list name hi (3 chars) value v40 (40 chars) sector 140
+C40 set ok
+C40 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C40 list n=1
+C40 list[1]=[abé]
+C40 .
+C40 end
+C41 start set/get/list name hi (3 chars) value v41 (41 chars) sector 141
+C41 end
+C42 start value v0 (0 chars)
+C42 get=[]
+C42 .
+C42 end
+C43 start value v1 (1 chars)
+C43 get=[1]
+C43 .
+C43 end
+C44 start value v10 (10 chars)
+C44 get=[1234567890]
+C44 .
+C44 end
+C45 start value v39 (39 chars)
+C45 get=[vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv]
+C45 .
+C45 end
+C46 start value v40 (40 chars)
+C46 get=[wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww]
+C46 .
+C46 end
+C47 start value v41 (41 chars)
+C47 end
+C48 start value v100 (100 chars)
+C48 end
+C49 start value num (5 chars)
+C49 get=[12.50]
+C49 .
+C49 end
+C50 start value sp (5 chars)
+C50 get=[ a b ]
+C50 .
+C50 end
+C51 start value hi (2 chars)
+C51 get=[éÿ]
+C51 .
+C51 end
+C52 start get missing
+C52 get=[]
+C52 .
+C52 end
+C53 start get missing, var preset
+C53 get=[]
+C53 .
+C53 end
+C54 start set A
+C54 .
+C54 end
+C55 start overwrite A
+C55 get=[two]
+C55 .
+C55 end
+C56 start get a (case)
+C56 get=[]
+C56 .
+C56 end
+C57 start set lower a
+C57 A=[two]
+C57 a=[lower]
+C57 .
+C57 end
+C58 start list after
+C58 n=2
+C58 [1]=[A]
+C58 [2]=[a]
+C58 .
+C58 end
+C59 start delete A with empty value
+C59 get=[]
+C59 n=1
+C59 [1]=[a]
+C59 .
+C59 end
+C60 start set B..F in reverse order
+C60 .
+C60 end
+C61 start list order
+C61 n=11
+C61 [1]=[a]
+C61 [2]=[F]
+C61 [3]=[E]
+C61 [4]=[D]
+C61 [5]=[C]
+C61 [6]=[B]
+C61 [7]=[zz]
+C61 [8]=[Aa]
+C61 [9]=[_x]
+C61 [10]=[10]
+C61 [11]=[9]
+C61 .
+C61 end
+C62 start list on sector without parameters
+C62 n=0
+C62 .
+C62 end
+C63 start list, array var preset
+C63 n=0 [1]=[0]
+C63 .
+C63 end
+C64 start value is a number var
+C64 get=[12.5]
+C64 .
+C64 end
+C65 start value 5 chars from number
+C65 get=[4]
+C65 .
+C65 end
+C66 start value with CR
+C66 len=3
+C66 .
+C66 end
+C67 start sector 2 FIG_COUNT (special-cased)
+C67 get=[]
+C67 .
+C67 end
+C68 start sector 0 get (ignored)
+C68 get=[keep]
+C68 .
+C68 end
+C69 start sector 0 set
+C69 end
+C70 start sector 1001 get
+C70 end
+C71 start sector 1001 set
+C71 end
+C72 start sector 1001 list
+C72 end
+C73 start sector 0 list
+C73 end
+C74 start sector -1 list
+C74 end
+C75 start many params (25)
+C75 n=25
+C75 [1]=[P1]
+C75 [2]=[P2]
+C75 [3]=[P3]
+C75 [4]=[P4]
+C75 [5]=[P5]
+C75 [6]=[P6]
+C75 [7]=[P7]
+C75 [8]=[P8]
+C75 [9]=[P9]
+C75 [10]=[P10]
+C75 [11]=[P11]
+C75 [12]=[P12]
+C75 [13]=[P13]
+C75 [14]=[P14]
+C75 [15]=[P15]
+C75 [16]=[P16]
+C75 [17]=[P17]
+C75 [18]=[P18]
+C75 [19]=[P19]
+C75 [20]=[P20]
+C75 [21]=[P21]
+C75 [22]=[P22]
+C75 [23]=[P23]
+C75 [24]=[P24]
+C75 [25]=[P25]
+C75 .
+C75 end
+done

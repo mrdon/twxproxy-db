@@ -1,0 +1,17 @@
+C0 start getDirList lists a dot directory
+C0 n=[2]
+C0 [1]=[.hid]
+C0 [2]=[vis]
+C0 .
+C0 end
+C1 start getDirList .h
+C1 n=[1]
+C1 [1]=[.hid]
+C1 .
+C1 end
+C2 start getDirList mask .hid
+C2 n=[1]
+C2 [1]=[.hid]
+C2 .
+C2 end
+done

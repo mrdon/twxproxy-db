@@ -1,0 +1,689 @@
+C0 start PORT.EXISTS n=[0]
+C0 r=[0]
+C0 .
+C0 end
+C1 start PORT.CLASS n=[0]
+C1 r=[-1]
+C1 .
+C1 end
+C2 start PORT.NAME n=[0]
+C2 end
+C3 start SECTOR.WARPS1 n=[0]
+C3 end
+C4 start SECTOR.WARPCOUNT n=[0]
+C4 end
+C5 start SECTOR.EXPLORED n=[0]
+C5 end
+C6 start SECTOR.DENSITY n=[0]
+C6 end
+C7 start getSector n=[0]
+C7 r=[0]
+C7 .
+C7 end
+C8 start getSectorParameter n=[0]
+C8 r=[0]
+C8 .
+C8 end
+C9 start setSectorParameter n=[0]
+C9 end
+C10 start listSectorParameters n=[0]
+C10 end
+C11 start PORT.EXISTS n=[-1]
+C11 r=[0]
+C11 .
+C11 end
+C12 start PORT.CLASS n=[-1]
+C12 r=[-1]
+C12 .
+C12 end
+C13 start PORT.NAME n=[-1]
+C13 end
+C14 start SECTOR.WARPS1 n=[-1]
+C14 end
+C15 start SECTOR.WARPCOUNT n=[-1]
+C15 end
+C16 start SECTOR.EXPLORED n=[-1]
+C16 end
+C17 start SECTOR.DENSITY n=[-1]
+C17 end
+C18 start getSector n=[-1]
+C18 end
+C19 start getSectorParameter n=[-1]
+C19 end
+C20 start setSectorParameter n=[-1]
+C20 end
+C21 start listSectorParameters n=[-1]
+C21 end
+C22 start PORT.EXISTS n=[1]
+C22 r=[0]
+C22 .
+C22 end
+C23 start PORT.CLASS n=[1]
+C23 r=[-1]
+C23 .
+C23 end
+C24 start PORT.NAME n=[1]
+C24 r=[]
+C24 .
+C24 end
+C25 start SECTOR.WARPS1 n=[1]
+C25 r=[0]
+C25 .
+C25 end
+C26 start SECTOR.WARPCOUNT n=[1]
+C26 r=[0]
+C26 .
+C26 end
+C27 start SECTOR.EXPLORED n=[1]
+C27 r=[NO]
+C27 .
+C27 end
+C28 start SECTOR.DENSITY n=[1]
+C28 r=[-1]
+C28 .
+C28 end
+C29 start getSector n=[1]
+C29 r=[NO]
+C29 .
+C29 end
+C30 start getSectorParameter n=[1]
+C30 r=[]
+C30 .
+C30 end
+C31 start setSectorParameter n=[1]
+C31 r=[set]
+C31 .
+C31 end
+C32 start listSectorParameters n=[1]
+C32 r=[1]
+C32 .
+C32 end
+C33 start PORT.EXISTS n=[5]
+C33 r=[0]
+C33 .
+C33 end
+C34 start PORT.CLASS n=[5]
+C34 r=[-1]
+C34 .
+C34 end
+C35 start PORT.NAME n=[5]
+C35 r=[]
+C35 .
+C35 end
+C36 start SECTOR.WARPS1 n=[5]
+C36 r=[0]
+C36 .
+C36 end
+C37 start SECTOR.WARPCOUNT n=[5]
+C37 r=[0]
+C37 .
+C37 end
+C38 start SECTOR.EXPLORED n=[5]
+C38 r=[NO]
+C38 .
+C38 end
+C39 start SECTOR.DENSITY n=[5]
+C39 r=[-1]
+C39 .
+C39 end
+C40 start getSector n=[5]
+C40 r=[NO]
+C40 .
+C40 end
+C41 start getSectorParameter n=[5]
+C41 r=[]
+C41 .
+C41 end
+C42 start setSectorParameter n=[5]
+C42 r=[set]
+C42 .
+C42 end
+C43 start listSectorParameters n=[5]
+C43 r=[1]
+C43 .
+C43 end
+C44 start PORT.EXISTS n=[1000]
+C44 r=[0]
+C44 .
+C44 end
+C45 start PORT.CLASS n=[1000]
+C45 r=[-1]
+C45 .
+C45 end
+C46 start PORT.NAME n=[1000]
+C46 r=[]
+C46 .
+C46 end
+C47 start SECTOR.WARPS1 n=[1000]
+C47 r=[0]
+C47 .
+C47 end
+C48 start SECTOR.WARPCOUNT n=[1000]
+C48 r=[0]
+C48 .
+C48 end
+C49 start SECTOR.EXPLORED n=[1000]
+C49 r=[NO]
+C49 .
+C49 end
+C50 start SECTOR.DENSITY n=[1000]
+C50 r=[-1]
+C50 .
+C50 end
+C51 start getSector n=[1000]
+C51 r=[NO]
+C51 .
+C51 end
+C52 start getSectorParameter n=[1000]
+C52 r=[]
+C52 .
+C52 end
+C53 start setSectorParameter n=[1000]
+C53 r=[set]
+C53 .
+C53 end
+C54 start listSectorParameters n=[1000]
+C54 r=[1]
+C54 .
+C54 end
+C55 start PORT.EXISTS n=[1001]
+C55 r=[0]
+C55 .
+C55 end
+C56 start PORT.CLASS n=[1001]
+C56 r=[-1]
+C56 .
+C56 end
+C57 start PORT.NAME n=[1001]
+C57 end
+C58 start SECTOR.WARPS1 n=[1001]
+C58 end
+C59 start SECTOR.WARPCOUNT n=[1001]
+C59 end
+C60 start SECTOR.EXPLORED n=[1001]
+C60 end
+C61 start SECTOR.DENSITY n=[1001]
+C61 end
+C62 start getSector n=[1001]
+C62 end
+C63 start getSectorParameter n=[1001]
+C63 end
+C64 start setSectorParameter n=[1001]
+C64 end
+C65 start listSectorParameters n=[1001]
+C65 end
+C66 start PORT.EXISTS n=[99999]
+C66 r=[0]
+C66 .
+C66 end
+C67 start PORT.CLASS n=[99999]
+C67 r=[-1]
+C67 .
+C67 end
+C68 start PORT.NAME n=[99999]
+C68 end
+C69 start SECTOR.WARPS1 n=[99999]
+C69 end
+C70 start SECTOR.WARPCOUNT n=[99999]
+C70 end
+C71 start SECTOR.EXPLORED n=[99999]
+C71 end
+C72 start SECTOR.DENSITY n=[99999]
+C72 end
+C73 start getSector n=[99999]
+C73 end
+C74 start getSectorParameter n=[99999]
+C74 end
+C75 start setSectorParameter n=[99999]
+C75 end
+C76 start listSectorParameters n=[99999]
+C76 end
+C77 start PORT.EXISTS n=[2147483647]
+C77 r=[0]
+C77 .
+C77 end
+C78 start PORT.CLASS n=[2147483647]
+C78 r=[-1]
+C78 .
+C78 end
+C79 start PORT.NAME n=[2147483647]
+C79 end
+C80 start SECTOR.WARPS1 n=[2147483647]
+C80 end
+C81 start SECTOR.WARPCOUNT n=[2147483647]
+C81 end
+C82 start SECTOR.EXPLORED n=[2147483647]
+C82 end
+C83 start SECTOR.DENSITY n=[2147483647]
+C83 end
+C84 start getSector n=[2147483647]
+C84 end
+C85 start getSectorParameter n=[2147483647]
+C85 end
+C86 start setSectorParameter n=[2147483647]
+C86 end
+C87 start listSectorParameters n=[2147483647]
+C87 end
+C88 start PORT.EXISTS n=[2147483648]
+C88 r=[0]
+C88 .
+C88 end
+C89 start PORT.CLASS n=[2147483648]
+C89 r=[-1]
+C89 .
+C89 end
+C90 start PORT.NAME n=[2147483648]
+C90 end
+C91 start SECTOR.WARPS1 n=[2147483648]
+C91 end
+C92 start SECTOR.WARPCOUNT n=[2147483648]
+C92 end
+C93 start SECTOR.EXPLORED n=[2147483648]
+C93 end
+C94 start SECTOR.DENSITY n=[2147483648]
+C94 end
+C95 start getSector n=[2147483648]
+C95 end
+C96 start getSectorParameter n=[2147483648]
+C96 end
+C97 start setSectorParameter n=[2147483648]
+C97 end
+C98 start listSectorParameters n=[2147483648]
+C98 end
+C99 start PORT.EXISTS n=[-2147483649]
+C99 r=[0]
+C99 .
+C99 end
+C100 start PORT.CLASS n=[-2147483649]
+C100 r=[-1]
+C100 .
+C100 end
+C101 start PORT.NAME n=[-2147483649]
+C101 end
+C102 start SECTOR.WARPS1 n=[-2147483649]
+C102 end
+C103 start SECTOR.WARPCOUNT n=[-2147483649]
+C103 end
+C104 start SECTOR.EXPLORED n=[-2147483649]
+C104 end
+C105 start SECTOR.DENSITY n=[-2147483649]
+C105 end
+C106 start getSector n=[-2147483649]
+C106 end
+C107 start getSectorParameter n=[-2147483649]
+C107 end
+C108 start setSectorParameter n=[-2147483649]
+C108 end
+C109 start listSectorParameters n=[-2147483649]
+C109 end
+C110 start PORT.EXISTS n=[abc]
+C110 r=[0]
+C110 .
+C110 end
+C111 start PORT.CLASS n=[abc]
+C111 r=[-1]
+C111 .
+C111 end
+C112 start PORT.NAME n=[abc]
+C112 end
+C113 start SECTOR.WARPS1 n=[abc]
+C113 end
+C114 start SECTOR.WARPCOUNT n=[abc]
+C114 end
+C115 start SECTOR.EXPLORED n=[abc]
+C115 end
+C116 start SECTOR.DENSITY n=[abc]
+C116 end
+C117 start getSector n=[abc]
+C117 end
+C118 start getSectorParameter n=[abc]
+C118 end
+C119 start setSectorParameter n=[abc]
+C119 end
+C120 start listSectorParameters n=[abc]
+C120 end
+C121 start PORT.EXISTS n=[]
+C121 r=[0]
+C121 .
+C121 end
+C122 start PORT.CLASS n=[]
+C122 r=[-1]
+C122 .
+C122 end
+C123 start PORT.NAME n=[]
+C123 end
+C124 start SECTOR.WARPS1 n=[]
+C124 end
+C125 start SECTOR.WARPCOUNT n=[]
+C125 end
+C126 start SECTOR.EXPLORED n=[]
+C126 end
+C127 start SECTOR.DENSITY n=[]
+C127 end
+C128 start getSector n=[]
+C128 end
+C129 start getSectorParameter n=[]
+C129 end
+C130 start setSectorParameter n=[]
+C130 end
+C131 start listSectorParameters n=[]
+C131 end
+C132 start PORT.EXISTS n=[1.5]
+C132 r=[0]
+C132 .
+C132 end
+C133 start PORT.CLASS n=[1.5]
+C133 r=[-1]
+C133 .
+C133 end
+C134 start PORT.NAME n=[1.5]
+C134 r=[]
+C134 .
+C134 end
+C135 start SECTOR.WARPS1 n=[1.5]
+C135 r=[0]
+C135 .
+C135 end
+C136 start SECTOR.WARPCOUNT n=[1.5]
+C136 r=[0]
+C136 .
+C136 end
+C137 start SECTOR.EXPLORED n=[1.5]
+C137 r=[NO]
+C137 .
+C137 end
+C138 start SECTOR.DENSITY n=[1.5]
+C138 r=[-1]
+C138 .
+C138 end
+C139 start getSector n=[1.5]
+C139 r=[NO]
+C139 .
+C139 end
+C140 start getSectorParameter n=[1.5]
+C140 r=[v]
+C140 .
+C140 end
+C141 start setSectorParameter n=[1.5]
+C141 r=[set]
+C141 .
+C141 end
+C142 start listSectorParameters n=[1.5]
+C142 r=[1]
+C142 .
+C142 end
+C143 start PORT.EXISTS n=[1e2]
+C143 r=[0]
+C143 .
+C143 end
+C144 start PORT.CLASS n=[1e2]
+C144 r=[-1]
+C144 .
+C144 end
+C145 start PORT.NAME n=[1e2]
+C145 r=[]
+C145 .
+C145 end
+C146 start SECTOR.WARPS1 n=[1e2]
+C146 r=[0]
+C146 .
+C146 end
+C147 start SECTOR.WARPCOUNT n=[1e2]
+C147 r=[0]
+C147 .
+C147 end
+C148 start SECTOR.EXPLORED n=[1e2]
+C148 r=[NO]
+C148 .
+C148 end
+C149 start SECTOR.DENSITY n=[1e2]
+C149 r=[-1]
+C149 .
+C149 end
+C150 start getSector n=[1e2]
+C150 r=[NO]
+C150 .
+C150 end
+C151 start getSectorParameter n=[1e2]
+C151 r=[]
+C151 .
+C151 end
+C152 start setSectorParameter n=[1e2]
+C152 r=[set]
+C152 .
+C152 end
+C153 start listSectorParameters n=[1e2]
+C153 r=[1]
+C153 .
+C153 end
+C154 start PORT.EXISTS n=[ 5]
+C154 r=[0]
+C154 .
+C154 end
+C155 start PORT.CLASS n=[ 5]
+C155 r=[-1]
+C155 .
+C155 end
+C156 start PORT.NAME n=[ 5]
+C156 r=[]
+C156 .
+C156 end
+C157 start SECTOR.WARPS1 n=[ 5]
+C157 r=[0]
+C157 .
+C157 end
+C158 start SECTOR.WARPCOUNT n=[ 5]
+C158 r=[0]
+C158 .
+C158 end
+C159 start SECTOR.EXPLORED n=[ 5]
+C159 r=[NO]
+C159 .
+C159 end
+C160 start SECTOR.DENSITY n=[ 5]
+C160 r=[-1]
+C160 .
+C160 end
+C161 start getSector n=[ 5]
+C161 r=[NO]
+C161 .
+C161 end
+C162 start getSectorParameter n=[ 5]
+C162 r=[v]
+C162 .
+C162 end
+C163 start setSectorParameter n=[ 5]
+C163 r=[set]
+C163 .
+C163 end
+C164 start listSectorParameters n=[ 5]
+C164 r=[1]
+C164 .
+C164 end
+C165 start PORT.EXISTS n=[05]
+C165 r=[0]
+C165 .
+C165 end
+C166 start PORT.CLASS n=[05]
+C166 r=[-1]
+C166 .
+C166 end
+C167 start PORT.NAME n=[05]
+C167 r=[]
+C167 .
+C167 end
+C168 start SECTOR.WARPS1 n=[05]
+C168 r=[0]
+C168 .
+C168 end
+C169 start SECTOR.WARPCOUNT n=[05]
+C169 r=[0]
+C169 .
+C169 end
+C170 start SECTOR.EXPLORED n=[05]
+C170 r=[NO]
+C170 .
+C170 end
+C171 start SECTOR.DENSITY n=[05]
+C171 r=[-1]
+C171 .
+C171 end
+C172 start getSector n=[05]
+C172 r=[NO]
+C172 .
+C172 end
+C173 start getSectorParameter n=[05]
+C173 r=[v]
+C173 .
+C173 end
+C174 start setSectorParameter n=[05]
+C174 r=[set]
+C174 .
+C174 end
+C175 start listSectorParameters n=[05]
+C175 r=[1]
+C175 .
+C175 end
+C176 start PORT.EXISTS n=[+5]
+C176 r=[0]
+C176 .
+C176 end
+C177 start PORT.CLASS n=[+5]
+C177 r=[-1]
+C177 .
+C177 end
+C178 start PORT.NAME n=[+5]
+C178 r=[]
+C178 .
+C178 end
+C179 start SECTOR.WARPS1 n=[+5]
+C179 r=[0]
+C179 .
+C179 end
+C180 start SECTOR.WARPCOUNT n=[+5]
+C180 r=[0]
+C180 .
+C180 end
+C181 start SECTOR.EXPLORED n=[+5]
+C181 r=[NO]
+C181 .
+C181 end
+C182 start SECTOR.DENSITY n=[+5]
+C182 r=[-1]
+C182 .
+C182 end
+C183 start getSector n=[+5]
+C183 r=[NO]
+C183 .
+C183 end
+C184 start getSectorParameter n=[+5]
+C184 r=[v]
+C184 .
+C184 end
+C185 start setSectorParameter n=[+5]
+C185 r=[set]
+C185 .
+C185 end
+C186 start listSectorParameters n=[+5]
+C186 r=[1]
+C186 .
+C186 end
+C187 start PORT.EXISTS n=[5 ]
+C187 r=[0]
+C187 .
+C187 end
+C188 start PORT.CLASS n=[5 ]
+C188 r=[-1]
+C188 .
+C188 end
+C189 start PORT.NAME n=[5 ]
+C189 r=[]
+C189 .
+C189 end
+C190 start SECTOR.WARPS1 n=[5 ]
+C190 r=[0]
+C190 .
+C190 end
+C191 start SECTOR.WARPCOUNT n=[5 ]
+C191 r=[0]
+C191 .
+C191 end
+C192 start SECTOR.EXPLORED n=[5 ]
+C192 r=[NO]
+C192 .
+C192 end
+C193 start SECTOR.DENSITY n=[5 ]
+C193 r=[-1]
+C193 .
+C193 end
+C194 start getSector n=[5 ]
+C194 r=[NO]
+C194 .
+C194 end
+C195 start getSectorParameter n=[5 ]
+C195 r=[v]
+C195 .
+C195 end
+C196 start setSectorParameter n=[5 ]
+C196 r=[set]
+C196 .
+C196 end
+C197 start listSectorParameters n=[5 ]
+C197 r=[1]
+C197 .
+C197 end
+C198 start PORT.EXISTS n=[0x5]
+C198 r=[0]
+C198 .
+C198 end
+C199 start PORT.CLASS n=[0x5]
+C199 r=[-1]
+C199 .
+C199 end
+C200 start PORT.NAME n=[0x5]
+C200 end
+C201 start SECTOR.WARPS1 n=[0x5]
+C201 end
+C202 start SECTOR.WARPCOUNT n=[0x5]
+C202 end
+C203 start SECTOR.EXPLORED n=[0x5]
+C203 end
+C204 start SECTOR.DENSITY n=[0x5]
+C204 end
+C205 start getSector n=[0x5]
+C205 end
+C206 start getSectorParameter n=[0x5]
+C206 end
+C207 start setSectorParameter n=[0x5]
+C207 end
+C208 start listSectorParameters n=[0x5]
+C208 end
+C209 start SECTOR.WARPS[5][0]
+C209 r=[0]
+C209 .
+C209 end
+C210 start SECTOR.WARPS[5][7]
+C210 r=[0]
+C210 .
+C210 end
+C211 start SECTOR.WARPS[5][-1]
+C211 r=[0]
+C211 .
+C211 end
+C212 start SECTOR.WARPS[5][x]
+C212 end
+C213 start SECTOR.WARPS[5] (one index)
+C213 end
+C214 start PORT.EXISTS (no index)
+C214 end
+C215 start PORT.CLASS (no index)
+C215 end
+C216 start SECTOR.WARPS[1000][1]
+C216 r=[0]
+C216 .
+C216 end
+C217 start SECTORS
+C217 r=[1000]
+C217 .
+C217 end
+done
