@@ -58,6 +58,14 @@ def pick(wanted):
 
 # ------------------------------------------------------------------------------------------------- record
 def record_one(run: par.Run, name: str, key: str, stage_sha: str):
+    """One live recording = a TWGS container and the pinned original: 2 slots of the host-wide limit."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
+    import slots
+    with slots.slots(2, 'scenario record ' + name):
+        return _record_one(run, name, key, stage_sha)
+
+
+def _record_one(run: par.Run, name: str, key: str, stage_sha: str):
     SC = S._harness()
     case = SC.CASES[key]
     out = REC / name
