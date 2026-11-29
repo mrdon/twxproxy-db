@@ -306,7 +306,7 @@ def main():
                 ax_menu_click(n)
             sh.full(name)
             # crop to the menu (and its submenu, which opens to the left)
-            subprocess.run(['sips', '-c', '280', '310', '--cropOffset', '28', '580', str(out / 'full' / (name + '.png')),
+            subprocess.run(['sips', '-c', '340', '310', '--cropOffset', '28', '580', str(out / 'full' / (name + '.png')),
                             '--out', str(out / (name + '.png'))], capture_output=True)
             tray_close()
 
@@ -327,8 +327,12 @@ def main():
         time.sleep(2)
         log('windows with the open dialog:', windows())
         sh.full('dialog-load-script')
-        osa('tell application "System Events" to key code 53')
-        time.sleep(1)
+        log('cancel the dialog:', se('click button "Cancel" of window "Load Script"'))
+        time.sleep(1.5)
+        if 'Load Script' in windows():
+            osa('tell application "System Events" to key code 53')
+            time.sleep(1)
+        log('windows after the dialog:', windows())
         # History (View > History)
         tray_open(); ax_menu_click('View'); ax_menu_click('History')
         time.sleep(1.5)
@@ -364,7 +368,7 @@ def main():
             sh.win('about', 'About')
             g = geom('About')
             if g:
-                click(g[0] + 8 + 37, g[1] + 28 + 120 + 11)       # &License
+                click(g[0] + 37, g[1] + 160)       # &License (the About window has no title bar)
                 time.sleep(2)
                 log('windows after License click:', windows())
                 sh.full('license-full')
