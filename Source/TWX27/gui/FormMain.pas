@@ -186,6 +186,7 @@ uses
   TWXPlat,
   PEIcons,
   UILook,
+  TWXBrand,
   Types;
 
 {$R *.lfm}
@@ -201,6 +202,9 @@ type
 constructor TfrmMain.Create(AOwner : TComponent);
 begin
   inherited Create(AOwner);
+
+  // Port: the port's own name (docs/decisions.md; the .lfm keeps the original's caption)
+  Caption := ProductName;
 
   // Port: TPopupMenu.OnChange is public, not published, in the LCL, so the .lfm cannot bind it
   // (FormMain.dfm: mnuPopup.OnChange = popupChanged)
@@ -1032,8 +1036,8 @@ begin
           'https://github.com/TW2002/TWXP/wiki' + endl + endl + ANSI_7);
         if Sender <> nil then
         begin
-          if Application.MessageBox('An updated verion of TWX Proxy is available.'  + endl +
-          'Would you like to download it now?',
+          if Application.MessageBox(PChar('An updated verion of ' + ProductName + ' is available.'  + endl +
+          'Would you like to download it now?'),
 			    'Checking for Updates', MB_YESNO) = IDYES then
           OpenURL('https://github.com/TW2002/TWXP/wiki'); // ShellExecute(Handle, 'open', ...)
         end;
@@ -1045,7 +1049,7 @@ begin
         begin
           IniFile.WriteString('TWX Proxy', 'UpdateAvailable', 'False');
           miUpdateNow.Visible := False;
-          Application.MessageBox('You are running the latest version of TWX Proxy.',
+          Application.MessageBox(PChar('You are running the latest version of ' + ProductName + '.'),
 			    'Checking for Updates', MB_OK)
         end;
       end;

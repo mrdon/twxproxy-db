@@ -57,6 +57,7 @@ uses
   Ansi,
   ScriptRef,
   FormAbout,
+  TWXBrand,
   TCP,
   FormScript,
   Core,
@@ -151,7 +152,7 @@ begin
   begin
     CreateDir(ResolveCreatePath(ProgramDir + '\data'));
 
-    MessageDlg('Welcome to TWX Proxy!' + endl + endl +
+    MessageDlg('Welcome to ' + ProductName + '!' + endl + endl +
     'This helper does not have a graphical terminal as usual' + endl +
     'Helpers do, so it is strongly recommended that you visit' + endl +
     'the WIKI before Continuing:' + endl + endl +
@@ -499,7 +500,7 @@ begin
   RedirectConsole;
 {$ENDIF}
   Application.Initialize;
-  Application.Title := 'TWX Proxy';
+  Application.Title := ProductName;
   // Port: fonts and dialog look where the widgetset is not Windows (gui/UILook.pas)
   InitUILook;
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
