@@ -45,14 +45,16 @@ type
 implementation
 
 uses
+  Core,
   GUI;
 
 const
   // Port: the original's `Version` resolved to Windows.pas's constant version = 'version.dll'
   // (the DLL name of the version API), so its About box reads "TWX Proxy vversion.dll" (seen in
-  // the 2.7.00a oracle, test-results/phase4/reference/about.png). Kept as observed; the owner
-  // may decide to show ProgramVersion + release letter ('2.7.00a') instead.
-  Version = 'version.dll';
+  // the 2.7.00a oracle, test-results/phase4/reference/about.png). Owner decision
+  // (docs/decisions.md): show the real version instead, built as the telnet banner builds it
+  // (TCP.pas: ProgramVersion + release letter), i.e. "TWX Proxy v2.7.00a".
+  Version = ProgramVersion + Chr(ReleaseNumber + 96);
 
 {$R *.lfm}
 
