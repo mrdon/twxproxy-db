@@ -31,6 +31,7 @@ At the end of every phase, and whenever you claim runtime behavior works, spawn 
 - It reports commands, transcript excerpts and diffs, and saves artifacts under `test-results/`.
 - It never edits source or goldens.
 - When it finds a failure: fix it, then spawn a **new** verifier.
+- A run fails the phase only for a port defect or an unmet gate item. Weaknesses in the tests themselves go to the backlog in `docs/status.md` and do not fail the phase.
 
 Use worker subagents for bounded tasks on disjoint files. Brief each one with the exact files, these rules, and the gate it must pass.
 
