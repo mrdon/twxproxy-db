@@ -175,11 +175,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-latest,   label: 'macOS arm64',  id: arm64 }
-          - { runner: macos-15-intel, label: 'macOS x86_64', id: x86_64 }
+          # Apple Silicon uses FPC 3.2.4 (owner decision); every other job stays on 3.2.2.
+          # No 3.2.4 final macOS installer is published yet (checked 2026-11-28: SourceForge
+          # "Mac OS X/3.2.4/" is empty, downloads.freepascal.org/fpc/dist/ has no 3.2.4), so this is
+          # the official 3.2.4 RC2 universal installer (the one Lazarus 5.0RC1 ships for macOS aarch64):
+          # https://downloads.freepascal.org/fpc/beta/3.2.4-rc2/aarch64-macosx/fpc-3.2.4rc2.intelarm64-macosx.dmg
+          # sha256 c92aa5d615e57198b767b6154ef0d85573b6e8b1b5a116266c3262177c39ff2a (md5 f21bc530323483b6344ef664ad3a58c5)
+          - { runner: macos-latest,   label: 'macOS arm64 (FPC 3.2.4rc2)', id: arm64,
+              fpc_url: 'https://downloads.freepascal.org/fpc/beta/3.2.4-rc2/aarch64-macosx/fpc-3.2.4rc2.intelarm64-macosx.dmg',
+              fpc_sha256: c92aa5d615e57198b767b6154ef0d85573b6e8b1b5a116266c3262177c39ff2a, fpc_version: '3.2.4',
+              fpc_version_re: '3\.2\.4(-?rc2)?' }
+          - { runner: macos-15-intel, label: 'macOS x86_64', id: x86_64,
+              fpc_url: '', fpc_sha256: '', fpc_version: '3.2.2', fpc_version_re: '3\.2\.2' }
     steps:
       - uses: actions/checkout@v4
-      - name: Install FPC 3.2.2 (official dmg, sha256 pinned)
+      - name: Install FPC ${{ matrix.fpc_version }} (official dmg, sha256 pinned)
+        env:
+          FPC_MAC_URL: ${{ matrix.fpc_url || env.FPC_MAC_URL }}
+          FPC_MAC_SHA256: ${{ matrix.fpc_sha256 || env.FPC_MAC_SHA256 }}
+          FPC_WANT: ${{ matrix.fpc_version_re }}
         timeout-minutes: 10
         run: |
           set -x
@@ -199,7 +213,8 @@ jobs:
           # compiler itself, so install that one.
           sudo installer -pkg "$mpkg" -target / || sudo installer -verbose -pkg "$mpkg"/Contents/Packages/*.pkg -target /
           hdiutil detach /Volumes/fpcdmg
-          command -v fpc; fpc -iV | grep -qx 3.2.2 || { echo "FPC is not exactly 3.2.2"; exit 1; }
+          command -v fpc; echo "fpc -iV: $(fpc -iV)  fpc -iD: $(fpc -iD)  fpc -iW: $(fpc -iW)"
+          fpc -iV | grep -qxE "$FPC_WANT" || { echo "FPC version does not match $FPC_WANT"; exit 1; }
           fpc -iTO -iTP
           echo "---- /etc/fpc.cfg (excerpt)"; grep -vE '^\s*(#|$)' /etc/fpc.cfg | head -40 || true
       - name: Diagnostic - record layout under this compiler
