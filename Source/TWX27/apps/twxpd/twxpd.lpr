@@ -65,7 +65,8 @@ uses
   TWXEvents,
   TWXNet,
   TWXPlat,
-  TWXFiles;
+  TWXFiles,
+  TWXBrand;
 
 type
   TModuleClass = class of TTWXModule;
@@ -700,6 +701,7 @@ end;
 
 procedure Usage;
 begin
+  WriteLn('twxpd: ' + ProductIdentity + ', headless');
   WriteLn('usage: twxpd [--dir DIR] [--db NAME [--create --server-host HOST [--server-port N]');
   WriteLn('             [--listen-port N] [--sectors N] [--use-login] [--login-name NAME]');
   WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
@@ -720,7 +722,7 @@ var
 begin
   if (ParamCount = 1) and (ParamStr(1) = '--version') then
   begin
-    WriteLn('twxpd (TWX Proxy ' + ProgramVersion + Chr(ReleaseNumber + 96) + ' port, headless)');
+    WriteLn('twxpd: ' + ProductIdentity + ', headless');
     Halt(0);
   end;
   if (ParamCount = 1) and (ParamStr(1) = '--selftest') then

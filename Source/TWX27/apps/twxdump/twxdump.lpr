@@ -29,7 +29,8 @@ uses
   Menu,
   TCP,
   Script,
-  Log;
+  Log,
+  TWXBrand;
 
 type
   TModuleClass = class of TTWXModule;
@@ -364,7 +365,9 @@ var
 begin
   // absolute before InitModules changes the cwd to the scratch program directory
   Target := ExpandFileName(ParamStr(2));
-  if (ParamCount >= 2) and (ParamStr(1) = 'dump') then
+  if (ParamCount = 1) and (ParamStr(1) = '--version') then
+    WriteLn('twxdump: ' + ProductIdentity)
+  else if (ParamCount >= 2) and (ParamStr(1) = 'dump') then
   begin
     InitModules;
     try
@@ -395,7 +398,8 @@ begin
   end
   else
   begin
-    WriteLn(StdErr, 'usage: twxdump dump <file.xdb> | twxdump create <out.xdb> <sectors> [key=value ...]');
+    WriteLn(StdErr, 'twxdump: ' + ProductIdentity);
+    WriteLn(StdErr, 'usage: twxdump dump <file.xdb> | twxdump create <out.xdb> <sectors> [key=value ...] | twxdump --version');
     Halt(2);
   end;
 end.
