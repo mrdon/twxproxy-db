@@ -161,14 +161,11 @@ def main():
     time.sleep(6)
     log('windows at start:', windows(), 'count', se('return count of windows'))
     sh.full('start')
-    if wait_win('Information', 2):
-        front()
-        sh.win('dialog-welcome', 'Information')
-        key('\r') if False else code(36)
-        log('welcome closed with Return; windows:', windows())
-    else:
-        log('no welcome box; windows', windows())
-        sh.full('no-welcome')
+    # the welcome box is a modal alert: its window has no name; its OK button is in the AX tree
+    sh.full('dialog-welcome')
+    r = se('repeat with w in windows\ntry\nclick button "OK" of w\nreturn "clicked OK in window " & (name of w as string)\nend try\nend repeat\nreturn "no window with an OK button"')
+    log('welcome:', r)
+    time.sleep(1)
     if not wait_win('Setup', 25):
         log('FAILED: no Setup form', windows())
         sh.full('failure')
