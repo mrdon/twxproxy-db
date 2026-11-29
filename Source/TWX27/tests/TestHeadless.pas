@@ -26,6 +26,7 @@ type
     procedure TestScriptWindowTextGoesToTheLog;
     procedure TestUnreadableSettingsFileStopsCleanly;
     procedure TestStopSignalsShutDownCleanly;
+    procedure TestSectorsOutOfRangeRefused;
   end;
 
 implementation
@@ -259,6 +260,60 @@ begin
   WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: Unix signals only');
 end;
 {$ENDIF}
+
+// The Setup form keeps the sector count in a Word: 0..65535. 99999999 used to wrap to 57599.
+procedure TTestHeadless.TestSectorsOutOfRangeRefused;
+const
+  Bad: array[0..3] of string = ('99999999', '65536', '-1', 'abc');
+var
+  Exe, Dir, Err, Value: string;
+  I, N: Integer;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestSectorsOutOfRangeRefused: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxsect-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir);
+  for I := Low(Bad) to High(Bad) do
+  begin
+    Value := Bad[I];
+    P := TProcess.Create(nil);
+    try
+      P.Executable := Exe;
+      P.Parameters.Add('--dir');
+      P.Parameters.Add(Dir);
+      P.Parameters.Add('--db');
+      P.Parameters.Add('t');
+      P.Parameters.Add('--create');
+      P.Parameters.Add('--server-host');
+      P.Parameters.Add('localhost');
+      P.Parameters.Add('--sectors');
+      P.Parameters.Add(Value);
+      P.Options := [poUsePipes, poStderrToOutPut];
+      P.Execute;
+      Err := '';
+      repeat
+        N := P.Output.Read(Buf, SizeOf(Buf));
+        if (N > 0) then
+          Err := Err + Copy(Buf, 0, N);
+      until (N <= 0);
+      P.WaitOnExit;
+      AssertEquals('exit code for --sectors ' + Value + '; output: ' + Err, 1, P.ExitStatus);
+    finally
+      P.Free;
+    end;
+    AssertTrue(Err, Pos('twxpd: --sectors ' + Value + ': the number of sectors must be', Err) > 0);
+    AssertTrue(Err, Pos('0 to 65535', Err) > 0);
+    AssertFalse('nothing created for --sectors ' + Value, DirectoryExists(Dir + PathDelim + 'data'));
+    AssertFalse('no database for --sectors ' + Value, FileExists(Dir + PathDelim + 'TWX2401.dat'));
+  end;
+  RemoveDir(Dir);
+end;
 
 initialization
   RegisterTest(TTestHeadless);
