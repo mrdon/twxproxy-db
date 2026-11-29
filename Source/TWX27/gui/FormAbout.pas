@@ -26,8 +26,8 @@ unit FormAbout;
 interface
 
 uses
-  Windows, Messages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
-  ExtCtrls, StdCtrls, jpeg;
+  LCLIntf, LCLType, LMessages, SysUtils, Classes, Graphics, Controls, Forms, Dialogs,
+  ExtCtrls, StdCtrls;
 
 type
   TfrmAbout = class(TForm)
@@ -47,7 +47,7 @@ implementation
 uses
   GUI;
 
-{$R *.DFM}
+{$R *.lfm}
 
 procedure TfrmAbout.FormShow(Sender: TObject);
 begin

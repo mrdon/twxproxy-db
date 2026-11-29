@@ -26,9 +26,9 @@ unit FormSetup;
 interface
 
 uses
-  Core, Windows, Messages, SysUtils, Classes, Graphics, Controls,
+  Core, LCLIntf, LCLType, LMessages, SysUtils, Classes, Graphics, Controls,
   Forms, Dialogs, StdCtrls, ComCtrls, ExtCtrls, Database, Persistence,
-  StrUtils, ShellAPI;
+  StrUtils;
 
 type
   TDatabaseLink = record
@@ -161,14 +161,13 @@ type
 
 implementation
 
-{$R *.DFM}
+{$R *.lfm}
 
 uses
   Global,
   Utility,
   GUI,
-  Ansi,
-  CommCtrl;
+  Ansi;
 
 var
   Edit : Boolean;

@@ -29,9 +29,10 @@ unit
 interface
 
 uses
-  Windows,
+  LCLIntf,
+  LCLType,
   SysUtils,
-  Messages,
+  LMessages,
   DateUtils,
   Classes,
   Graphics,
@@ -39,11 +40,9 @@ uses
   Forms,
   Dialogs,
   Menus,
-  ScktComp,
   ExtCtrls,
   StdCtrls,
   ComCtrls,
-  CommCtrl,
   //TrayIcon,
   ImgList,
   FileCtrl,
@@ -54,9 +53,7 @@ uses
   Core,
   Script,
   ActnList,
-  Variants,
-  ShellAPI,
-  WinInet;
+  Variants;
 
 type
   TScriptMenuItem = class(TMenuItem)
@@ -183,11 +180,10 @@ uses
   Utility,
   TWXExport,
   Ansi,
-  Registry,
   inifiles,
   strutils;
 
-{$R *.DFM}
+{$R *.lfm}
 
 // *******************************************************
 // TfrmMain implementation

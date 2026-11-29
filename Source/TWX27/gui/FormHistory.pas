@@ -27,8 +27,9 @@ interface
 
 uses
   Core,
-  Windows,
-  Messages,
+  LCLIntf,
+  LCLType,
+  LMessages,
   SysUtils,
   Classes,
   Graphics,
@@ -55,7 +56,7 @@ type
     rbFighters: TRadioButton;
     rbComputer: TRadioButton;
     memFigHistory: TMemo;
-    memComHistory: TRichEdit;
+    memComHistory: TMemo;
     btnClear: TButton;
     procedure FormShow(Sender: TObject);
     procedure btnCloseClick(Sender: TObject);
@@ -73,7 +74,7 @@ type
 
 implementation
 
-{$R *.DFM}
+{$R *.lfm}
 
 procedure TfrmHistory.FormShow(Sender: TObject);
 begin
