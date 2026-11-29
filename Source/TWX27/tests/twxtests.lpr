@@ -7,6 +7,7 @@ uses
   SysUtils,
   Classes,
   consoletestrunner,
+  TWXNet,
   TestTWXFiles,
   TestCompilerStrings,
   TestLayouts,
@@ -26,7 +27,29 @@ uses
 var
   App: TTestRunner;
 
+// TestTWXNet's fake resolver helper: `twxtests --fake-resolve DELAYMS NAME` waits DELAYMS, then
+// answers "OK a.b.c.d" for NAME = ip-a.b.c.d, "ERR 11001" otherwise, and "" (no answer, exit 3)
+// for NAME = silent
+procedure FakeResolver;
+var
+  Name: string;
 begin
+  Sleep(StrToIntDef(ParamStr(2), 0));
+  Name := ParamStr(3);
+  if (Copy(Name, 1, 3) = 'ip-') then
+    WriteLn('OK ' + Copy(Name, 4, MaxInt))
+  else if (Name = 'silent') then
+    Halt(3)
+  else
+    WriteLn('ERR 11001');
+  Flush(Output);
+  Halt(0);
+end;
+
+begin
+  HandleResolverMode;
+  if (ParamCount = 3) and (ParamStr(1) = '--fake-resolve') then
+    FakeResolver;
 {$IFNDEF UNIX}
   WriteLn('SKIPPED: TestTelnet (reads replies from a socketpair, AF_UNIX): not built on this OS');
 {$ENDIF}

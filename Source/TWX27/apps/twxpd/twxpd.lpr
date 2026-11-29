@@ -720,6 +720,8 @@ var
   FileName,
   dbFile     : string;
 begin
+  // `twxpd --resolve NAME`: the host name lookup helper of TWXNet (internal; it exits here)
+  HandleResolverMode;
   if (ParamCount = 1) and (ParamStr(1) = '--version') then
   begin
     WriteLn('twxpd: ' + ProductIdentity + ', headless');

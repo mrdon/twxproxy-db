@@ -37,7 +37,8 @@ FD_ACCEPT/FD_CONNECT/FD_READ/FD_WRITE/FD_CLOSE handled by CMSocketMessage):
                 handler zeroed ErrorCode.
   connect       TClientSocket.Active := TRUE (Open) returns at once; the name lookup and the
                 connect run later from the event loop (WSAAsyncGetHostByName + non-blocking
-                connect). Success: Active becomes TRUE, OnConnect fires, then one OnWrite
+                connect; a host name is looked up by a helper process, see HandleResolverMode).
+                Success: Active becomes TRUE, OnConnect fires, then one OnWrite
                 (FD_WRITE follows FD_CONNECT). Failure (refused, unreachable, or no answer within
                 21 s, the Windows SYN-retry time): OnError(eeConnect, WSA code). A failed name
                 lookup: OnError(eeLookup, WSAHOST_NOT_FOUND) then OnDisconnect. The handlers may
@@ -138,7 +139,10 @@ type
     FHost, FAddress: string;
     FPort: Integer;
     FConnectTimer: TTWXTimer;
+    FLookupJob: TObject;         // the resolver helper while a name is looked up (TResolveJob)
     procedure LookupDone(Param: Pointer);
+    procedure LookupComplete(const IP: string; ElapsedMs: Int64);
+    procedure CancelLookup;
     procedure ConnectTimeout(Sender: TObject);
     procedure ConnectFailed(ErrorCode: Integer);
     procedure CheckConnect;
@@ -242,6 +246,40 @@ type
 
 const
   CONNECT_TIMEOUT_MS = 21000; // Windows: SYN + 2 retransmissions (3 + 6 + 12 s)
+  RESOLVER_SWITCH = '--resolve';
+  RESOLVER_POLL_MS = 10;      // how often the loop looks at a running resolver helper
+
+// The resolver helper (docs/decisions.md 2026-11-29: host name lookup must not block the loop,
+// as WSAAsyncGetHostByName did not). A host NAME is looked up by a short-lived helper process:
+// this same executable (TWXProcPlat.ProcSelfExe, never a PATH search) run as `EXE --resolve NAME`.
+// The helper resolves NAME with the system resolver exactly as the synchronous lookup did (lNet
+// GetHostIP), writes one line, "OK a.b.c.d" or "ERR 11001", and exits. The loop polls the
+// helper's pipe from a RESOLVER_POLL_MS timer, so timers, posted events and sockets keep running
+// meanwhile. The lookup counts toward the CONNECT_TIMEOUT_MS limit: a helper that has not
+// answered by then is killed and the lookup fails (eeLookup, WSAHOST_NOT_FOUND, then
+// OnDisconnect); after an answer the connect gets what is left of the limit. Closing or freeing
+// the socket during the lookup kills the helper (WSACancelAsyncRequest); helpers still running
+// at exit are killed by the unit's finalization. Each is reaped (no zombie) and its pipe closed.
+// When no helper can be started (missing executable, no fork/exec), the name is looked up
+// synchronously as before, and stderr says so once. Numeric hosts never reach the resolver.
+//
+// HandleResolverMode is the helper's side: every program that links TWXNet calls it first in its
+// main. When the command line is exactly `--resolve NAME` it does the lookup, writes the answer,
+// and ends the process (it does not return then, and no unit finalization runs); otherwise it
+// returns FALSE at once. Not listed in any --help: it is internal.
+function HandleResolverMode: Boolean;
+
+var
+  // TEST HOOKS. The lookup limit (CONNECT_TIMEOUT_MS) and counters for the unit tests.
+  LookupTimeoutMs: Integer = CONNECT_TIMEOUT_MS;
+  ResolverSpawnCount: Integer = 0;   // helpers started
+  LastResolverPid: Integer = 0;      // OS process id of the last helper started
+// TEST HOOK: run Exe with Args + [NAME] as the helper instead of `<self> --resolve NAME`
+// (Exe = '' restores the default). The environment can do the same for end-to-end tests:
+// TWXP_RESOLVER_HELPER=PATH together with TWXP_TEST_MODE=1 runs `PATH --resolve NAME`.
+procedure SetResolverHelper(const Exe: string; const Args: array of string);
+// helpers running now (tests)
+function ResolverJobCount: Integer;
 
 // One I/O round for the event loop (installed with TWXEvents.SetIOPoller at start-up).
 function NetPoll(TimeoutMs: Integer): Boolean;
@@ -266,10 +304,12 @@ function WinInetAddr(const S: string; out Addr: Cardinal): Boolean;
 implementation
 
 uses
+  TWXPlat,
   lEvents,
   lCommon,
   Sockets,
-  TWXSockPlat;
+  TWXSockPlat,
+  TWXProcPlat;
 
 type
   TTWXSockHandle = class(TLHandle)
@@ -324,9 +364,209 @@ type
     function Poll(TimeoutMs: Integer): Boolean;
   end;
 
+  // one running resolver helper, owned by the socket that is looking a name up
+  TResolveJob = class(TObject)
+  public
+    Owner: TClientWinSocket;
+    Name: string;
+    Proc: TProcHandle;
+    Timer: TTWXTimer;
+    Started: Int64;
+    Output: string;
+    constructor Create(AOwner: TClientWinSocket; const AName: string);
+    destructor Destroy; override;
+    function Start: Boolean;
+    procedure Tick(Sender: TObject);
+  end;
+
 var
   Eventer: TLEventer;
   Dispatcher: TNetDispatcher;
+  Jobs: TList;                       // every TResolveJob alive (finalization kills them)
+  HelperExe: string = '';            // SetResolverHelper
+  HelperArgs: array of string;
+  SyncFallbackNoticed: Boolean = FALSE;
+  EnvHelperRead: Boolean = FALSE;
+  EnvHelper: string = '';
+
+procedure SyncFallbackNotice(const Reason: string);
+begin
+  if SyncFallbackNoticed then
+    Exit;
+  SyncFallbackNoticed := TRUE;
+  try
+    WriteLn(StdErr, '*** resolver helper unavailable (' + Reason + '): host names are looked up ' +
+      'synchronously, the event loop waits while the resolver answers');
+    Flush(StdErr);
+    IOResult;
+  except
+  end;
+end;
+
+function HandleResolverMode: Boolean;
+var
+  IP: string;
+begin
+  Result := FALSE;
+  if (ParamCount <> 2) or (ParamStr(1) <> RESOLVER_SWITCH) then
+    Exit;
+  IP := '';
+  if (ParamStr(2) <> '') then
+    IP := GetHostIP(ParamStr(2));
+  if (IP <> '') then
+    ProcWriteStdout('OK ' + IP + #10)
+  else
+    ProcWriteStdout('ERR ' + IntToStr(WSAHOST_NOT_FOUND) + #10);
+  ProcExitNow(0);
+  Result := TRUE;
+end;
+
+procedure SetResolverHelper(const Exe: string; const Args: array of string);
+var
+  I: Integer;
+begin
+  HelperExe := Exe;
+  SetLength(HelperArgs, Length(Args));
+  for I := 0 to High(Args) do
+    HelperArgs[I] := Args[I];
+end;
+
+function ResolverJobCount: Integer;
+begin
+  Result := Jobs.Count;
+end;
+
+// the helper command for NAME
+procedure HelperCommand(const Name: string; out Exe: string; out Args: TStringArray);
+var
+  I: Integer;
+begin
+  if not EnvHelperRead then
+  begin
+    EnvHelperRead := TRUE;
+    if (GetEnvironmentVariable('TWXP_TEST_MODE') = '1') then
+      EnvHelper := GetEnvironmentVariable('TWXP_RESOLVER_HELPER');
+    if (EnvHelper <> '') then
+      try
+        WriteLn(StdErr, '*** TEST: resolver helper TWXP_RESOLVER_HELPER=' + EnvHelper);
+        IOResult;
+      except
+      end;
+  end;
+  if (HelperExe <> '') then
+  begin
+    Exe := HelperExe;
+    SetLength(Args, Length(HelperArgs) + 1);
+    for I := 0 to High(HelperArgs) do
+      Args[I] := HelperArgs[I];
+    Args[High(Args)] := Name;
+    Exit;
+  end;
+  if (EnvHelper <> '') then
+    Exe := EnvHelper
+  else
+    Exe := ProcSelfExe;
+  SetLength(Args, 2);
+  Args[0] := RESOLVER_SWITCH;
+  Args[1] := Name;
+end;
+
+// ------------------------------------------------------------------------------- TResolveJob
+
+constructor TResolveJob.Create(AOwner: TClientWinSocket; const AName: string);
+begin
+  inherited Create;
+  Owner := AOwner;
+  Name := AName;
+  Proc.Reaped := TRUE;
+  Proc.ReadFD := -1;
+  Jobs.Add(Self);
+end;
+
+destructor TResolveJob.Destroy;
+begin
+  Jobs.Remove(Self);
+  // freed from its own OnTimer too (allowed: the loop does not touch a timer after OnTimer)
+  FreeAndNil(Timer);
+  ProcKill(Proc);
+  inherited;
+end;
+
+function TResolveJob.Start: Boolean;
+var
+  Exe, Reason: string;
+  Args: TStringArray;
+begin
+  HelperCommand(Name, Exe, Args);
+  Result := ProcSpawn(Exe, Args, Proc, Reason);
+  if not Result then
+  begin
+    SyncFallbackNotice(Reason);
+    Exit;
+  end;
+  Inc(ResolverSpawnCount);
+  LastResolverPid := Proc.Pid;
+  Started := TWXPlat.MonotonicMs;
+  Timer := TTWXTimer.Create(nil);
+  Timer.Interval := RESOLVER_POLL_MS;
+  Timer.OnTimer := Tick;
+end;
+
+procedure TResolveJob.Tick(Sender: TObject);
+var
+  S: TClientWinSocket;
+  N, P: Integer;
+  Done, NoAnswer: Boolean;
+  Line, IP: string;
+  Elapsed: Int64;
+begin
+  N := ProcRead(Proc, Output);
+  Done := (Pos(#10, Output) > 0) or (N < 0);
+  if not Done and ProcTryReap(Proc) then
+  begin
+    // exited: what it wrote is in the pipe now
+    ProcRead(Proc, Output);
+    Done := TRUE;
+  end;
+  Elapsed := TWXPlat.MonotonicMs - Started;
+  if not Done and (Elapsed < LookupTimeoutMs) then
+    Exit;
+
+  IP := '';
+  NoAnswer := FALSE;
+  if Done then
+  begin
+    P := Pos(#10, Output);
+    if (P > 0) then
+      Line := Copy(Output, 1, P - 1)
+    else
+      Line := Output;
+    Line := Trim(Line);
+    if (Copy(Line, 1, 3) = 'OK ') then
+      IP := Trim(Copy(Line, 4, MaxInt))
+    else if (Line = '') then
+    begin
+      // no answer: exec failed (127), or the helper died; the exit status tells which
+      if not Proc.Reaped then
+        ProcTryReap(Proc);
+      NoAnswer := Proc.Reaped and (Proc.ExitCode = 127);
+    end;
+  end;
+  // a timeout leaves IP empty: the lookup failed
+
+  S := Owner;
+  Line := Name;
+  S.FLookupJob := nil;
+  Owner := nil;
+  Free; // kills (if it still runs) and reaps the helper, frees the timer: Self is gone
+  if NoAnswer then
+  begin
+    SyncFallbackNotice('the helper program could not be run');
+    IP := GetHostIP(Line);
+  end;
+  S.FLookingUp := FALSE;
+  S.LookupComplete(IP, Elapsed);
+end;
 
 procedure TTWXSelectEventer.SetTimeout(const Value: Integer);
 begin
@@ -986,6 +1226,7 @@ end;
 
 destructor TClientWinSocket.Destroy;
 begin
+  CancelLookup;
   FConnectTimer.Free;
   FConnectTimer := nil;
   inherited;
@@ -1003,6 +1244,7 @@ begin
   end;
   SockSetNonBlocking(FSocket);
   SockSetNoSigPipe(FSocket);
+  SockSetNoInherit(FSocket);
   FHost := Host;
   FAddress := Address;
   FPort := Port;
@@ -1015,13 +1257,11 @@ end;
 procedure TClientWinSocket.LookupDone(Param: Pointer);
 var
   Name, IP: string;
-  Addr: TInetSockAddr;
-  R, Err: Integer;
   A: Cardinal;
+  Job: TResolveJob;
 begin
-  if not FLookingUp or (FSocket = -1) then
+  if not FLookingUp or (FSocket = -1) or (FLookupJob <> nil) then
     Exit;
-  FLookingUp := FALSE;
 
   if (FAddress <> '') then
     Name := FAddress
@@ -1030,12 +1270,47 @@ begin
   if WinInetAddr(Name, A) then
     IP := Format('%d.%d.%d.%d', [A shr 24, (A shr 16) and $FF, (A shr 8) and $FF, A and $FF])
   else if (Name <> '') then
-    // blocks the loop while the name is looked up (WSAAsyncGetHostByName did not): see
-    // docs/not-ported.md
-    IP := GetHostIP(Name)
+  begin
+    // WSAAsyncGetHostByName: a helper process looks the name up, the loop goes on (see the
+    // interface); its answer continues below in LookupComplete
+    Job := TResolveJob.Create(Self, Name);
+    if Job.Start then
+    begin
+      FLookupJob := Job;
+      Exit;
+    end;
+    Job.Free;
+    // no helper: the synchronous lookup (blocks the loop while the resolver answers)
+    IP := GetHostIP(Name);
+  end
   else
     IP := '';
+  FLookingUp := FALSE;
+  LookupComplete(IP, 0);
+end;
 
+procedure TClientWinSocket.CancelLookup;
+var
+  Job: TObject;
+begin
+  // WSACancelAsyncRequest: the helper is killed and reaped, no answer is delivered
+  Job := FLookupJob;
+  FLookupJob := nil;
+  if (Job <> nil) then
+  begin
+    TResolveJob(Job).Owner := nil;
+    Job.Free;
+  end;
+end;
+
+procedure TClientWinSocket.LookupComplete(const IP: string; ElapsedMs: Int64);
+var
+  Addr: TInetSockAddr;
+  R, Err: Integer;
+  Remaining: Int64;
+begin
+  if (FSocket = -1) then
+    Exit;
   if (IP = '') then
   begin
     // CMLookupComplete with an error: Error(eeLookup), Disconnect
@@ -1071,8 +1346,12 @@ begin
   end;
   Register(TRUE, TRUE);
 
+  // the lookup took part of the limit (0 ms for a numeric host)
+  Remaining := CONNECT_TIMEOUT_MS - ElapsedMs;
+  if (Remaining < 1) then
+    Remaining := 1;
   FConnectTimer := TTWXTimer.Create(nil);
-  FConnectTimer.Interval := CONNECT_TIMEOUT_MS;
+  FConnectTimer.Interval := Remaining;
   FConnectTimer.OnTimer := ConnectTimeout;
 end;
 
@@ -1134,6 +1413,7 @@ end;
 
 procedure TClientWinSocket.Disconnect;
 begin
+  CancelLookup;
   FConnecting := FALSE;
   FLookingUp := FALSE;
   if (FConnectTimer <> nil) then
@@ -1212,6 +1492,7 @@ begin
   if (S < 0) then
     raise ESocketError.Create('Cannot create socket');
   SockSetReuseAddr(S);
+  SockSetNoInherit(S);
   FillChar(Addr, SizeOf(Addr), 0);
   Addr.sin_family := AF_INET;
   Addr.sin_port := htons(Word(Port));
@@ -1252,6 +1533,7 @@ begin
     Exit;
   SockSetNonBlocking(C);
   SockSetNoSigPipe(C);
+  SockSetNoInherit(C);
   Client := TServerClientWinSocket.Create(C, Self);
   Client.SetRemote(@Addr);
   Client.Register(TRUE, FALSE);
@@ -1399,10 +1681,18 @@ end;
 
 initialization
   Dispatcher := TNetDispatcher.Create;
+  Jobs := TList.Create;
   SetIOPoller(Dispatcher.Poll);
 
 finalization
   SetIOPoller(nil);
+  // resolver helpers still running: killed and reaped (their sockets are left to the OS)
+  while (Jobs.Count > 0) do
+  begin
+    if (TResolveJob(Jobs[Jobs.Count - 1]).Owner <> nil) then
+      TResolveJob(Jobs[Jobs.Count - 1]).Owner.FLookupJob := nil;
+    TResolveJob(Jobs[Jobs.Count - 1]).Free;
+  end;
   // sockets still alive at exit are left to the OS
 
 end.
