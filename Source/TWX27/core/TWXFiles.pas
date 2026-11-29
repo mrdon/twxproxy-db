@@ -1074,6 +1074,19 @@ begin
   Result := Copy(S, A, B - A + 1);
 end;
 
+// S as a C string sees it (the profile API takes PChars and keeps names and values as C strings): cut
+// at the first #0
+function ProfCStr(const S: string): string;
+var
+  Z: Integer;
+begin
+  Z := Pos(#0, S);
+  if (Z > 0) then
+    Result := Copy(S, 1, Z - 1)
+  else
+    Result := S;
+end;
+
 // Wine's PROFILE_Load: section 0 is the nameless one (keys before the first section)
 function ProfParse(const Data: string): TProfile;
 var
@@ -1105,7 +1118,7 @@ begin
       begin
         Inc(N);
         SetLength(Result, N + 1);
-        Result[N].Name := Copy(Line, 2, J - 2);
+        Result[N].Name := ProfCStr(Copy(Line, 2, J - 2));
         Continue;
       end;
       // no ']': a key line, as in Wine
@@ -1119,7 +1132,7 @@ begin
       Name := Copy(Line, 1, Eq - 1);
       while (Name <> '') and ProfSpace(Name[Length(Name)]) do
         SetLength(Name, Length(Name) - 1);
-      Key.Value := ProfTrim(Copy(Line, Eq + 1, MaxInt));
+      Key.Value := ProfCStr(ProfTrim(Copy(Line, Eq + 1, MaxInt)));
     end
     else
     begin
@@ -1128,7 +1141,7 @@ begin
     end;
     if (Name = '') then
       Continue;
-    Key.Name := Name;
+    Key.Name := ProfCStr(Name);
     SetLength(Result[N].Keys, Length(Result[N].Keys) + 1);
     Result[N].Keys[High(Result[N].Keys)] := Key;
   end;
@@ -1181,7 +1194,7 @@ var
   I: Integer;
   Sec: string;
 begin
-  Sec := ProfTrim(Section);
+  Sec := ProfTrim(ProfCStr(Section));
   for I := 1 to High(Prof) do
     if (Prof[I].Name <> '') and (CompareText(Prof[I].Name, Sec) = 0) then
     begin
@@ -1200,7 +1213,7 @@ begin
   Result := -1;
   if (S < 0) then
     Exit;
-  Id := ProfTrim(Ident);
+  Id := ProfTrim(ProfCStr(Ident));
   for I := 0 to High(Prof[S].Keys) do
     if (CompareText(Prof[S].Keys[I].Name, Id) = 0) then
     begin
@@ -1219,7 +1232,7 @@ var
   V: string;
   Quote: Boolean;
 begin
-  V := Value;
+  V := ProfCStr(Value);
   Quote := (Length(V) > 1) and ((V[1] = '''') or (V[1] = '"')) and (V[Length(V)] = V[1]);
   if Quote then
     Delete(V, 1, 1);
@@ -1236,7 +1249,7 @@ var
 begin
   // GetPrivateProfileString(Section, Ident, Default, Buffer, 2048, FileName); the default loses its
   // trailing blanks (Wine's GetPrivateProfileStringW)
-  Def := Default;
+  Def := ProfCStr(Default);
   while (Length(Def) > 0) and (Def[Length(Def)] = ' ') do
     SetLength(Def, Length(Def) - 1);
   ProfRead(FileName, Data);
@@ -1304,8 +1317,8 @@ begin
   if not ProfRead(FileName, Data) and (Op <> PROF_WRITE) then
     Exit; // nothing to delete: no file is created
   Prof := ProfParse(Data);
-  Sec := ProfTrim(Section);
-  Id := ProfTrim(Ident);
+  Sec := ProfTrim(ProfCStr(Section));
+  Id := ProfTrim(ProfCStr(Ident));
   S := ProfFindSection(Prof, Section);
   K := ProfFindKey(Prof, S, Ident);
   case Op of
@@ -1327,7 +1340,7 @@ begin
       end;
   else
     begin
-      V := Value;
+      V := ProfCStr(Value);
       I := 1;
       while (I <= Length(V)) and ProfSpace(V[I]) do
         Inc(I);

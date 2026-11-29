@@ -48,6 +48,7 @@ type
     procedure TestHighBitListing;
     procedure TestResolvePathIsIdentityOnWindows;
     procedure TestIniReadsAsProfileApi;
+    procedure TestIniNulEndsNamesAndValues;
   end;
 
 implementation
@@ -715,6 +716,42 @@ begin
     AssertEquals('$D1', L[17]);
   finally
     L.Free;
+    Ini.Free;
+  end;
+end;
+
+function FileBytes(const Path: string): string;
+var
+  F: TFileStream;
+begin
+  F := TFileStream.Create(Path, fmOpenRead);
+  try
+    SetLength(Result, F.Size);
+    if (F.Size > 0) then
+      F.ReadBuffer(Result[1], F.Size);
+  finally
+    F.Free;
+  end;
+end;
+
+// The profile API works on C strings (oracle probe ini_special, 2026-11-29): saveVar of 'a'#0'b' writes
+// 'a', a #0 in a value or key name in the file ends it, and the next write leaves the file that way.
+procedure TTestTWXFiles.TestIniNulEndsNamesAndValues;
+var
+  Ini: TIniFile;
+begin
+  MakeFile('n.cfg', '[Variables]'#13#10'$NUL3=a'#0'b'#13#10'$N'#0'UL4=c'#13#10);
+  Ini := TIniFile.Create(FRoot + '/n.cfg');
+  try
+    AssertEquals('a', Ini.ReadString('Variables', '$NUL3', '0'));
+    AssertEquals('c', Ini.ReadString('Variables', '$N', '0'));
+    AssertEquals('0', Ini.ReadString('Variables', '$NUL4', '0'));
+    Ini.WriteString('Variables', '$W', 'a'#0'b');
+    Ini.WriteString('Variables', '$W2', #0'b');
+    AssertEquals('[Variables]'#13#10'$NUL3=a'#13#10'$N=c'#13#10'$W=a'#13#10'$W2='#13#10, FileBytes(FRoot + '/n.cfg'));
+    AssertEquals('a', Ini.ReadString('Variables', '$W', '0'));
+    AssertEquals('', Ini.ReadString('Variables', '$W2', '0'));
+  finally
     Ini.Free;
   end;
 end;
