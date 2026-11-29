@@ -3806,7 +3806,7 @@ begin
         break;
   end;
   until S = '0';
-  Data.Sort;
+  SortStringsDelphi(Data); // was Data.Sort (FPC: random pivot)
 
   Params[1].Value := IntToStr(Data.Count);
   TVarParam(Params[1]).SetArrayFromStrings(Data);

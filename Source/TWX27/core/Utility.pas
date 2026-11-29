@@ -54,7 +54,7 @@ function IsIpAddress(Addr : string) : Boolean;
 function rdtsc : Int64;
 procedure ReverseTList(var List : TList);
 procedure Split(const Line : string; var Strings : TStringList; const Delimiters : string = ''); // default string parameter should be blank
-function TextToFloatDelphi(Buffer : PChar; out Value : Extended) : Boolean;
+procedure SortStringsDelphi(List : TStringList);
 
 implementation
 
@@ -535,72 +535,46 @@ begin
     ExtractStrings(Separators, WhiteSpace, @Line[1], TStrings(Strings));
 end;
 
-// Port: Delphi 2007 SysUtils.TextToFloat accepts [blanks] [+|-] digits [. digits]
-// [E|e [+|-] digits] [blanks] with at least one mantissa digit; the exponent digits may be
-// missing ('1E' is 1). FPC's TextToFloat also accepts 'inf'/'nan' and rejects '1E'. The
-// accepted set was confirmed against the original (tests/traps/arith.ts, isNumber probes).
-// The value itself comes from FPC's conversion of the normalised text.
-function TextToFloatDelphi(Buffer : PChar; out Value : Extended) : Boolean;
-var
-  S, T : string;
-  I, Digits : Integer;
+// Port: Delphi 2007 TStringList.Sort (Classes.pas QuickSort, middle pivot) with the list's
+// CompareStrings. FPC's TStringList.Sort picks a random pivot, so the order of strings that
+// compare equal (case-insensitively: 'Ab'/'aB') changed from run to run; this is the original's
+// order for them. The comparison itself stays FPC's AnsiCompareText, not Windows' CompareString
+// word sort (tests/traps p_sort: see the report for what still differs).
+procedure SortStringsDelphi(List : TStringList);
+
+  procedure QuickSort(L, R : Integer);
+  var
+    I, J, P : Integer;
+  begin
+    repeat
+      I := L;
+      J := R;
+      P := (L + R) shr 1;
+      repeat
+        while (AnsiCompareText(List[I], List[P]) < 0) do
+          Inc(I);
+        while (AnsiCompareText(List[J], List[P]) > 0) do
+          Dec(J);
+        if (I <= J) then
+        begin
+          List.Exchange(I, J);
+          if (P = I) then
+            P := J
+          else if (P = J) then
+            P := I;
+          Inc(I);
+          Dec(J);
+        end;
+      until (I > J);
+      if (L < J) then
+        QuickSort(L, J);
+      L := I;
+    until (I >= R);
+  end;
+
 begin
-  Result := FALSE;
-  Value := 0;
-  if (Buffer = nil) then
-    Exit;
-  S := StrPas(Buffer);
-  I := 1;
-  while (I <= Length(S)) and (S[I] = ' ') do
-    Inc(I);
-  T := '';
-  if (I <= Length(S)) and (S[I] in ['+', '-']) then
-  begin
-    T := T + S[I];
-    Inc(I);
-  end;
-  Digits := 0;
-  while (I <= Length(S)) and (S[I] in ['0'..'9']) do
-  begin
-    T := T + S[I];
-    Inc(I);
-    Inc(Digits);
-  end;
-  if (I <= Length(S)) and (S[I] = DefaultFormatSettings.DecimalSeparator) then
-  begin
-    T := T + '.';
-    Inc(I);
-    while (I <= Length(S)) and (S[I] in ['0'..'9']) do
-    begin
-      T := T + S[I];
-      Inc(I);
-      Inc(Digits);
-    end;
-  end;
-  if (Digits = 0) then
-    Exit;
-  if (I <= Length(S)) and (S[I] in ['E', 'e']) then
-  begin
-    Inc(I);
-    if (I <= Length(S)) and (S[I] in ['+', '-']) then
-    begin
-      if (I < Length(S)) and (S[I + 1] in ['0'..'9']) then
-        T := T + 'E' + S[I];
-      Inc(I);
-    end
-    else if (I <= Length(S)) and (S[I] in ['0'..'9']) then
-      T := T + 'E';
-    while (I <= Length(S)) and (S[I] in ['0'..'9']) do
-    begin
-      T := T + S[I];
-      Inc(I);
-    end;
-  end;
-  while (I <= Length(S)) and (S[I] = ' ') do
-    Inc(I);
-  if (I <= Length(S)) then
-    Exit;
-  Result := TextToFloat(PChar(T), Value, fvExtended);
+  if not List.Sorted and (List.Count > 1) then
+    QuickSort(0, List.Count - 1);
 end;
 
 end.
