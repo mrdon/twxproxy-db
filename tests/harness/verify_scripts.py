@@ -100,9 +100,13 @@ def run_scenario(run, scen, cases, root: Path, stage: Path, rundir: Path):
     log('%s: stacks up (%.0fs)' % (scen, time.time() - t0))
     out = []
     for case in cases:
-        d = root / scen / case.name
-        if d.exists():
-            shutil.rmtree(d)
+        final = root / scen / case.name
+        # the runner container sees the repository as /work: a results dir outside it (VS_OUT in another checkout,
+        # e.g. from a git worktree) is written inside the run dir first and moved to VS_OUT after the comparison
+        d = final if final.resolve().is_relative_to(REPO.resolve()) else rundir / 'results' / scen / case.name
+        for x in {d, final}:
+            if x.exists():
+                shutil.rmtree(x)
         for side in ('oracle', 'port'):
             (d / side).mkdir(parents=True)
         res: dict = {}
@@ -123,6 +127,9 @@ def run_scenario(run, scen, cases, root: Path, stage: Path, rundir: Path):
         summ['run'] = res
         import script_report as REP0
         (d / 'summary.json').write_text(REP0.scrub(json.dumps(summ, indent=1, default=str)) + '\n')
+        if d != final:
+            final.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(d), str(final))
         out.append(summ)
         log('%s/%s: %s' % (scen, case.name, summ.get('status')))
     return out
