@@ -28,12 +28,16 @@ with_slots (env TWX_SLOTS_HELD=n) is covered by that holder: its own acquire(k <
 """
 from __future__ import annotations
 
-import fcntl
 import os
 import sys
 import tempfile
 import time
 from contextlib import contextmanager
+
+try:
+    import fcntl
+except ImportError:  # Windows: importable, but no containers to limit there
+    fcntl = None
 
 POLL = 0.2
 
@@ -192,6 +196,8 @@ class Held:
 
 
 def acquire(k: int = 1, label: str | None = None, quiet: bool = False) -> Held:
+    if fcntl is None:
+        raise SlotError('test slots need a Unix host (no fcntl here)')
     """Block until k slots are free at once and hold them until release() or the end of the process."""
     if k < 0:
         raise SlotError('cannot acquire %d slots' % k)
