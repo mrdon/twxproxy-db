@@ -3,10 +3,14 @@ name: ci
 # T1 passes 100% on each, T2/T4 pass on all available fixtures. One job per OS, then a gate table.
 #
 # Not run here, on purpose: the Wine/oracle images (twx/wine-base, twx-original, twgs) and anything
-# that needs vendor/. Inputs that only exist locally are SKIPPED and every job lists them:
+# that needs vendor/. Optional inputs that only exist locally are SKIPPED, each with a `SKIPPED:` line in the
+# job log, in the per-job summary and in the gate table (T2 runs non-strict; the committed fixtures are always
+# required: the seven replay databases for T2, all 23 settings files of fixtures/golden/t4 for T4):
 #   out/t2/oracle/*.xdb                       (tests/t2/make_oracle_xdb.sh, needs the oracle image)
 #   test-results/phase0/oracle/xdb/data/*.xdb (an oracle session database)
 #   out/traps/oracle/arith-out.txt            (tests/traps/run_oracle.sh, needs the oracle image)
+#   tests ignored per OS (TWXFiles on Windows / case-insensitive file systems, TestTelnet off Unix)
+# Not in CI either: tests/t4/original_reads_port.sh (the original reads the port's settings file; Docker + Wine).
 on:
   push:
     branches: [ci/ports, main]

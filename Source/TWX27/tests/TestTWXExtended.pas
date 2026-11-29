@@ -236,7 +236,7 @@ begin
 end;
 {$ELSE}
 begin
-  WriteLn('  (TWXExtended: no x87 on this CPU; host comparison skipped)');
+  WriteLn('  SKIPPED: TWXExtended host-x87 comparison: this CPU has no x87 (x86_64 only)');
 end;
 {$ENDIF}
 

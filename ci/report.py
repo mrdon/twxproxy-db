@@ -88,14 +88,29 @@ def main():
     else:
         items["T4"] = (False, "MISSING (manifest has %d files)" % want4)
     items["selftest"] = ("selftest: OK" in log, "OK" if "selftest: OK" in log else "MISSING/FAILED")
-    t2 = re.search(r"^T2: (PASS|\d+ FAILURE\(S\))", log, re.M)
-    n2 = len(re.findall(r"^T2 dump .* identical", log, re.M))
-    items["T2"] = (bool(t2) and t2.group(1) == "PASS", ("%s, %d dump(s) identical" % (t2.group(1), n2)) if t2 else "MISSING")
+    # T2: PASS, and at least every committed replay database was dumped (the count comes from the replay manifest)
+    want2 = 0
+    try:
+        with open(os.path.join("fixtures", "golden", "replay", "MANIFEST.tsv"), encoding="utf-8") as f:
+            want2 = sum(1 for ln in f if ln.split("\t")[1:2] and ln.split("\t")[1].endswith("expected/test.xdb"))
+    except OSError:
+        want2 = 10 ** 6
+    t2 = re.search(r"^T2: (PASS|\d+ FAILURE\(S\)) \((\d+) dumps compared; ([^\n]*)\)", log, re.M)
+    if t2:
+        n2 = int(t2.group(2))
+        items["T2"] = (t2.group(1) == "PASS" and n2 >= want2 > 0,
+                       "%s, %d dumps compared (%d committed required)" % (t2.group(1), n2, want2))
+    else:
+        items["T2"] = (False, "MISSING")
 
-    skips = sorted({ln.strip() for ln in log.split("\n") if ln.startswith("T2: no oracle")})
-    if "run_oracle.sh; skipped)" in log:  # the line can be glued to FPCUnit's own output, so match the tail
-        skips.append("traps: arith.ts oracle comparison SKIPPED (out/traps/oracle/arith-out.txt absent; "
-                     "tests/traps/run_oracle.sh needs the oracle image)")
+    # every `SKIPPED:` line the steps printed (ci/run_checks.py repeats them at the end; duplicates collapse)
+    skips = []
+    for ln in log.split("\n"):
+        m = re.search(r"SKIPPED:\s*(.*\S)", ln)
+        if m:
+            t = re.sub(r"\s+\[x\d+\]$", "", m.group(1))
+            if t not in skips:
+                skips.append(t)
     ok = all(v[0] for v in items.values())
     rec = {"name": a.name, "target": a.target, "ok": ok, "note": a.note,
            "items": {k: {"ok": v[0], "text": v[1]} for k, v in items.items()}, "skipped": skips}

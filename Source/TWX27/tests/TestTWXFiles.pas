@@ -75,12 +75,13 @@ begin
   FCaseInsensitive := SysUtils.FileExists(FRoot + '/SCRIPTS/PACK2.TS');
   if FCaseInsensitive then
     WriteLn('  (TWXFiles tests: this file system is case-insensitive: path results compared without case; ',
-      'TestExactMatchWins cannot be constructed here and is ignored)');
+      'TestExactMatchWins cannot be constructed here and is reported as SKIPPED)');
 end;
 
 procedure TTestTWXFiles.SkipOnWindows;
 begin
 {$IFDEF MSWINDOWS}
+  WriteLn('  SKIPPED: TWXFiles test on Windows: ResolvePath is the identity there, Unix path resolution does not apply');
   Ignore('ResolvePath is the identity on Windows: Unix path resolution does not apply');
 {$ENDIF}
 end;
@@ -93,6 +94,7 @@ begin
   AssertEquals(FRoot + '\scripts\new.cts', ResolveCreatePath(FRoot + '\scripts\new.cts'));
   AssertTrue(TWXFiles.FileExists(FRoot + '\SCRIPTS\Pack2.TS')); // the OS finds it
 {$ELSE}
+  WriteLn('  SKIPPED: TWXFiles TestResolvePathIsIdentityOnWindows: Windows only');
   Ignore('Windows only');
 {$ENDIF}
 end;
@@ -162,7 +164,10 @@ procedure TTestTWXFiles.TestExactMatchWins;
 begin
   SkipOnWindows;
   if FCaseInsensitive then
+  begin
+    WriteLn('  SKIPPED: TWXFiles TestExactMatchWins: abc.ts, ABC.ts and Abc.ts are one file on a case-insensitive file system');
     Ignore('abc.ts, ABC.ts and Abc.ts are one file on a case-insensitive file system');
+  end;
   MakeFile('Scripts/abc.ts', '1');
   MakeFile('Scripts/ABC.ts', '2');
   MakeFile('Scripts/Abc.ts', '3');

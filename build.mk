@@ -120,17 +120,23 @@ TX := $(EXE_$(TEST_T))
 test: lint lnet-check $(TEST_BIN) $(TB)/twxc-lite$(TX) $(TB)/twxc$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
 
 # the run half of `test`, on binaries that are already built (CI runs it on the cross-built win64 ones)
+# ci/run_checks.py runs every step even after a failure, and ends with a section that repeats each
+# `SKIPPED:` line the steps printed (absent optional inputs, tests ignored on this OS)
 check:
-	$(TEST_BIN)
-	$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1
-	$(PY) tests/t1/compare.py --twxc $(TB)/twxc-lite$(TX) --out $(OUT)/t1-lite
-	$(PY) tests/traps/collation/gen_tables.py --check
-	$(PY) tests/traps/collation/check_routing.py
-	$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)
-	$(PY) tests/t4/check_manifest.py
-	$(TB)/twxpd$(TX) --version
-	$(TB)/twxpd$(TX) --selftest
-	$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2
+	$(PY) ci/run_checks.py \
+	  "$(TEST_BIN)" \
+	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1" \
+	  "$(PY) tests/t1/compare.py --twxc $(TB)/twxc-lite$(TX) --out $(OUT)/t1-lite" \
+	  "$(PY) tests/traps/collation/gen_tables.py --check" \
+	  "$(PY) tests/traps/collation/check_routing.py" \
+	  "$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)" \
+	  "$(PY) tests/t4/check_manifest.py" \
+	  "$(TB)/twxpd$(TX) --version" \
+	  "$(TB)/twxpd$(TX) --selftest" \
+	  "$(PY) tests/t2/run_t2.py --twxdump $(TB)/twxdump$(TX) --out $(OUT)/t2 $(T2_STRICT_FLAG)"
+
+# T2_STRICT=1 make -f build.mk test: any skipped optional T2 input is a failure (see tests/t2/README.md)
+T2_STRICT_FLAG := $(if $(filter 1,$(T2_STRICT)),--strict,)
 
 # lNet (Source/TWX27/third_party/lnet, pinned in its UPSTREAM file): offline checksum of the
 # vendored files; lnet-verify-upstream also byte-compares them with a fresh clone of the pinned

@@ -34,10 +34,14 @@ def main():
             cells.append("-" if i is None else ("%s%s" % ("" if i["ok"] else "FAIL ", i["text"])))
         rows.append("| %s (%s) | %s | %s |" % (n, r["target"], "PASS" if r["ok"] else "FAIL", " | ".join(cells)))
     text = "## Phase 1 gate\n\n" + "\n".join(rows) + "\n"
-    skipped = sorted({s for r in recs.values() for s in r["skipped"]})
-    if skipped:
-        text += "\nSkipped everywhere (optional local inputs, see tests/t2/README.md and tests/traps/README.md):\n" + \
-                "".join("- `%s`\n" % s for s in skipped)
+    text += "\nSkipped inputs and tests (a green row does not cover these; see the job logs):\n"
+    any_skip = False
+    for n in sorted(recs):
+        for sk in recs[n]["skipped"]:
+            any_skip = True
+            text += "- %s: `%s`\n" % (n, sk)
+    if not any_skip:
+        text += "- none\n"
     text += "\n**Gate: %s**\n" % ("PASS" if ok else "FAIL")
     print(text)
     sp = os.environ.get("GITHUB_STEP_SUMMARY")

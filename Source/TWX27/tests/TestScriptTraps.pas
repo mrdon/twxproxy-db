@@ -78,7 +78,7 @@ var
 begin
   if not FileExists(TrapsOracleDir + '/arith-out.txt') then
   begin
-    WriteLn('  (traps: ', TrapsOracleDir, '/arith-out.txt absent: run tests/traps/run_oracle.sh; skipped)');
+    WriteLn('  SKIPPED: traps arith.ts oracle comparison: ', TrapsOracleDir, '/arith-out.txt absent (tests/traps/run_oracle.sh needs the oracle image)');
     Exit;
   end;
   Dir := MakeTempDir('twxtraps');
@@ -253,6 +253,8 @@ begin
     Names.Clear;
     Names.Sorted := TRUE;
     Names.Duplicates := dupIgnore;
+    if not DirectoryExists(ExpDir) then
+      WriteLn('  SKIPPED: probes against the original: ', ExpDir, ' absent');
     if SysUtils.FindFirst(ExpDir + '/*-out.txt', faAnyFile, SR) = 0 then
     try
       repeat
@@ -290,7 +292,7 @@ begin
           SysUtils.FindClose(SR);
         end;
         if (Files.Count = 0) then
-          WriteLn('  (probes: ', Name, ': no expectation; port output in out/traps/port/)');
+          WriteLn('  SKIPPED: probe ', Name, ' (', ExpDirs[D], '): no expectation file; port output is in out/traps/port/');
         for J := 0 to Files.Count - 1 do
         begin
           Expected := ReadFileBytes(ExpDir + '/' + Files[J]);

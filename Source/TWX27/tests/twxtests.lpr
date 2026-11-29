@@ -25,6 +25,9 @@ var
   App: TTestRunner;
 
 begin
+{$IFNDEF UNIX}
+  WriteLn('SKIPPED: TestTelnet (reads replies from a socketpair, AF_UNIX): not built on this OS');
+{$ENDIF}
   DefaultRunAllTests := TRUE;
   DefaultFormat := fPlain;
   App := TTestRunner.Create(nil);
