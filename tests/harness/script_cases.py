@@ -51,6 +51,9 @@ class Case:
     roam: bool = False                                   # structural, random roaming script: abstract descriptions, compare the recurring vocabulary only
     use_login: bool = False                              # store 'Use login script' (1_Login.ts) too: the proxy logs the player in itself at connect
     norms: list = field(default_factory=list)            # case-specific named normalisations [(name, regex, replacement)] (script-internal randomness)
+    one_sided: list = field(default_factory=list)        # roam mode: named random events whose shapes may occur in one run only [(name, 'terminal'|'upstream'|'file'|'*', regex)]
+    totals: dict = field(default_factory=dict)           # script_compare.check_totals tolerances (overrides of TOTALS_DEFAULT), each justified at the case
+    sync_random: tuple = ()                              # script_sync rules that may explain keys differing on identical server data (named random draws)
 
 
 CASES: dict[str, Case] = {}
@@ -144,6 +147,17 @@ def finish(x: Ctx, dump=True, var='', var_timeout=60.0):
 import re  # noqa: E402
 from tnclient import to_text  # noqa: E402
 
+# ---- named random events whose shapes may occur in ONE run only (roam mode; script_compare.roam_equal) ----------------
+ONE_SIDED_DOC = {
+    'ROAM_SECTOR_FEATURES': 'a random walk visits different sectors: the optional "Planets :" and "Beacon :" lines of a sector display exist only where the walk went',
+    'ROAM_PORT_SELL': '1_Trade trades at the ports its random walk reaches: the sell dialog ("We are buying up to", "We\'ll buy them for", "How many holds ... sell") appears only when the walk reached a port that buys what is in the holds',
+    'RANDOM_MOTTO_ANNOUNCE': 'Zedbot now and then (at random, seen on either proxy) announces its motto universally (Computer A): the announcement dialog, its keys and its log line exist in that run only',
+    'STATUS_TURNS': 'the game server once reported "Turns 250" instead of "Turns 0" in the quick-stats block on one side (server data; the keys before it were identical): the block wraps differently, so its lines have other shapes',
+}
+ROAM_FEATURES = [('ROAM_SECTOR_FEATURES', 'terminal', r'^(Planets : <P>|Beacon : <B>)$')]
+ZANNOUNCE = [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^(<MOTTO>|Computer command \[TL=#:#:#\]:\[#\] \(\?=Help\)\? A|Enter your general announcement now \[# chars\]|Is this what you want to send universally\? Yes|─+C)$'),
+             ('RANDOM_MOTTO_ANNOUNCE', 'file', r'^<DATE> <HHMM> - Z-Bot: ANNOUNCED - <MOTTO>$')]
+
 STEAL = [('STEAL_OUTCOME', r"(?:Success!|Suddenly you're Busted!)\x07*", '<STEAL_RESULT>')]    # the game decides a steal at random
 MOVE = r'Warping to Sector'
 
@@ -162,7 +176,7 @@ def explorer_1ztm(x: Ctx):
     finish(x)
 
 
-@case('explorer', '1_Scout', mode='structural', roam=True, timeout=900, cut=(MOVE, 20), title='Pack1 1_Scout: 20 moves (it picks its next sector at random: structural)')
+@case('explorer', '1_Scout', mode='structural', roam=True, sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES, timeout=900, cut=(MOVE, 20), title='Pack1 1_Scout: 20 moves (it picks its next sector at random: structural)')
 def explorer_1scout(x: Ctx):
     x.login()
     x.mark('script_start')
@@ -198,7 +212,9 @@ def trader_portfast(x: Ctx):
     finish(x)
 
 
-@case('trader', '1_Trade', mode='structural', roam=True, timeout=900, cut=(MOVE, 25), title='Pack1 1_Trade: its first 25 moves')
+@case('trader', '1_Trade', mode='structural', roam=True,
+      totals=dict(keys=0.40, term=0.30, anchors=['<scan+move>\r']),   # trades depend on the ports the random walk finds (pt/CR tokens 101 vs 71, text 0.85-1.09 in honest runs); the 25 moves are fixed by the cut
+      sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + [('ROAM_PORT_SELL', 'terminal', r"^(How many holds <P> sell|We are buying up to #\. You have # in your holds\.|We'll buy them for # credits\.)$")], timeout=900, cut=(MOVE, 25), title='Pack1 1_Trade: its first 25 moves')
 def trader_1trade(x: Ctx):
     x.login()
     x.mark('script_start')
@@ -228,7 +244,7 @@ def worldtrade(x: Ctx, haggle_off=True, ep=False):
     finish(x)
 
 
-@case('trader', '2_WorldTrade', mode='structural', roam=True, timeout=900, cut=(r'Agreed, \d+ units', 8),
+@case('trader', '2_WorldTrade', mode='structural', roam=True, sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES, timeout=900, cut=(r'Agreed, \d+ units', 8),
       title='Pack2 2_WorldTrade, script haggling OFF (PPT menu H), first 8 trades')
 def trader_worldtrade(x: Ctx):
     worldtrade(x, True)
@@ -265,7 +281,9 @@ def evil_2sst(x: Ctx):
     finish(x)
 
 
-@case('evil-sst', '2_WorldSSM', mode='structural', timeout=900, norms=STEAL, cut=(r"Suddenly you're Busted|Success!", 1),
+@case('evil-sst', '2_WorldSSM', mode='structural',
+      totals=dict(term=0.35),   # after the cut (first steal attempt) a bust and a success lead to different paths: whole-session text 0.81-1.20 in honest runs
+      timeout=900, norms=STEAL, cut=(r"Suddenly you're Busted|Success!", 1),
       title='Pack2 2_WorldSSM, haggling off: its first steal attempt (success or bust is random; after a bust the script follows a different path)')
 def evil_worldssm(x: Ctx):
     x.login()
@@ -324,7 +342,7 @@ def planet_masscol(x: Ctx):
     finish(x)
 
 
-@case('planet-builder', '2_MassUpgrade', mode='structural', roam=True, timeout=900, title='Pack2 2_MassUpgrade: start (menu, GO) and the first 90 seconds')
+@case('planet-builder', '2_MassUpgrade', mode='structural', roam=True, sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + [('STATUS_TURNS', 'terminal', r'^(Sect #│Turns <N>│.*│Org #|Equ #│Col #│Phot #│.*│AtmDt #|Crbo #│EPrb #│.*│Exp #|Ship # MerCru)$')], timeout=900, title='Pack2 2_MassUpgrade: start (menu, GO) and the first 90 seconds')
 def planet_massupgrade(x: Ctx):
     x.login()
     x.s.run('load', x.load, '2_MassUpgrade')
@@ -341,10 +359,17 @@ def planet_massupgrade(x: Ctx):
 ZMOTTO = [('RANDOM_BOT_CODE', r'\d{3,}(?=\[Z\])|(?<=\[Z\])\d{3,}|(?<=\[Z\]RESETALLSYSTEMS\[Z\])\d+', '#'), ('RANDOM_MOTTO', r'Z-Bot does MY dirty work!|Edit the\s+z-mottos\.cfg\s+file to add your own mottos\.|Edit the z-mottos\.cfg file to add your own mottos\.', '<MOTTO>')]
 
 
+# Zedbot keeps random numbers in variables ($RND, its authentication code $Z_CODE): their values in a variable dump
+# Zedbot's log lines carry the wall-clock minute after the date (<DATE>  13:31): not covered by CLOCK (no seconds, no AM/PM)
+ZMOTTO.append(('CLOCK_HHMM', r'(<DATE>\s+)\d{1,2}:\d{2}\b', r'\1<HHMM>'))
+# the occasional universal announcement of the motto (keys "c a <motto>\r y q", see ONE_SIDED_DOC) is removed from the key stream
+ZMOTTO.append(('RANDOM_MOTTO_ANNOUNCE', r'c a <MOTTO>\r y q', ''))
+ZMOTTO.append(('RANDOM_BOT_VARS', r'(?m)^("\$(?:RND|Z_CODE)" = ")\d+"', r'\1#"'))
+
 ZESC = [('LONE_ESC_POS', r'([^\x1b\r])\x1b([^\x1b\r]*\r)', r'\1\2<ESC1>')]
 
 
-@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC,
+@case('bot-base', 'z-login', mode='structural', timeout=900, norms=ZMOTTO + ZESC, sync_random=('RANDOM_MOTTO_ANNOUNCE',),
       title='Zedbot z-login with the stored login: its options screen (G saves z-globals.cfg), then run again after the reconnect it asks for')
 def bot_zlogin(x: Ctx):
     x.login()
@@ -357,7 +382,7 @@ def bot_zlogin(x: Ctx):
     finish(x, var_timeout=180.0)
 
 
-@case('bot-base', 'z-bot', mode='structural', roam=True, timeout=900, norms=ZMOTTO,
+@case('bot-base', 'z-bot', mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
       title='Zedbot z-bot first start with the stored login: bot name, then startup until quiet')
 def bot_zbot(x: Ctx):
     x.login()
@@ -379,7 +404,7 @@ def bot_mombot(x: Ctx):
     finish(x)
 
 
-@case('bot-base', 'z-bot_commands', mode='structural', roam=True, timeout=900, norms=ZMOTTO,
+@case('bot-base', 'z-bot_commands', mode='structural', roam=True, timeout=900, norms=ZMOTTO, sync_random=('RANDOM_MOTTO_ANNOUNCE',), one_sided=ZANNOUNCE,
       title='Zedbot after its startup: self-bot prompt (>) with help, help data, help movesys; then Wingman (second player, direct TWGS connection) sends "zed help" over subspace')
 def bot_zbot_commands(x: Ctx):
     x.login()

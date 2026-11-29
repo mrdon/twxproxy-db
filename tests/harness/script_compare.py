@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 't2'))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'replay'))
 import livecmp as C  # noqa: E402
 import recfmt  # noqa: E402
+import script_sync as S  # noqa: E402
 
 SNORMS = {
     'STEAL_OUTCOME': 'the game decides each steal at random (Success! or Suddenly you\'re Busted!): both outcome texts are replaced by <STEAL_RESULT> and the run is cut at the first attempt',
@@ -39,8 +40,12 @@ SNORMS = {
     'ROAM_SCAN_MOVE': 'roaming scripts choose density scan, holo scan and fighter commands before each move at random: key tokens made of the letters s d h f followed by a sector number are one token <scan+move>',
     'RANDOM_BOT_CODE': 'Zedbot picks a random numeric authentication code per start (it appears in its trigger texts, e.g. 847073[Z]ATTENTION[Z]847073): digits next to [Z] replaced by #',
     'RANDOM_MOTTO': 'Zedbot announces a random motto from its list: replaced by <MOTTO>',
+    'CLOCK_HHMM': 'Zedbot writes the wall-clock minute after the date into its log lines and variables ("<DATE>  13:31"): replaced by <HHMM>',
+    'RANDOM_BOT_VARS': 'Zedbot keeps random numbers in the variables $RND and $Z_CODE (its authentication code): their values in a variable dump are replaced by #',
     'ROAM_ABSTRACT': 'roaming scripts (random next sector): sector/port/planet descriptions, port tables and density rows are replaced by fixed tokens before the shape is taken',
-    'RARE_SHAPES': 'roaming/random scripts take random branches: a line shape or key token seen fewer than 3 times in BOTH runs is not compared; one that recurs (>= 3) in one run must occur at least once in the other, and the order of a random walk is not compared',
+    'RARE_SHAPES': 'roaming/random scripts take random branches: a line shape or key token seen in BOTH runs but fewer than 3 times in each is not compared by count; one that recurs (>= 3) in one run must occur at least once in the other; one seen in ONE run only must be a named random event of the case (case.one_sided, counted by name); the order of a random walk is not compared',
+    'AFTER_SCRIPT_END': 'cases bounded by time or quiet (no cut marker): a line shape that one side shows only after the harness ended the run (script_end mark: dumps of a still-running script, stop, quit) is not compared',
+    'STOP_TAIL': 'cases bounded by time or quiet (no cut marker): the last 3 key tokens of a side may be one-sided (a macro cut short by the stop request, the harness\'s quit keys)',
     'SCRIPTS_DIR_CASE': 'the original\'s installed script directory is called Scripts, the port\'s scripts: the first path component of files scripts wrote there is compared case-folded',
     'DB_DISCOVERED_HEADER': 'structural mode: StarDock/Alpha Centauri/Rylos in the database header depend on which sectors a randomly roaming script visited: not compared; sectors known on only one side are not compared either',
     'DUMP_OWN_LINES': 'structural mode, script still running: a script menu dump is compared by its own lines only (active list, trigger group headers, variable names), not the individual triggers (which ones are armed depends on where the script is when the dump is taken) nor the game output that arrives meanwhile',
@@ -55,6 +60,9 @@ SNORMS = {
 SNORMS['HAGGLE_REPLY'] = 'structural mode: the port\'s one-line answer after "Your offer [#] ?" (accepts, counter-offers, scolding: picked at random by the game) is replaced by <PORT_REPLY>'
 SNORMS['LONE_ESC_POS'] = ('a lone ESC byte sent upstream between two paced keys (Zedbot pages through the game\'s ship list one key per ~150 ms; one extra ESC arrives on its own clock, '
                           'about 2-2.6 s after the preceding ESC burst) lands after a different key on each run: it is moved to the end of its CR-terminated chunk as <ESC1>, so the count per chunk is still compared, the position inside the chunk is not')
+SNORMS.update(S.SYNC_NORMS)
+import script_cases as _SC  # noqa: E402
+SNORMS.update(_SC.ONE_SIDED_DOC)
 SHITS: dict[str, int] = {}
 CASE_NORMS: list = []        # [(name, regex, replacement)] of the case being compared (set by compare_case)
 
@@ -73,6 +81,9 @@ HEADLESS_OK = re.compile(r'\*\*\* NOT PORTED: (script window \(|GUI history wind
 SNORMS['HEADLESS_HISTORY'] = 'twxpd prints "NOT PORTED: GUI history window" when fighter/computer/message history would be added to the main form\'s history window: documented headless stub (docs/not-ported.md); counted with HEADLESS_WINDOW'
 SNORMS['HEADLESS_SOUND'] = 'twxpd prints "NOT PORTED: script sound (PlaySound)" when a script uses the sound command (z-login/z-bot play sounds): headless has no sound backend, documented in docs/not-ported.md; counted per line'
 HEADLESS_SOUND_RX = re.compile(r'\*\*\* NOT PORTED: script sound \(PlaySound\)')
+SNORMS['HEADLESS_WINDOW_LOG'] = ('twxpd logs a script window to stderr instead of showing it (headless): exactly the lines '
+                                 '"twxpd: script window "NAME" shown: ...", "twxpd:   | <text line>" and "twxpd: script window "NAME" closed"; counted per line')
+HEADLESS_WINDOW_LOG_RX = re.compile(r'^twxpd: script window "[^"]*" (?:shown: .*|closed)$|^twxpd:   \| ')
 
 
 class Side:
@@ -91,6 +102,8 @@ class Side:
         t = d / 'terminal.transcript.txt'
         self.transcript = t.read_text(encoding='utf-8', errors='replace') if t.exists() else ''
         self.session_log = (d / 'session.log').read_text(errors='replace') if (d / 'session.log').exists() else ''
+        r = d / 'terminal.recv.raw'
+        self.terminal_raw = r.read_bytes() if r.exists() else None
 
     def step(self, n):
         return self.by_name.get(n)
@@ -107,6 +120,18 @@ class Side:
         # steps.text is to_text() of each slice of the raw stream; the transcript is to_text() of the whole: equal
         # as long as no escape sequence straddles a step boundary, which the cut of 'login' (a prompt) avoids
         return self.transcript[i:]
+
+    def text_before_mark(self, name: str) -> str:
+        """Post-login terminal text received before the named mark (scriptlib.Ctx.mark: raw received length)."""
+        m = next((x for x in self.facts.get('marks', []) if x['name'] == name), None)
+        f = self.dir / 'terminal.recv.raw'
+        if not m or not f.exists():
+            return self.post_login_text()
+        raw = re.sub(rb'\xff[\xfb-\xfe].|\xff[\xf0-\xfa]', b'', f.read_bytes()[:m['recv']])
+        from tnclient import to_text
+        n = len(to_text(raw))
+        start = len(self.transcript) - len(self.post_login_text())
+        return self.transcript[start:max(start, n)]
 
     def upstream(self):
         """[(dir, bytes)] of all tap files of this case in connection order."""
@@ -202,8 +227,20 @@ def _strip_map(raw: bytes):
 # ---------------------------------------------------------------------------------------------------------------
 # normalisation and shapes
 # ---------------------------------------------------------------------------------------------------------------
-def norm(t: str, side: Side) -> str:
-    return case_norm(C.normalise(t))
+def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False) -> str:
+    """Exact-mode normalisation. MENU_REDRAW evidence: `raw` (the bytes `t` was made from, e.g. a step's raw) or, for
+    a text that starts at the side's post-login position (post_login=True), the side's whole terminal raw stream."""
+    if raw is not None:
+        C.redraw_context(raw, side.name)
+    elif post_login and side.terminal_raw is not None:
+        start = len(side.transcript) - len(side.post_login_text())
+        C.redraw_context(side.terminal_raw, side.name, C.menu_prompt_counts(side.transcript[:start]))
+    else:
+        C.redraw_context(None)
+    try:
+        return case_norm(C.normalise(t))
+    finally:
+        C.redraw_context(None)
 
 
 def case_norm(t: str) -> str:
@@ -262,13 +299,29 @@ def core_first_seen(tokens: list[str], k=3) -> list[str]:
     return out
 
 
-def roam_equal(ta: list[str], tb: list[str], k=3):
-    """Mutual rule for random walks: every shape that recurs (>= k times) in one run must occur at least once in the other.
+def roam_equal(ta: list[str], tb: list[str], k=3, case=None, kind='', tail=(set(), set())):
+    """Mutual rule for random walks: every shape that recurs (>= k times) in one run must occur at least once in the
+    other, and every shape that occurs in ONE run only (however rarely) must be a named random event of the case
+    (case.one_sided, counted per name) or, for `tail`, lie after the harness bounded the run (AFTER_SCRIPT_END /
+    STOP_TAIL). Shapes seen fewer than k times in BOTH runs are not compared by count (RARE_SHAPES).
     Returns (only_a, only_b) violations."""
     from collections import Counter
     ca, cb = Counter(ta), Counter(tb)
-    shit('RARE_SHAPES', len([t for t in set(ta) | set(tb) if ca[t] < k and cb[t] < k]))
-    return sorted(t for t in ca if ca[t] >= k and cb[t] == 0), sorted(t for t in cb if cb[t] >= k and ca[t] == 0)
+    shit('RARE_SHAPES', len([t for t in set(ta) & set(tb) if ca[t] < k and cb[t] < k]))
+    allow = [(n, re.compile(rx)) for n, kd, rx in getattr(case, 'one_sided', ()) if kd in (kind, '*')]
+
+    def explained(t, tail_side):
+        if t in tail_side:
+            shit('AFTER_SCRIPT_END' if kind == 'terminal' else 'STOP_TAIL')
+            return True
+        for n, rx in allow:
+            if rx.search(t):
+                shit(n)
+                return True
+        return False
+    xa = sorted(t for t in ca if cb[t] == 0 and (ca[t] >= k or not explained(t, tail[0])))
+    xb = sorted(t for t in cb if ca[t] == 0 and (cb[t] >= k or not explained(t, tail[1])))
+    return xa, xb
 
 
 def first_seen(tokens: list[str]) -> list[str]:
@@ -333,7 +386,8 @@ def check_health_errors(case, o: Side, p: Side):
             lines = [ln for ln in fp.read_text(errors='replace').splitlines() if ln.strip() and not any(k in ln for k in PORT_OUT_OK)]
             shit('HEADLESS_WINDOW', sum(1 for ln in lines if HEADLESS_OK.search(ln)))
             shit('HEADLESS_SOUND', sum(1 for ln in lines if HEADLESS_SOUND_RX.search(ln)))
-            bad = [ln for ln in lines if not HEADLESS_OK.search(ln) and not HEADLESS_SOUND_RX.search(ln)]
+            shit('HEADLESS_WINDOW_LOG', sum(1 for ln in lines if HEADLESS_WINDOW_LOG_RX.search(ln)))
+            bad = [ln for ln in lines if not HEADLESS_OK.search(ln) and not HEADLESS_SOUND_RX.search(ln) and not HEADLESS_WINDOW_LOG_RX.search(ln)]
             if bad:
                 msgs.append('twxpd %s printed:\n  %s' % (f, '\n  '.join(bad[:15])))
     for sd in (o, p):
@@ -351,14 +405,18 @@ def check_terminal(case, o: Side, p: Side):
             raise Diff('cut marker %r (x%d) not reached: oracle %s, port %s' % (case.cut[0], case.cut[1], ca is not None, cb is not None))
         ta, tb = ca, cb
     if case.mode == 'exact':
-        a, b = norm(ta, o), norm(tb, p)
+        a, b = norm(ta, o, post_login=True), norm(tb, p, post_login=True)
         if a != b:
             raise Diff('terminal text differs after normalisation (%d vs %d chars):\n%s' % (len(a), len(b), udiff(a, b)))
     else:
         if getattr(case, 'roam', False):
-            xa, xb = roam_equal(shape_tokens(ta, True), shape_tokens(tb, True))
+            sa, sb = shape_tokens(ta, True), shape_tokens(tb, True)
+            tail = (set(), set())
+            if not case.cut:      # no cut: the text after the harness bounded the run (dumps, stop, quit) is in the window
+                tail = tuple(set(s_) - set(shape_tokens(pre, True)) for s_, pre in ((sa, o.text_before_mark('script_end')), (sb, p.text_before_mark('script_end'))))
+            xa, xb = roam_equal(sa, sb, case=case, kind='terminal', tail=tail)
             if xa or xb:
-                raise Diff('terminal vocabulary differs (a line shape that recurs >= 3 times in one run never occurs in the other):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
+                raise Diff('terminal vocabulary differs (a line shape that recurs >= 3 times in one run never occurs in the other, or one that occurs in one run only and is no named random event of the case):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
             return
         a, b = first_seen(shape_tokens(ta)), first_seen(shape_tokens(tb))
         if a != b:
@@ -383,14 +441,148 @@ def check_upstream(case, o: Side, p: Side):
                 udiff('\n'.join(p2s_tokens(a)), '\n'.join(p2s_tokens(b)), limit=30)))
     else:
         if getattr(case, 'roam', False):
-            xa, xb = roam_equal(p2s_tokens(a, True), p2s_tokens(b, True))
+            pa, pb = p2s_tokens(a, True), p2s_tokens(b, True)
+            tail = (set(), set())
+            if not case.cut:      # no cut: the last keys of the window were cut short by the harness's stop and quit
+                tail = (set(pa[-3:]), set(pb[-3:]))
+            xa, xb = roam_equal(pa, pb, case=case, kind='upstream', tail=tail)
             if xa or xb:
-                raise Diff('command vocabulary sent to the game differs (a token that recurs >= 3 times in one run never occurs in the other):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
+                raise Diff('command vocabulary sent to the game differs (a token that recurs >= 3 times in one run never occurs in the other, or one sent in one run only that is no named random event of the case):\n  only oracle: %s\n  only port:   %s' % (xa[:15], xb[:15]))
             return
         ta, tb = first_seen(p2s_tokens(a)), first_seen(p2s_tokens(b))
         if ta != tb:
             raise Diff('command shape sent to the game differs (first-seen tokens, %d vs %d):\n  only oracle: %s\n  only port:   %s' % (
                 len(ta), len(tb), [x for x in ta if x not in set(tb)][:15], [x for x in tb if x not in set(ta)][:15]))
+
+
+_PLANET_ROW = re.compile(r'(?m)^((?:Fuel Ore|Organics|Equipment)\s+[\d,]+\s+[\d,]+\s+[\d,]+\s+)[\d,]+')
+
+
+def sync_term_norm(t: str) -> str:
+    """The server-side normalisations script_sync used to extend the exact part, applied to the terminal text too."""
+    t, n = _PLANET_ROW.subn(r'\1<AMT>', t)
+    shit('PLANET_REGEN', n)
+    return t
+
+
+def check_sync(case, o: Side, p: Side):
+    """Exact comparison up to the first point where the two game servers' output differs (script_sync.py): keys
+    sent upstream byte for byte, then the terminal text after the login up to where that point was shown."""
+    r = S.sync(case, o.dir.parent, case_norm, shit)
+    if r.fail:
+        raise Diff('upstream: ' + r.fail)
+    info = dict(r.info)
+    so, sp = r.streams
+    ta, tb = o.post_login_text(), p.post_login_text()
+    if r.reason == 'cut':
+        wa, wb = cut_text(ta, case.cut), cut_text(tb, case.cut)
+        if wa is None or wb is None:
+            raise Diff('terminal: cut marker %r (x%d) reached in the server stream but not in the terminal text: oracle %s, port %s' % (
+                case.cut[0], case.cut[1], wa is not None, wb is not None))
+    else:
+        eo, ep = S.terminal_end(so, o.transcript, r.end_o), S.terminal_end(sp, p.transcript, r.end_p)
+        if eo is None or ep is None:
+            raise Diff('terminal: the terminal position of the sync end (last server line before it) was not found: oracle %s, port %s' % (eo, ep))
+        lo, lp = len(o.transcript) - len(ta), len(p.transcript) - len(tb)
+        wa, wb = o.transcript[lo:max(lo, eo)], p.transcript[lp:max(lp, ep)]
+    a, b = sync_term_norm(norm(wa, o, post_login=True)), sync_term_norm(norm(wb, p, post_login=True))
+    info['terminal_chars_exact'] = {'oracle': len(a), 'port': len(b), 'oracle_post_login': len(ta), 'port_post_login': len(tb)}
+    if a != b:
+        raise Diff('terminal text differs before the servers\' output did (sync end: %s; %d vs %d chars):\n%s' % (
+            r.reason, len(a), len(b), udiff(a, b)))
+    return info
+
+
+# ---- totals ------------------------------------------------------------------------------------------------
+def _ratio_ok(a, b, tol, slack=2):
+    return abs(a - b) <= max(slack, tol * max(a, b))
+
+
+def key_tokens(b: bytes, roam=False) -> list[str]:
+    """p2s_tokens without collapsing repeats (for counting)."""
+    s = case_norm(b.decode('latin-1'))
+    parts = s.split('\r')
+    toks = [re.sub(r'\d+', '#', x.replace('\x00', '')) + '\r' for x in parts[:-1]] + ([re.sub(r'\d+', '#', parts[-1])] if parts[-1] else [])
+    if roam:
+        toks = ['<scan+move>\r' if re.fullmatch(r'(ct#\.)?[sdhf]+#\r', t) else t for t in toks]
+    return [t for t in toks if t]
+
+
+# defaults per mode: relative tolerance (with an absolute slack) on whole-session lengths ('term': terminal text and
+# server output) and on key tokens in the compared window ('keys': all tokens, 'class': per token class; roam mode
+# compares only the classes the case names as 'anchors')
+TOTALS_DEFAULT = {'exact': dict(term=0.05, keys=0.0, cls=0.0, slack=1),
+                  'structural': dict(term=0.15, keys=0.05, cls=0.05, slack=1),
+                  'roam': dict(term=0.15, keys=0.10, cls=0.10, slack=2)}
+
+
+def check_totals(case, o: Side, p: Side):
+    """How much each side did: the whole post-login terminal text, the whole server output, and the keys sent in the
+    compared window (count per token class), each within a tolerance justified per case (case.totals)."""
+    from collections import Counter
+    tot = dict(TOTALS_DEFAULT['exact' if case.mode == 'exact' else ('roam' if case.roam else 'structural')])
+    tot.update(getattr(case, 'totals', {}) or {})
+    msgs, info = [], {}
+    ta, tb = norm(o.post_login_text(), o, post_login=True), norm(p.post_login_text(), p, post_login=True)
+    info['terminal_chars'] = (len(ta), len(tb))
+    if not _ratio_ok(len(ta), len(tb), tot['term'], 50) or not _ratio_ok(ta.count('\n'), tb.count('\n'), tot['term'], 5):
+        msgs.append('terminal text after the login: oracle %d chars / %d lines, port %d chars / %d lines (tolerance %.0f%%)' % (
+            len(ta), ta.count('\n'), len(tb), tb.count('\n'), 100 * tot['term']))
+    uo, up = o.upstream(), p.upstream()
+    # the game server's text, intro animation and rotating tip collapsed (they differ in length per login)
+    so, sp = (sum(len(t) for t, _ in S.norm_lines(S.Stream(sd.dir, case_norm).lines, case_norm, lambda *a: None)) for sd in (o, p))
+    info['server_chars'] = (so, sp)
+    if not _ratio_ok(so, sp, tot['term'], 200):
+        msgs.append('game server output (text): oracle %d chars, port %d chars (tolerance %.0f%%)' % (so, sp, 100 * tot['term']))
+    (a, _), (b, _) = upstream_p2s(uo, case.cut), upstream_p2s(up, case.cut)
+    ka, kb = key_tokens(a, case.roam), key_tokens(b, case.roam)
+    info['key_tokens'] = (len(ka), len(kb))
+    if not _ratio_ok(len(ka), len(kb), tot['keys'], tot['slack']):
+        msgs.append('key tokens sent to the game in the compared window: oracle %d, port %d (tolerance %.0f%%, at least %d)' % (
+            len(ka), len(kb), 100 * tot['keys'], tot['slack']))
+    ca, cb = Counter(ka), Counter(kb)
+    classes = set(tot.get('anchors', ())) if case.roam else set(ca) | set(cb)
+    for k in sorted(classes):
+        if not _ratio_ok(ca[k], cb[k], tot['cls'], tot['slack']):
+            msgs.append('key token %r sent %d times by the oracle, %d times by the port (tolerance %.0f%%, at least %d)' % (
+                k, ca[k], cb[k], 100 * tot['cls'], tot['slack']))
+    if msgs:
+        raise Diff('\n'.join(msgs[:12]))
+    return info
+
+
+# ---- per-side consistency ---------------------------------------------------------------------------------------
+_NUM = re.compile(r'(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])|\d+')
+_STRIP_S = re.compile(rb'\x1b\[[0-9;?]*[A-Za-z]|\xff[\xfb-\xfe].|\xff[\xf0-\xfa]|\x00')
+_IAC_B = re.compile(rb'\xff[\xfb-\xfe].|\xff[\xf0-\xfa]')
+
+
+def _nums(txt: str) -> set:
+    return {m.replace(',', '').lstrip('0') or '0' for m in _NUM.findall(txt)}
+
+
+def unseen_numbers(sd: Side, cut) -> set:
+    """Numbers the proxy sent as a reply (a number ending in CR or '.') in the compared window that its own game
+    server never showed in the session and the harness never typed: values a script computed or holds as constants."""
+    seen = set()
+    t = sd.dir / 'terminal.sent.raw'
+    if t.exists():
+        seen |= _nums(t.read_bytes().decode('latin-1'))
+    for ev in sd.upstream():
+        seen |= _nums(_STRIP_S.sub(b'', b''.join(d for dr, d in ev if dr == 's2p')).decode('latin-1'))
+    keys, _ = upstream_p2s(sd.upstream(), cut)
+    return {n.decode().lstrip('0') or '0' for n in re.findall(rb'(\d+)[\r.]', _IAC_B.sub(b'', keys))} - seen
+
+
+def check_consistency(case, o: Side, p: Side):
+    """Per side: every number a proxy sends as a reply in the compared window is either shown by ITS OWN game server
+    (a sector of a warp list, a quantity offered, ...) or typed by the harness; the numbers that are neither (script
+    constants and computed values) must be the same set on both sides."""
+    a, b = unseen_numbers(o, case.cut), unseen_numbers(p, case.cut)
+    if a != b:
+        raise Diff('numbers sent to the game that the side\'s own server had not shown (nor the harness typed) differ:\n  oracle only: %s\n  port only:   %s' % (
+            sorted(a - b, key=lambda x: (len(x), x))[:20], sorted(b - a, key=lambda x: (len(x), x))[:20]))
+    return {'computed_numbers': len(a)}
 
 
 DUMP_STEP = re.compile(r'.*_(active|triggers|variables)$')
@@ -406,11 +598,12 @@ def check_dumps(case, o: Side, p: Side):
         if not sp:
             msgs.append('%s: missing on the port side' % n)
             continue
-        a, b = norm(so['text'], o), norm(sp['text'], p)
+        a, b = norm(so['text'], o, raw=so['raw']), norm(sp['text'], p, raw=sp['raw'])
         if a != b:                       # a read boundary can move a dump's text into the neighbouring dump step: compare the merged dumps
             grp = n.rsplit('_', 1)[0]
-            ma = norm(''.join(s_['text'] for s_ in o.steps if s_['name'].startswith(grp + '_') and DUMP_STEP.match(s_['name'])), o)
-            mb = norm(''.join(s_['text'] for s_ in p.steps if s_['name'].startswith(grp + '_') and DUMP_STEP.match(s_['name'])), p)
+            grp_steps = lambda sd: [s_ for s_ in sd.steps if s_['name'].startswith(grp + '_') and DUMP_STEP.match(s_['name'])]
+            ma = norm(''.join(s_['text'] for s_ in grp_steps(o)), o, raw=b''.join(s_['raw'] for s_ in grp_steps(o)))
+            mb = norm(''.join(s_['text'] for s_ in grp_steps(p)), p, raw=b''.join(s_['raw'] for s_ in grp_steps(p)))
             if ma == mb and case.mode == 'exact':
                 shit('READ_BOUNDARY')
                 continue
@@ -473,7 +666,7 @@ def check_files(case, o: Side, p: Side):
         else:
             a, b = first_seen(shape_tokens(fo[n].decode('latin-1'))), first_seen(shape_tokens(fp[n].decode('latin-1')))
             if getattr(case, 'roam', False):
-                xa, xb = roam_equal(shape_tokens(fo[n].decode('latin-1')), shape_tokens(fp[n].decode('latin-1')), 2)
+                xa, xb = roam_equal(shape_tokens(fo[n].decode('latin-1')), shape_tokens(fp[n].decode('latin-1')), 2, case=case, kind='file')
                 a = b = []
                 if xa or xb:
                     a, b = xa, xb
@@ -578,7 +771,7 @@ def check_database(case, o: Side, p: Side):
 
 
 CHECKS = [('health-session', check_health_session), ('health-errors', check_health_errors), ('terminal', check_terminal),
-          ('upstream', check_upstream), ('dumps', check_dumps), ('files', check_files), ('database', check_database)]
+          ('upstream', check_upstream), ('sync', check_sync), ('totals', check_totals), ('consistency', check_consistency), ('dumps', check_dumps), ('files', check_files), ('database', check_database)]
 
 
 def compare_case(case, d: Path) -> dict:
