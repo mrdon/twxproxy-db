@@ -110,14 +110,17 @@ jobs:
           $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
           if ($h -ne $env:FPC_WIN_SHA256) { throw "FPC installer sha256 mismatch: $h" }
           Start-Process -Wait -FilePath $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\FPC\3.2.2'
-          Add-Content $env:GITHUB_PATH 'C:\FPC\3.2.2\bin\i386-win32'
-      - name: Tools (fpc version, make, python)
+      - name: Tools (make, fpc version, python)
         run: |
+          # resolve make BEFORE the FPC directory is on PATH: FPC ships its own make.exe, which
+          # cannot run these recipes (it does not use sh)
+          for m in make mingw32-make gmake; do p=$(command -v $m) && { echo "MAKE=$p" >> "$GITHUB_ENV"; echo "make: $p"; break; }; done
           if [ "${{ matrix.variant }}" = native ]; then
+            echo 'C:\FPC\3.2.2\bin\i386-win32' >> "$GITHUB_PATH"
+            export PATH="$PATH:/c/FPC/3.2.2/bin/i386-win32"
             v=$(fpc -iV); echo "fpc $v"; [ "$v" = 3.2.2 ] || { echo "FPC is not exactly 3.2.2"; exit 1; }
-            fpc -iTO -iTP; ls /c/FPC/3.2.2/bin/i386-win32 | grep -iE 'make|^ld|^as|ppcx64' || true
+            fpc -iTO -iTP
           fi
-          for m in make mingw32-make gmake; do command -v $m && { echo "MAKE=$m" >> "$GITHUB_ENV"; break; }; done
           python --version
           type -a sh
       - name: Install make if missing
