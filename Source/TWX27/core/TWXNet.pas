@@ -79,6 +79,8 @@ type
     FOnSocketEvent: TSocketEventEvent;
     FOnErrorEvent: TSocketErrorEvent;
     FDead: Boolean;              // reset seen: no more reads (CheckError path)
+    FReadPosted: Boolean;        // a re-posted FD_READ is queued
+    FReadBlocked: Boolean;       // FD_READ delivered, no recv yet (Winsock: not re-enabled)
     procedure SetRemote(const Addr: Pointer);
   protected
     procedure Event(SocketEvent: TSocketEvent); virtual;
@@ -91,6 +93,9 @@ type
     procedure Disconnect; virtual;
     // lNet handle callbacks
     procedure HandleReadable; virtual;
+    procedure RecvDone(GotData: Boolean);
+    procedure PostedReadEvent;
+    procedure AfterReadEvent;
     procedure HandleWritable; virtual;
     procedure HandleError; virtual;
   public
@@ -284,6 +289,8 @@ type
     procedure OnError(aHandle: TLHandle; const Msg: string);
     procedure DeferFree(Param: Pointer);
     procedure PostedWrite(Param: Pointer);
+    procedure Recheck(Param: Pointer);
+    procedure PostedRead(Param: Pointer);
     function Poll(TimeoutMs: Integer): Boolean;
   end;
 
@@ -424,6 +431,29 @@ begin
   // the FD_WRITE that follows FD_CONNECT
   if IsLive(Param) and TCustomWinSocket(Param).Connected then
     TCustomWinSocket(Param).Event(seWrite);
+end;
+
+procedure TNetDispatcher.Recheck(Param: Pointer);
+begin
+  // a re-posted FD_READ / FD_CLOSE (see HandleReadable)
+  if IsLive(Param) then
+    try
+      TCustomWinSocket(Param).HandleReadable;
+    except
+      on E: Exception do
+        ReportLoopException(E);
+    end;
+end;
+
+procedure TNetDispatcher.PostedRead(Param: Pointer);
+begin
+  if IsLive(Param) then
+    try
+      TCustomWinSocket(Param).PostedReadEvent;
+    except
+      on E: Exception do
+        ReportLoopException(E);
+    end;
 end;
 
 function TNetDispatcher.Poll(TimeoutMs: Integer): Boolean;
@@ -568,17 +598,19 @@ var
   N, Err: Integer;
   B: Byte;
 begin
-  if (FSocket = -1) or FDead or not FConnected then
+  // the poller saw the socket readable (FD_READ / FD_CLOSE); a re-posted FD_READ is pending
+  // while FReadPosted, and it has to come first
+  if (FSocket = -1) or FDead or not FConnected or FReadPosted then
     Exit;
   N := SockBytesAvailable(FSocket);
+  if (N <= 0) then
+    N := fpRecv(FSocket, @B, 1, MSG_PEEK);
   if (N > 0) then
   begin
+    FReadBlocked := TRUE;  // no further FD_READ until the handler calls recv
     Event(seRead); // FD_READ
-    Exit;
-  end;
-  N := fpRecv(FSocket, @B, 1, MSG_PEEK);
-  if (N > 0) then
-    Event(seRead)
+    AfterReadEvent;
+  end
   else if (N = 0) then
     Disconnect // FD_CLOSE
   else
@@ -594,6 +626,60 @@ begin
     Error(eeDisconnect, Err);
     RaiseIfError(Err, 'FD_CLOSE');
   end;
+end;
+
+procedure TCustomWinSocket.RecvDone(GotData: Boolean);
+begin
+  // recv is the FD_READ re-enabling call: if bytes are still waiting after it, Winsock posts
+  // the next FD_READ at once, i.e. behind the one being handled and ahead of anything the
+  // handler posts later. TCP.pas reads the server 256 bytes per ReceiveBuf until nothing is
+  // left, so a read of more than 256 bytes leaves such an FD_READ queued, and its handler then
+  // finds nothing to read: with a menu or script prompt open that empty read is visible (every
+  // server read is wrapped), as the oracle shows. Reproduced here.
+  FReadBlocked := FALSE;
+  if FReadPosted then
+    Exit;
+  if GotData and (SockBytesAvailable(FSocket) > 0) then
+  begin
+    FReadPosted := TRUE;
+    if (FHandle <> nil) then
+      TTWXSockHandle(FHandle).IgnoreRead := TRUE;
+    PostEvent(Dispatcher.PostedRead, Self);
+  end
+  else if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := FALSE;
+end;
+
+procedure TCustomWinSocket.PostedReadEvent;
+begin
+  FReadPosted := FALSE;
+  if (FSocket = -1) or FDead or not FConnected then
+    Exit;
+  if (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := FALSE;
+  FReadBlocked := TRUE;
+  Event(seRead); // the queued FD_READ, whether or not bytes are waiting
+  AfterReadEvent;
+end;
+
+procedure TCustomWinSocket.AfterReadEvent;
+var
+  N: Integer;
+  B: Byte;
+begin
+  if not Dispatcher.IsLive(Self) then
+    Exit;
+  if FReadBlocked and (FHandle <> nil) then
+    TTWXSockHandle(FHandle).IgnoreRead := TRUE; // the handler did not read: not re-enabled
+  if FReadPosted or FReadBlocked or FDead or (FSocket = -1) or not FConnected then
+    Exit;
+  // data or the peer's close may be waiting without a new edge for the poller (lNet's epoll
+  // eventer nests a level-triggered read set under an edge-triggered master): look now
+  N := SockBytesAvailable(FSocket);
+  if (N <= 0) then
+    N := fpRecv(FSocket, @B, 1, MSG_PEEK);
+  if (N >= 0) then
+    PostEvent(Dispatcher.Recheck, Self);
 end;
 
 procedure TCustomWinSocket.HandleWritable;
@@ -658,8 +744,12 @@ begin
   if not FConnected or (FSocket = -1) then
     Exit;
   if (Count = 0) then
+  begin
+    RecvDone(FALSE); // recv(s, buf, 0): still re-enables FD_READ
     Exit;
+  end;
   Result := fpRecv(FSocket, @Buf, Count, 0);
+  RecvDone(Result > 0);
   if (Result < 0) then
   begin
     Result := -1; // SOCKET_ERROR
@@ -682,7 +772,10 @@ begin
   Result := '';
   N := ReceiveBuf(Pointer(nil)^, -1);
   if (N <= 0) then
+  begin
+    ReceiveBuf(Pointer(nil)^, 0); // ScktComp then calls recv with length 0
     Exit;
+  end;
   SetLength(Result, N);
   N := ReceiveBuf(Pointer(Result)^, N);
   if (N < 0) then
