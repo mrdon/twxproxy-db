@@ -148,6 +148,7 @@ check:
 	  "$(PY) tests/traps/collation/check_routing.py" \
 	  "$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)" \
 	  "$(PY) tests/t4/check_manifest.py" \
+	  "$(PY) tests/trace/check_trace.py --twxpd $(TB)/twxpd$(TX) --out $(OUT)/trace-check" \
 	  "$(TB)/twxpd$(TX) --version" \
 	  "$(TB)/twxpd$(TX) --selftest" \
 	  "$(PY) tests/traps/run_port_terminal.py --direct --bin $(TB) --out $(OUT)/traps/port-terminal" \
