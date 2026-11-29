@@ -13,6 +13,7 @@ MJ=-j$(sysctl -n hw.ncpu)
 t0=$(date +%s)
 make $MJ -C packager/registration
 make $MJ -C components/lazutils
+make $MJ -C components/freetype
 make $MJ -C lcl LCL_PLATFORM=cocoa
 echo "LCL build seconds: $(( $(date +%s) - t0 ))"
 ls lcl/units/$CPU-darwin/cocoa | head -5
