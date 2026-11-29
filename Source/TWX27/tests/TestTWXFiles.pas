@@ -41,6 +41,8 @@ type
     procedure TestLoadTextFileMissing;
     procedure TestErrorTextsAsWindows;
     procedure TestFindOrderAsNtfs;
+    procedure TestHighBitNamesLikeWindowsAnsi;
+    procedure TestHighBitListing;
     procedure TestResolvePathIsIdentityOnWindows;
   end;
 
@@ -48,6 +50,7 @@ implementation
 
 uses
   TWXFiles;
+
 
 // the message the RTL gives an EInOutError of this InOutRes code
 function EInOutErrorText(Code: Integer): string;
@@ -412,9 +415,10 @@ begin
     until (TWXFiles.FindNext(SR) <> 0);
   TWXFiles.FindClose(SR);
   // the oracle's order (Wine; NTFS's upcase-table order): punctuation, digits, letters without
-  // case, then [ ^ _ ` { ~ and Latin-1 letters by their upper case
+  // case, then [ ^ _ ` { ~ and Latin-1 letters by their upper case; the UTF-8 names come back as the
+  // ANSI API shows them (cp1252)
   AssertEquals('.|..|!e|#h|-y|.hid|1z|a-b|a.b|A.ts|aB|ab|a_b|a~|b.ts|ck_a|f|Include|Probe Dir|Z0|z1|Zed.cts|zz|'
-    + '[k|^c|_x.ts|`g|{b|~t|' + #$C3#$84 + '|' + #$C3#$A9 + '|', Got);
+    + '[k|^c|_x.ts|`g|{b|~t|' + #$C4 + '|' + #$E9 + '|', Got);
   // no directories asked for: no dot entries; the mask still applies
   Got := '';
   if (TWXFiles.FindFirst(FRoot + '\order\*.ts', faAnyFile and not faDirectory, SR) = 0) then
@@ -424,6 +428,91 @@ begin
   TWXFiles.FindClose(SR);
   AssertEquals('A.ts|b.ts|_x.ts|', Got);
   AssertEquals(-1, TWXFiles.FindFirst(FRoot + '\order\*.none', faAnyFile, SR));
+end;
+
+// the oracle's behaviour under Wine (tests/traps/README.md "File names"): cp1252 logical names find the
+// UTF-8 names on disk, case-insensitively; new names are created in UTF-8
+procedure TTestTWXFiles.TestHighBitNamesLikeWindowsAnsi;
+var
+  D: string;
+begin
+  SkipOnWindows;
+  D := FRoot + '/hb';
+  MakeFile('hb/caf' + #$C3#$A9 + '.txt', 'e');            // cafe-acute.txt
+  MakeFile('hb/CAF' + #$C3#$89 + '2.txt', 'E');           // CAFE-ACUTE2.txt
+  MakeFile('hb/' + #$C3#$BF + 'es.txt', 'y');             // y-diaeresis
+  MakeFile('hb/' + #$E2#$82#$AC + 'uro.txt', 'euro');     // euro sign (cp1252 0x80)
+  MakeFile('hb/x' + #$C2#$81 + '.txt', 'hole');           // U+0081 (cp1252 0x81, a hole)
+  MakeFile('hb/' + #$C5#$A1 + '.txt', 's');               // s-caron (cp1252 0x9A)
+  MakeFile('hb/raw' + #$E9 + '.txt', 'raw');              // a raw cp1252 name (not UTF-8)
+  MakeFile('hb/' + #$D0#$B6 + 'uk.txt', 'zhe');           // Cyrillic zhe: not in cp1252
+  MakeFile('hb/nfde' + #$CC#$81 + '.txt', 'nfd');         // decomposed e-acute (macOS style)
+  AssertPath(D + '/caf' + #$C3#$A9 + '.txt', ResolvePath(FRoot + '\hb\caf' + #$E9 + '.txt'));
+  AssertPath(D + '/caf' + #$C3#$A9 + '.txt', ResolvePath(FRoot + '\HB\CAF' + #$C9 + '.TXT'));
+  AssertPath(D + '/CAF' + #$C3#$89 + '2.txt', ResolvePath(FRoot + '\hb\caf' + #$E9 + '2.txt'));
+  AssertPath(D + '/' + #$C3#$BF + 'es.txt', ResolvePath(FRoot + '\hb\' + #$9F + 'ES.txt')); // 0x9F: upper of 0xFF
+  AssertPath(D + '/' + #$E2#$82#$AC + 'uro.txt', ResolvePath(FRoot + '\hb\' + #$80 + 'uro.txt'));
+  AssertPath(D + '/x' + #$C2#$81 + '.txt', ResolvePath(FRoot + '\hb\x' + #$81 + '.txt'));
+  AssertPath(D + '/' + #$C5#$A1 + '.txt', ResolvePath(FRoot + '\hb\' + #$8A + '.txt'));    // S-caron finds s-caron
+  AssertTrue(TWXFiles.FileExists(FRoot + '\hb\caf' + #$E9 + '.txt'));
+  // exact bytes first: the raw cp1252 name is found by its own bytes (the oracle cannot see it)
+  AssertPath(D + '/raw' + #$E9 + '.txt', ResolvePath(FRoot + '\hb\raw' + #$E9 + '.txt'));
+  // a character outside cp1252 is '?' to the ANSI API, and '?' finds nothing (oracle: fileExists 0)
+  AssertFalse(TWXFiles.FileExists(FRoot + '\hb\?uk.txt'));
+  // decomposed accents: composed only where FileNameNFD (macOS); Linux keeps the oracle's "not found"
+  FileNameNFD := FALSE;
+  try
+    AssertFalse('NFD off', TWXFiles.FileExists(FRoot + '\hb\nfd' + #$E9 + '.txt'));
+    FileNameNFD := TRUE;
+    AssertTrue('NFD on', TWXFiles.FileExists(FRoot + '\hb\nfd' + #$E9 + '.txt'));
+  finally
+    FileNameNFD := {$IFDEF DARWIN}TRUE{$ELSE}FALSE{$ENDIF};
+  end;
+  // new names: UTF-8 on disk (oracle: write "new\xE9.txt" creates the UTF-8 name, \x81 gives U+0081)
+  AssertEquals(D + '/new' + #$C3#$A9 + '.txt', ResolvePath(FRoot + '\hb\new' + #$E9 + '.txt'));
+  AssertEquals(D + '/d' + #$C3#$A9 + '/x' + #$E2#$82#$AC + '.txt', ResolvePath(FRoot + '\hb\d' + #$E9 + '\x' + #$80 + '.txt'));
+  AssertEquals(D + '/n' + #$C2#$81 + #$C5#$A1, ResolvePath(FRoot + '\hb\n' + #$81 + #$9A));
+  AssertEquals(D + '/new' + #$C3#$A9 + '.cts', ResolveCreatePath(FRoot + '\hb\new' + #$E9 + '.cts'));
+  AssertEquals('new' + #$C3#$A9 + '.cts', ResolveCreatePath('new' + #$E9 + '.cts'));
+  // a segment that is valid UTF-8 already (a native name, e.g. from the command line) is kept
+  AssertEquals(D + '/new' + #$C3#$A9 + 'x', ResolvePath(FRoot + '\hb\new' + #$C3#$A9 + 'x'));
+  AssertEquals('names', 'caf' + #$C3#$A9, NativeFileName('caf' + #$E9));
+end;
+
+procedure TTestTWXFiles.TestHighBitListing;
+var
+  SR: TSearchRec;
+  Got: string;
+  Rep: Boolean;
+begin
+  SkipOnWindows;
+  ForceDirectories(FRoot + '/hl/d' + #$C3#$A9 + '/sub');
+  ForceDirectories(FRoot + '/hl/d' + #$E2#$82#$AC);
+  ForceDirectories(FRoot + '/hl/d' + #$D0#$B6);
+  ForceDirectories(FRoot + '/hl/d' + #$C3#$BF);
+  ForceDirectories(FRoot + '/hl/d' + #$C2#$81);
+  ForceDirectories(FRoot + '/hl/draw' + #$E9);
+  Got := '';
+  if (TWXFiles.FindFirst(FRoot + '\hl\*', faDirectory, SR) = 0) then
+    repeat
+      Got := Got + SR.Name + '|';
+    until (TWXFiles.FindNext(SR) <> 0);
+  TWXFiles.FindClose(SR);
+  // in the NTFS order of the Unicode names, as cp1252 bytes, '?' for zhe; draw\xE9 (not UTF-8) keeps
+  // its bytes here (the oracle shows it as '?' and cannot open it: README)
+  // (the oracle's getDirList order: draw?, d\x81, d\xE9, d\xFF, d?, d\x80)
+  AssertEquals('.|..|draw' + #$E9 + '|d' + #$81 + '|d' + #$E9 + '|d' + #$FF + '|d?|d' + #$80 + '|', Got);
+  // masks with high-bit bytes, case-insensitive (oracle: "d\xE9*" and "D\xC9*" both list d\xE9)
+  AssertEquals(0, TWXFiles.FindFirst(FRoot + '\hl\D' + #$C9 + '*', faDirectory, SR));
+  AssertEquals('d' + #$E9, SR.Name);
+  TWXFiles.FindClose(SR);
+  // a listed name opens again (getDirList then fileExists in the oracle), except the '?' one
+  AssertTrue(DirectoryExists(ResolvePath(FRoot + '\hl\d' + #$E9 + '\sub')));
+  AssertFalse(DirectoryExists(ResolvePath(FRoot + '\hl\d?')));
+  AssertEquals('d?', AnsiFileName('d' + #$D0#$B6, Rep));
+  AssertFalse(Rep);
+  AssertEquals('d' + #$E9, AnsiFileName('d' + #$C3#$A9, Rep));
+  AssertTrue(Rep);
 end;
 
 procedure TTestTWXFiles.TestLoadTextFileMissing;
