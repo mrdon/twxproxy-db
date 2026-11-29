@@ -36,8 +36,8 @@ def windows():
 
 
 QUITS = {
-    # the app menu's last item ("Quit twxp"), by accessibility
-    'app': 'delay 1\nclick (last menu item of menu 1 of menu bar item 1 of menu bar 1)',
+    # the application menu's Quit/Exit item, by accessibility (never the Apple menu: its last item logs out)
+    'app': 'delay 1\nrepeat with mbi in menu bar items of menu bar 1\nif (name of mbi as string) is not "Apple" then\ntry\nrepeat with mi in menu items of menu 1 of mbi\nset n to (name of mi as string)\nif n contains "Quit" or n contains "Exit" then\nclick mi\nreturn "clicked " & n\nend if\nend repeat\nend try\nend if\nend repeat\nreturn "no Quit/Exit item"',
     'cmdq': 'delay 1\nkeystroke "q" using command down',
 }
 

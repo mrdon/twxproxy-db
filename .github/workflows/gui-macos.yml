@@ -97,10 +97,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: python3 -u ci/gui-mac/t4_mac.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --app "out/bin/darwin-$(fpc -iTP)/TWX Proxy DB.app" --out out/t4-mac 2>&1 | tee out/t4-mac.log
+      - name: Compile the CGEvent click helper
+        run: swiftc -O ci/gui-mac/click.swift -o out/click && out/click -1 0
       - name: Scripted session (System Events, screencapture)
         continue-on-error: true
         timeout-minutes: 12
-        run: python3 -u ci/gui-mac/session.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --app "out/bin/darwin-$(fpc -iTP)/TWX Proxy DB.app" --out out/session --repo . 2>&1 | tee out/session.log
+        run: python3 -u ci/gui-mac/session.py --gui "out/bin/darwin-$(fpc -iTP)/twxp" --app "out/bin/darwin-$(fpc -iTP)/TWX Proxy DB.app" --click out/click --out out/session --repo . 2>&1 | tee out/session.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

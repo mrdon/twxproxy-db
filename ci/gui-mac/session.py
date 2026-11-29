@@ -81,11 +81,14 @@ def typ(text):
     time.sleep(0.2)
 
 
-def click(x, y):
-    r = se('click at {%d, %d}' % (x, y))
-    if 'error' in r.lower():
-        log('click failed', x, y, r)
-    time.sleep(0.5)
+CLICK = None
+
+
+def click(x, y, how=''):
+    r = subprocess.run([CLICK, str(x), str(y)] + ([how] if how else []), capture_output=True, text=True)
+    if r.returncode != 0:
+        log('click failed', x, y, r.stdout, r.stderr)
+    time.sleep(0.6)
 
 
 def rclick(title, dx, dy):
@@ -129,10 +132,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--gui', required=True)
     ap.add_argument('--app', required=True, help='TWX Proxy DB.app')
+    ap.add_argument('--click', required=True, help='compiled ci/gui-mac/click.swift')
     ap.add_argument('--out', required=True)
     ap.add_argument('--repo', default='.')
     ap.add_argument('--exit', default='menu', choices=['menu', 'tray'])
     a = ap.parse_args()
+    global CLICK
+    CLICK = a.click
+    log('click access:', subprocess.run([CLICK, '-1', '0'], capture_output=True, text=True).stdout.strip())
     repo = Path(a.repo).resolve()
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -208,6 +215,12 @@ def main():
         sh.full('menubar-after-setup')
         for proc in ('SystemUIServer', 'Control Center', 'twxp'):
             log('menu bar items of', proc, ':', osa('tell application "System Events" to tell process "%s" to return (name of every menu bar item of every menu bar)' % proc)[:300])
+        # the status item: left click opens its menu (the TUX icon, right end of the menu bar)
+        click(770, 14)
+        sh.full('statusitem-menu')
+        log('after status item click, windows:', windows(), 'menus:', osa('tell application "System Events" to tell process "twxp" to return (name of every menu of every menu bar) as string')[:200])
+        osa('tell application "System Events" to key code 53')      # Escape closes the menu
+        time.sleep(0.5)
         # exit through $ X
         term(repo, out, 'exit-phase1', 'send:$', 'recv:1', 'send:x', 'recv:3')
         rc = stop_wait(gui)
