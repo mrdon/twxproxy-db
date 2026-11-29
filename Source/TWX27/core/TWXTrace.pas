@@ -162,6 +162,27 @@ begin
   end;
 end;
 
+// every occurrence of Find in S replaced, byte by byte (no collation: the bytes are not text)
+function ReplaceBytes(const S, Find, Repl: string): string;
+var
+  I, L: Integer;
+begin
+  Result := '';
+  L := Length(Find);
+  I := 1;
+  while (I <= Length(S)) do
+    if (L > 0) and (I + L - 1 <= Length(S)) and (CompareByte(S[I], Find[1], L) = 0) then
+    begin
+      Result := Result + Repl;
+      Inc(I, L);
+    end
+    else
+    begin
+      Result := Result + S[I];
+      Inc(I);
+    end;
+end;
+
 function TraceJsonString(const S: string): string;
 var
   I, N, L: Integer;
@@ -395,7 +416,7 @@ begin
     Work := '';
   if Redactable and FRedact and (FSecret <> '') and (Pos(FSecret, Work) > 0) then
   begin
-    Work := StringReplace(Work, FSecret, TRACE_REDACTED, [rfReplaceAll]);
+    Work := ReplaceBytes(Work, FSecret, TRACE_REDACTED);
     Hit := TRUE;
   end;
   S := S + ',"len":' + IntToStr(Length(Work)) + ',"hex":"' + TraceHex(Pointer(Work)^, Length(Work)) +
@@ -568,7 +589,7 @@ begin
   Result := Text;
   if (Trace <> nil) and Trace.Redact and (Trace.Secret <> '') and (Pos(Trace.Secret, Text) > 0) then
   begin
-    Result := StringReplace(Text, Trace.Secret, TRACE_REDACTED, [rfReplaceAll]);
+    Result := ReplaceBytes(Text, Trace.Secret, TRACE_REDACTED);
     Hit := TRUE;
   end;
 end;
