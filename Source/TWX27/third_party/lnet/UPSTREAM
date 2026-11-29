@@ -1,4 +1,4 @@
-# lNet (Lightweight Networking library, Ales Katona), unmodified subset.
+# lNet (Lightweight Networking library, Ales Katona), subset; unmodified except `patched=` below.
 # Only the event layer (lEvents: epoll / kqueue / select eventers) and its helpers (lCommon)
 # are used, by core/TWXNet.pas. Licence: LGPL 2 with a static-linking exception (LICENSE,
 # LICENSE.ADDON).
@@ -9,3 +9,6 @@ upstream-dir=lib
 files=LICENSE LICENSE.ADDON levents.pp lcommon.pp lws2tcpip.pp sys/osunits.inc sys/lepolleventer.inc sys/lepolleventerh.inc sys/lkqueueeventer.inc sys/lkqueueeventerh.inc
 # Check: make -f build.mk lnet-check        (offline: SHA256SUMS)
 #        make -f build.mk lnet-verify-upstream (network: fresh clone of the commit, byte compare)
+# local patch (one line): lcommon.pp TZSeconds uses unix.TZInfo for FPC >= 3.2.4 (upstream checks
+# >= 3.3.1; FPC 3.2.4 already removed unixutil.TZSeconds, which broke the macOS arm64 build)
+patched=lcommon.pp

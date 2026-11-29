@@ -513,7 +513,7 @@ end;
 
 function TZSeconds: Integer; inline;
 begin
-{$IF FPC_FULLVERSION >= 30301}
+{$IF FPC_FULLVERSION >= 30204} // twxproxy-db local patch: was 30301; 3.2.4 moved TZSeconds out of unixutil
   Result := TZInfo.Seconds;
 {$ELSE}
   Result := unixutil.TZSeconds;

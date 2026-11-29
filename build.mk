@@ -137,7 +137,10 @@ lnet-check:
 lnet-verify-upstream: lnet-check
 	git clone -q https://github.com/almindor/lnet out/lnet-upstream-$$$$ && \
 	  git -C out/lnet-upstream-$$$$ checkout -q $$(sed -n 's/^commit=//p' $(LNET)/UPSTREAM) && \
-	  for f in $$(sed -n 's/^files=//p' $(LNET)/UPSTREAM); do cmp $(LNET)/$$f out/lnet-upstream-$$$$/lib/$$f || exit 1; done && \
+	  for f in $$(sed -n 's/^files=//p' $(LNET)/UPSTREAM); do \
+	    if echo " $$(sed -n 's/^patched=//p' $(LNET)/UPSTREAM) " | grep -q " $$f "; then \
+	      echo "lnet: $$f carries a local patch (UPSTREAM):"; diff out/lnet-upstream-$$$$/lib/$$f $(LNET)/$$f; \
+	    else cmp $(LNET)/$$f out/lnet-upstream-$$$$/lib/$$f || exit 1; fi; done && \
 	  echo "lnet: vendored files equal the pinned upstream commit (clone left in out/lnet-upstream-$$$$)"
 
 # T3/T5/T6 through the port (twxpd) against fixtures/golden/replay. HOST side: it needs the docker
