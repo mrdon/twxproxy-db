@@ -65,6 +65,18 @@ def parse_header(b: bytes) -> Header:
 
 
 @dataclass
+class SpaceObject:
+    """TSpaceObject (48 bytes): Quantity i32 @0, Owner string[40] @4, FigType u8 @45."""
+    quantity: int
+    owner: str
+    fig_type: int
+
+
+def space_object(raw: bytes, off: int) -> SpaceObject:
+    return SpaceObject(struct.unpack_from('<i', raw, off)[0], pstring(raw, off + 4, 40), raw[off + 45])
+
+
+@dataclass
 class Sector:
     index: int
     warps: list
@@ -84,6 +96,13 @@ class Sector:
     planets: int
     vars: int
     raw: bytes = field(repr=False, default=b'')
+    figs: SpaceObject | None = None          # @84
+    armid: SpaceObject | None = None         # Mines_Armid @132
+    limpet: SpaceObject | None = None        # Mines_Limpet @180
+    anomaly: int = 0                         # @320
+    port_dead: int = 0                       # SPort.Dead @57
+    port_buy: tuple = ()                     # BuyProduct[ore, org, equip] @60..62
+    port_percent: tuple = ()                 # ProductPercent @63..65
 
 
 def sector_offset(index: int) -> int:
@@ -111,7 +130,9 @@ def parse_sector(b: bytes, index: int) -> Sector:
         ships=struct.unpack_from('<i', raw, 332)[0],
         traders=struct.unpack_from('<i', raw, 336)[0],
         planets=struct.unpack_from('<i', raw, 340)[0],
-        vars=struct.unpack_from('<i', raw, 344)[0], raw=bytes(raw))
+        vars=struct.unpack_from('<i', raw, 344)[0], raw=bytes(raw),
+        figs=space_object(raw, 84), armid=space_object(raw, 132), limpet=space_object(raw, 180),
+        anomaly=raw[320], port_dead=raw[57], port_buy=tuple(raw[60:63]), port_percent=tuple(raw[63:66]))
 
 
 @dataclass
@@ -144,3 +165,21 @@ def walk_dynamic(b: bytes, sectors: int):
 def load(path: str) -> bytes:
     with open(path, 'rb') as f:
         return f.read()
+
+
+def follow_chain(blob: bytes, head: int, via_payload_next_at: int | None = None, limit: int = 1000):
+    """Walk a dynamic-record list from an envelope offset `head`. Planets/ships/traders chain through the
+    envelope `Next` (via_payload_next_at=None); sector vars chain through the payload NextVar at
+    `via_payload_next_at` (52). Returns a list of Record."""
+    out, pos = [], head
+    while pos and len(out) < limit:
+        size, in_use, nxt = struct.unpack_from('<HBi', blob, pos)
+        out.append(Record(pos, size, in_use, nxt, bytes(blob[pos + ENVELOPE:pos + ENVELOPE + size])))
+        pos = nxt if via_payload_next_at is None else struct.unpack_from('<i', blob, pos + ENVELOPE + via_payload_next_at)[0]
+    return out
+
+
+def sector_var_chain(blob: bytes, sector: int) -> list:
+    """[(name, value, record)] following Sector.Vars and each payload NextVar (docs/file-formats.md 1.5)."""
+    head = parse_sector(blob, sector).vars
+    return [(pstring(r.payload, 0, 10), pstring(r.payload, 11, 40), r) for r in follow_chain(blob, head, 52)]
