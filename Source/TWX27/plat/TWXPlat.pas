@@ -26,6 +26,14 @@ Win32 API stand-ins used by core, with the Windows signatures so call sites keep
                                the original's shared Reset (tests/traps/instances)
   TerminateProcessID           OpenProcess + TerminateProcess (CLOSEINSTANCE); NotPorted
                                off Windows
+  UserDataDir                  the per-user data directory the headless program can use instead
+                               of its own directory (port-plan Phase 3, opt-in): Linux and other
+                               Unix $XDG_DATA_HOME/twxproxy (~/.local/share/twxproxy when that is
+                               unset, empty or relative, per the XDG base directory spec), macOS
+                               ~/Library/Application Support/TWX Proxy; '' on Windows (the
+                               original's program directory is the only layout there).
+                               UserDataDirFor is the same rule on given values (tests).
+                               CreateUserDataDir makes it (the last level with mode 0700)
   htonl/ntohl/htons/ntohs       the Winsock byte-order helpers with Winsock's parameter types
                                (u_long = Longint, u_short = Word), used by TWXExport
 Paths given to these are real paths (already resolved by TWXFiles.ResolvePath).
@@ -71,6 +79,10 @@ function TerminateProcessID(ProcessID: Cardinal): Boolean;
 // stderr as `Prefix: console control event NAME: the process ends`, then let the default action end
 // the process (a headless program must never end without saying why). Elsewhere: nothing.
 procedure ReportConsoleControlEvents(const Prefix: string);
+
+function UserDataDir: string;
+function UserDataDirFor(const XdgDataHome, Home: string): string;
+function CreateUserDataDir(const Dir: string): Boolean;
 
 function htonl(HostLong: Longint): Longint;
 function ntohl(NetLong: Longint): Longint;
@@ -411,6 +423,40 @@ begin
   if (F <= 0) then
     F := 1;
   Result := (C div F) * 1000 + ((C mod F) * 1000) div F;
+end;
+
+function UserDataDirFor(const XdgDataHome, Home: string): string;
+begin
+  // '' when there is no home directory to put it in
+  Result := '';
+{$IF DEFINED(DARWIN)}
+  if (Home <> '') then
+    Result := ExcludeTrailingPathDelimiter(Home) + '/Library/Application Support/TWX Proxy';
+{$ELSEIF DEFINED(UNIX)}
+  if (Copy(XdgDataHome, 1, 1) = '/') then
+    Result := ExcludeTrailingPathDelimiter(XdgDataHome) + '/twxproxy'
+  else if (Home <> '') then
+    Result := ExcludeTrailingPathDelimiter(Home) + '/.local/share/twxproxy';
+{$ENDIF}
+end;
+
+function UserDataDir: string;
+begin
+  Result := UserDataDirFor(GetEnvironmentVariable('XDG_DATA_HOME'), GetEnvironmentVariable('HOME'));
+end;
+
+function CreateUserDataDir(const Dir: string): Boolean;
+begin
+  Result := DirectoryExists(Dir); // lint:file-ok a native path, not a logical name
+  if Result then
+    Exit;
+  if not ForceDirectories(ExtractFileDir(Dir)) then // lint:file-ok a native path
+    Exit;
+{$IFDEF UNIX}
+  Result := (fpMkdir(Dir, &700) = 0);
+{$ELSE}
+  Result := CreateDir(Dir); // lint:file-ok a native path
+{$ENDIF}
 end;
 
 function htonl(HostLong: Longint): Longint;

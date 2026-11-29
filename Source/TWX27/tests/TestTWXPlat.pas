@@ -4,6 +4,9 @@ unit TestTWXPlat;
 interface
 
 uses
+{$IFDEF UNIX}
+  BaseUnix,
+{$ENDIF}
   SysUtils,
   fpcunit,
   testregistry,
@@ -19,6 +22,7 @@ type
     procedure TestRunnerUsesRealClock;
     procedure TestResetSharesLikeDelphi;
     procedure TestOpenDatabaseShowsAsInUse;
+    procedure TestUserDataDir;
   end;
 
 implementation
@@ -152,6 +156,41 @@ begin
   {$I+}
   AssertTrue('free again once both are closed', FileOpenExclusive(Name));
   DeleteFile(Name);
+end;
+
+// port-plan Phase 3: XDG (Linux) / Application Support (macOS) as an option (twxpd --user-data)
+procedure TTestTWXPlat.TestUserDataDir;
+var
+  Dir: string;
+{$IFDEF UNIX}
+  St: Stat;
+{$ENDIF}
+begin
+{$IF DEFINED(DARWIN)}
+  AssertEquals('/Users/u/Library/Application Support/TWX Proxy', UserDataDirFor('/x/data', '/Users/u'));
+  AssertEquals('/Users/u/Library/Application Support/TWX Proxy', UserDataDirFor('', '/Users/u/'));
+  AssertEquals('', UserDataDirFor('', ''));
+{$ELSEIF DEFINED(UNIX)}
+  AssertEquals('XDG_DATA_HOME', '/x/data/twxproxy', UserDataDirFor('/x/data', '/home/u'));
+  AssertEquals('XDG_DATA_HOME with a slash', '/x/data/twxproxy', UserDataDirFor('/x/data/', '/home/u'));
+  AssertEquals('unset', '/home/u/.local/share/twxproxy', UserDataDirFor('', '/home/u'));
+  AssertEquals('relative: ignored (XDG spec)', '/home/u/.local/share/twxproxy', UserDataDirFor('rel/data', '/home/u'));
+  AssertEquals('no home', '', UserDataDirFor('', ''));
+  AssertEquals('no home, XDG_DATA_HOME', '/x/twxproxy', UserDataDirFor('/x', ''));
+{$ELSE}
+  AssertEquals('none on Windows', '', UserDataDirFor('C:\x', 'C:\Users\u'));
+{$ENDIF}
+{$IFDEF UNIX}
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxplat-ud-' + IntToStr(GetProcessID) + '/share/twxproxy';
+  AssertTrue('made', CreateUserDataDir(Dir));
+  AssertTrue(DirectoryExists(Dir));
+  AssertTrue('already there', CreateUserDataDir(Dir));
+  AssertEquals('stat', 0, fpStat(Dir, St));
+  AssertEquals('mode 0700', &700, St.st_mode and &777);
+  RemoveDir(Dir);
+  RemoveDir(ExtractFileDir(Dir));
+  RemoveDir(ExtractFileDir(ExtractFileDir(Dir)));
+{$ENDIF}
 end;
 
 initialization

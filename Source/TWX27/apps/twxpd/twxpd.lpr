@@ -11,6 +11,10 @@ FinaliseProgram. The terminal `$` menu is the user interface; GUI actions report
 Headless options (they stand in for the Setup form; everything else is the original's):
   --dir DIR               program directory (data\, scripts\, logs\, TWX2401.dat, twxp.cfg);
                           default: the directory of the executable, as the original
+  --user-data             use the per-user data directory as the program directory instead
+                          (made when missing; same layout): Linux $XDG_DATA_HOME/twxproxy, by
+                          default ~/.local/share/twxproxy; macOS ~/Library/Application Support/
+                          TWX Proxy; not on Windows (plat/TWXPlat.pas UserDataDir)
   --db NAME               open data\NAME.xdb (same as the original's "NAME.xdb" argument, but the
                           name keeps its case)
   --create                if data\NAME.xdb does not exist, create it as the Setup form does
@@ -94,6 +98,7 @@ var
   ProgramDir: string;
   Args: TStringList;          // the command line minus the headless options (the original parser's input)
   OptDir: string = '';
+  OptUserData: Boolean = FALSE;
   OptDB: string = '';
   OptCreate: Boolean = FALSE;
   OptSectors: string = '5000';
@@ -603,6 +608,7 @@ begin
   begin
     A := ParamStr(I);
     if (A = '--dir') then OptDir := Next
+    else if (A = '--user-data') then OptUserData := TRUE
     else if (A = '--db') then OptDB := Next
     else if (A = '--create') then OptCreate := TRUE
     else if (A = '--sectors') then OptSectors := Next
@@ -761,7 +767,7 @@ end;
 procedure Usage;
 begin
   WriteLn('twxpd: ' + ProductIdentity + ', headless');
-  WriteLn('usage: twxpd [--dir DIR] [--db NAME [--create --server-host HOST [--server-port N]');
+  WriteLn('usage: twxpd [--dir DIR | --user-data] [--db NAME [--create --server-host HOST [--server-port N]');
   WriteLn('             [--listen-port N] [--sectors N] [--use-login] [--login-name NAME]');
   WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
   WriteLn('             [--accept-external] [--external-address LIST]');
@@ -799,6 +805,27 @@ begin
   end;
 
   TakeOptions;
+  if OptUserData then
+  begin
+    if (OptDir <> '') then
+    begin
+      WriteLn(StdErr, 'twxpd: --dir and --user-data cannot be used together');
+      Halt(2);
+    end;
+    OptDir := UserDataDir;
+    if (OptDir = '') then
+    begin
+      WriteLn(StdErr, 'twxpd: --user-data: no per-user data directory on this system (HOME unset, or ' +
+        'Windows); use --dir DIR');
+      Halt(2);
+    end;
+    if not CreateUserDataDir(OptDir) then
+    begin
+      WriteLn(StdErr, 'twxpd: cannot create the data directory ' + OptDir);
+      Halt(2);
+    end;
+    WriteLn(StdErr, 'twxpd: program directory ' + OptDir);
+  end;
   if (OptDir = '') then
     OptDir := ExtractFilePath(ParamStr(0));
   if not SetCurrentDir(OptDir) then // lint:file-ok real path given by the user
