@@ -17,6 +17,7 @@ type
     procedure TestClockMalformedIgnored;
     procedure TestClockUnsetIsSilent;
     procedure TestRunnerUsesRealClock;
+    procedure TestResetSharesLikeDelphi;
   end;
 
 implementation
@@ -77,6 +78,42 @@ begin
   AssertEquals('', TestClockNotice);
   AssertTrue('Now follows SysUtils.Now', Abs(TWXNow - SysUtils.Now) < 1 / 86400 * 5);
 end;
+
+procedure TTestTWXPlat.TestResetSharesLikeDelphi;
+{$IFDEF MSWINDOWS}
+var
+  Name: string;
+  F1, F2: File;
+  B: Byte;
+begin
+  // Delphi's Reset (FileMode 2) shares read and write: the same file opens twice
+  AssertEquals(fmOpenReadWrite or fmShareDenyNone, FileMode);
+  Name := GetTempDir(FALSE) + 'twxplat-share-' + IntToStr(GetProcessID) + '.bin';
+  {$I-}
+  AssignFile(F1, Name);
+  Rewrite(F1, 1);
+  AssertEquals('Rewrite', 0, IOResult);
+  B := 7;
+  BlockWrite(F1, B, 1);
+  AssignFile(F2, Name);
+  Reset(F2, 1);
+  AssertEquals('second open while the first is open', 0, IOResult);
+  BlockRead(F2, B, 1);
+  AssertEquals(0, IOResult);
+  CloseFile(F2);
+  Reset(F2, 1);
+  AssertEquals('Reset while Rewrite''s handle is open', 0, IOResult);
+  CloseFile(F2);
+  CloseFile(F1);
+  IOResult;
+  {$I+}
+  DeleteFile(Name);
+end;
+{$ELSE}
+begin
+  WriteLn('SKIPPED: TestTWXPlat TestResetSharesLikeDelphi: Windows share modes only');
+end;
+{$ENDIF}
 
 initialization
   RegisterTest(TTestTWXPlat);

@@ -372,4 +372,13 @@ begin
   Result := BEtoN(NetShort);
 end;
 
+{$IFDEF MSWINDOWS}
+initialization
+  // Delphi 2007's Reset/Rewrite open with FILE_SHARE_READ or FILE_SHARE_WRITE for the default
+  // FileMode 2 (share bits 0, "compat"); FPC's give FILE_SHARE_READ only, so a second Reset of a
+  // file the program holds open (the database) failed. fmShareDenyNone makes FPC pass exactly
+  // READ or WRITE (fmShareDenyNoneFlags = 3), as the oracle's CreateFile calls show.
+  FileMode := fmOpenReadWrite or fmShareDenyNone;
+{$ENDIF}
+
 end.
