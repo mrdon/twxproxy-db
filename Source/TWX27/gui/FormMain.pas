@@ -189,6 +189,10 @@ uses
 
 {$R *.lfm}
 
+type
+  // Port: gives access to TMenu.OnChange, protected in the LCL's TPopupMenu
+  TMenuAccess = class(TMenu);
+
 // *******************************************************
 // TfrmMain implementation
 
@@ -196,6 +200,10 @@ uses
 constructor TfrmMain.Create(AOwner : TComponent);
 begin
   inherited Create(AOwner);
+
+  // Port: TPopupMenu.OnChange is public, not published, in the LCL, so the .lfm cannot bind it
+  // (FormMain.dfm: mnuPopup.OnChange = popupChanged)
+  TMenuAccess(mnuPopup).OnChange := popupChanged;
 
   Icon := TIcon.Create;
 
