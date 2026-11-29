@@ -1,0 +1,37 @@
+#!/bin/bash
+# Starts twxpd on a FRESH program directory laid out like the oracle's (data/ scripts/ logs/).
+# Every container start wipes /port/prog, so `docker compose restart twx-port` = clean state.
+# Env: TWX_DB TWX_SERVER_HOST TWX_SERVER_PORT TWX_LISTEN_PORT TWX_SECTORS TWX_ACCEPT_EXTERNAL
+#      TWX_EXTERNAL_ADDRESS (same names and defaults as the oracle's provisioning).
+# Scripts: the 2.7.00a installer's Scripts tree (/corpus/scripts/twxp27-2.7.00a minus _root), plus
+#      anything listed in TWX_EXTRA_SCRIPT_DIRS (colon separated, copied into scripts/).
+# The runner reads /port/out (a volume): .ready, twxpd.stdout/stderr, and a copy of data/ + logs/ on
+# demand (touch /port/out/.copy-request is not needed: prog/ itself lives on the volume).
+set -u
+prog=/port/prog
+rm -rf "$prog" /port/out/.ready /port/out/twxpd.* ; mkdir -p "$prog/data" "$prog/logs" "$prog/scripts"
+src=/corpus/scripts/twxp27-2.7.00a
+for f in "$src"/*; do [ "$(basename "$f")" = _root ] || cp -a "$f" "$prog/scripts/"; done
+IFS=: read -ra extra <<< "${TWX_EXTRA_SCRIPT_DIRS:-}"
+for d in "${extra[@]}"; do
+  [ -n "$d" ] || continue
+  for f in "$d"/*; do [ "$(basename "$f")" = _root ] || cp -a "$f" "$prog/scripts/"; done
+done
+args=(--dir "$prog" --db "$TWX_DB" --create --server-host "$TWX_SERVER_HOST" --server-port "$TWX_SERVER_PORT"
+      --listen-port "$TWX_LISTEN_PORT" --sectors "$TWX_SECTORS")
+[ "$TWX_ACCEPT_EXTERNAL" = 1 ] && args+=(--accept-external --external-address "$TWX_EXTERNAL_ADDRESS")
+cd "$prog"
+/opt/twxpd "${args[@]}" >/port/out/twxpd.stdout 2>/port/out/twxpd.stderr &
+pid=$!
+echo $pid > /port/out/twxpd.pid
+trap 'kill -TERM $pid 2>/dev/null; wait $pid; exit 0' TERM INT
+for i in $(seq 1 100); do
+  /usr/local/bin/twx-port-healthcheck && break
+  kill -0 $pid 2>/dev/null || { echo "[twx-port] twxpd died at start" >&2; cat /port/out/twxpd.stderr >&2; exit 1; }
+  sleep 0.2
+done
+echo "[twx-port] READY listening on :$TWX_LISTEN_PORT (twxpd pid $pid)"
+touch /port/out/.ready
+wait $pid; rc=$?
+echo "[twx-port] twxpd exited rc=$rc"
+exit $rc

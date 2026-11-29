@@ -5,15 +5,15 @@ COMPOSE  := HOST_UID=$(shell id -u) HOST_GID=$(shell id -g) docker compose -f do
 UIDGID   := $(shell id -u):$(shell id -g)
 RUN_TC   := docker run --rm --user $(UIDGID) -e HOME=/tmp/home -v "$(CURDIR)":/work -w /work twx/toolchain
 
-.PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs \
-        build test up down reset-twgs test-oracle verify-headless verify-gui golden shell \
+.PHONY: help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
+        build test up down reset-twgs test-oracle test-t4-original verify-headless verify-gui golden shell \
         replay-record replay-goldens test-replay-oracle test-replay-port
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
 
 ## --- images -----------------------------------------------------------------
-images: image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs ## build all Docker images
+images: image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port ## build all Docker images
 
 image-toolchain:
 	docker build -t twx/toolchain docker/toolchain
@@ -34,6 +34,9 @@ image-twgs: image-wine-base
 	docker build -t twx/twgs -f docker/twgs/Dockerfile \
 	  --build-context vendor=vendor/twgs docker/twgs
 
+image-twx-port: ## runtime image for the port's headless twxpd (the binary is mounted from out/bin)
+	docker build -t twx/twx-port docker/twx-port
+
 ## --- port -------------------------------------------------------------------
 build: image-toolchain ## build all port binaries in Docker
 	$(RUN_TC) make -f build.mk all
@@ -42,7 +45,9 @@ test: image-toolchain ## unit + golden tests
 	$(RUN_TC) make -f build.mk test
 
 ## --- compose stack ----------------------------------------------------------
-up: images ## start the compose stack (TWGS, oracle, runner)
+up: images ## start the compose stack (TWGS, oracle, port, runner)
+	@test -x out/bin/linux-x86_64/twxpd || $(MAKE) build
+	@mkdir -p out/live
 	$(COMPOSE) up -d --wait
 
 down: ## stop the compose stack (keeps the TWGS snapshot)
@@ -51,25 +56,19 @@ down: ## stop the compose stack (keeps the TWGS snapshot)
 reset-twgs: ## restore the TWGS test game to its snapshot
 	$(COMPOSE) exec -T twgs /opt/twgs/reset-twgs.sh
 
-ORACLE_ART := test-results/phase0/oracle
 
 # Fresh state every run (the runner has no docker CLI, so it is done here): reset TWGS, restart
 # the oracle (re-creates its database), run the session, copy the oracle's data out, check the .xdb.
-test-oracle: ## oracle end-to-end smoke test: runner -> oracle TWX (Wine) -> TWGS
-	$(COMPOSE) up -d --wait
-	$(COMPOSE) exec -T twgs /opt/twgs/reset-twgs.sh
-	$(COMPOSE) restart twx-original
-	@for i in $$(seq 1 120); do $(COMPOSE) exec -T twx-original test -f /work/out/.ready && exit 0; sleep 1; done; \
-	  echo "oracle did not become ready"; exit 1
-	@rc=0; \
-	$(COMPOSE) exec -T runner pytest -q /work/tests/harness/test_oracle.py || rc=$$?; \
-	$(COMPOSE) exec -T twx-original twx-copy-data /work/out/xdb-copy >/dev/null; \
-	$(COMPOSE) exec -T runner sh -c 'mkdir -p $(ORACLE_ART)/xdb && find $(ORACLE_ART)/xdb -mindepth 1 -delete && cp -r /oracle-out/xdb-copy/. $(ORACLE_ART)/xdb/'; \
-	if [ $$rc -eq 0 ]; then $(COMPOSE) exec -T runner pytest -q /work/tests/harness/test_oracle_xdb.py || rc=$$?; fi; \
-	exit $$rc
+test-oracle: ## oracle end-to-end: Pack1 scripts, .TWX export/import, .cap record/playback, file-format checks
+	COMPOSE="$(COMPOSE)" tests/harness/oracle_flow.sh
 
-verify-headless: ## scripted live session through twxpd (Phase 3)
-	@echo "verify-headless: not implemented until Phase 3"; exit 1
+test-t4-original: image-toolchain image-twx-original ## T4: the ORIGINAL reads the port's TWX2401.dat (Docker + Wine; not in `make test`)
+	tests/t4/original_reads_port.sh
+
+# T7 (live, structural): the same scripted session through the oracle and then through twxpd, each
+# from a freshly reset TWGS, then a structural comparison (tests/harness/verify_headless.sh).
+verify-headless: build image-twx-port images ## T7: scripted live session through oracle and twxpd, then structural comparison (Phase 3)
+	COMPOSE="$(COMPOSE)" tests/harness/verify_headless.sh
 
 verify-gui: ## scripted live session through the Lazarus GUI (Phase 4)
 	@echo "verify-gui: not implemented until Phase 4"; exit 1
