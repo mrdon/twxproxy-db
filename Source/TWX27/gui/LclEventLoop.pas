@@ -288,7 +288,12 @@ procedure TLclEventLoop.Terminate;
 begin
   inherited Terminate;
   if (Application <> nil) then
+  begin
     Application.Terminate;
+    // HandleMessage in Run may be asleep waiting for a message (Cocoa does not wake it for
+    // Terminate, Qt and GTK do): queue one so that Run sees the flag
+    QueueWake;
+  end;
 end;
 
 function TLclEventLoop.Terminated: Boolean;

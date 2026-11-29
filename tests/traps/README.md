@@ -133,13 +133,19 @@ What the original does (`filenames/oracle/fn-out.txt`), and the port with it (`c
   (`raw\xE9.txt`) is invisible to the original (listed as `?`, not openable); the port finds it by its
   exact bytes first and lists it with them, so files written by other tools in cp1252 stay usable.
 
-macOS (CI or the owner's Mac must check, the Linux tests cannot): the file system is case-insensitive and
+macOS (the Darwin build of `TestTWXFiles` asserts what is listed here that a Linux file system cannot show;
+macOS CI runs it): the file system is case-insensitive and
 normalising (APFS: normalisation-insensitive lookups; HFS+ stores decomposed names), so the port composes
 decomposed accents there (`TWXFiles.FileNameNFD`, TRUE on Darwin): run `TestTWXFiles` (its NFD cases run
 on Linux with the flag forced), then on macOS check that a file created by `write "caf\xE9.txt"` is found
 by Finder/`ls` as `café.txt`, that `getDirList`/`$ s d` show `caf\xE9` (one byte) for a file made in
 Finder (decomposed on HFS+), that `fileExists "CAF\xC9.TXT"` is 1, and that a raw cp1252 name cannot be
-created on APFS (it requires UTF-8: the port never creates one, since new names are transcoded).
+created on APFS (it requires UTF-8: the port never creates one, since new names are transcoded). On Darwin
+the test checks: `CreateRaw` of such a name fails and nothing of that name is listed; `ResolveCreatePath`
+gives the UTF-8 name; a file made at that name is found by the OS under the composed and the decomposed
+spelling; a decomposed on-disk name lists as the single byte `\xE9`; `fileExists "CAF\xC9.TXT"` is true;
+`aB` and `ab` are one file. (The APFS lookups are normalisation-insensitive, so `FileNameNFD` off still
+finds a decomposed file there.)
 
 Not covered: error texts that show a path (`Cannot open file "..."`) show the native path in UTF-8, where
 the original shows its ANSI path.

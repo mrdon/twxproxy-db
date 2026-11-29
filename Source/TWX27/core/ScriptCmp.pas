@@ -101,10 +101,10 @@ type
     function AddVar(NewVar : TVarParam) : Integer;
     procedure Dump(Tab : string);
     function GetIndexVar(Indexes : TStringArray) : TVarParam;
-    procedure SetArray(Dimensions : array of Integer);
+    procedure SetArray(const Dimensions : array of Integer);
     procedure SetArrayFromStrings(Strings : TStringList);
     procedure SetArrayFromList(List : TList);
-    procedure SetMultiArraysFromLists(ListArray : array of TList);
+    procedure SetMultiArraysFromLists(const ListArray : array of TList);
     property Name : string read FName write FName;
     property ArraySize : Integer read FArraySize write FArraySize;
     property ArrayData : TList read Vars write Vars;
@@ -313,7 +313,7 @@ begin
   end;
 end;
 
-procedure TVarParam.SetArray(Dimensions : array of Integer);
+procedure TVarParam.SetArray(const Dimensions : array of Integer);
 var
   I,
   J         : Integer;
@@ -432,7 +432,7 @@ begin
   end; // End For
 end; // End Procedure
 
-procedure TVarParam.SetMultiArraysFromLists(ListArray : array of TList);
+procedure TVarParam.SetMultiArraysFromLists(const ListArray : array of TList);
 var
   I : Integer;
   NewVar : TVarParam;

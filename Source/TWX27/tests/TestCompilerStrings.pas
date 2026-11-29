@@ -44,7 +44,8 @@ type
 implementation
 
 uses
-  TWXFiles;
+  TWXFiles,
+  TestModules;
 
 const
   HIGHBIT_TS =
@@ -95,7 +96,7 @@ procedure TTestCompilerStrings.TearDown;
 
 begin
   FRef.Free;
-  SetCurrentDir(FOldDir);
+  RestoreCurrentDir(FOldDir);
   Clear(FRoot + '/scripts');
   Clear(FRoot + '/include');
   RemoveDir(FRoot);

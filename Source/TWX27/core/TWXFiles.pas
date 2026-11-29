@@ -47,9 +47,10 @@ script through E.Message):
   OSErrorToWin          an OS error code (errno on Unix) as the Windows error code the same
                         condition gives (ENOENT -> ERROR_FILE_NOT_FOUND, or ERROR_PATH_NOT_FOUND
                         when a directory of the path is missing; EACCES -> ERROR_ACCESS_DENIED...)
-  WinErrorMessage       Delphi's SysErrorMessage of a Windows code (FormatMessage, trailing dots
-                        and blanks cut). Off Windows: the oracle's message table (Wine's texts:
-                        "File not found", "Path not found", "Access denied", ...)
+  WinErrorMessage       Delphi's SysErrorMessage of a Windows code as the oracle words it: the
+                        oracle's message table (Wine's texts: "File not found", "Path not found",
+                        "Access denied", ...) on every OS; on Windows a code the table lacks gets
+                        FormatMessage's text (trailing dots and blanks cut)
   OSErrorMessage        WinErrorMessage(OSErrorToWin(..)): use it wherever the original showed
                         SysErrorMessage(GetLastError). LoadTextFile/SaveTextFile raise
                         EFOpenError/EFCreateError with Delphi's texts ('Cannot open file "%s". %s',
@@ -264,6 +265,38 @@ begin
 end;
 {$ENDIF}
 
+function OracleErrorText(WinCode: Integer): string;
+begin
+  // FormatMessage texts of the oracle (Wine 10), as Delphi's SysErrorMessage returns them
+  case WinCode of
+    0: Result := 'Success';
+    1: Result := 'Invalid function';
+    2: Result := 'File not found';
+    3: Result := 'Path not found';
+    4: Result := 'Too many open files';
+    5: Result := 'Access denied';
+    8: Result := 'Not enough memory';
+    15: Result := 'Invalid drive';
+    19: Result := 'Write protected';
+    21: Result := 'Not ready';
+    32: Result := 'Sharing violation';
+    33: Result := 'Lock violation';
+    39: Result := 'Disk full';
+    80: Result := 'File exists';
+    82: Result := 'Cannot create';
+    87: Result := 'Invalid parameter';
+    112: Result := 'Disk full';
+    123: Result := 'Invalid name';
+    145: Result := 'Directory is not empty';
+    183: Result := 'File already exists';
+    206: Result := 'File name is too long';
+    267: Result := 'Directory name invalid';
+    1117: Result := 'I/O device error';
+  else
+    Result := '';
+  end;
+end;
+
 {$IFDEF UNIX}
 function OSErrorToWin(OSError: Integer; const RealPath: string): Integer;
 var
@@ -298,55 +331,36 @@ begin
   end;
 end;
 
-function WinErrorMessage(WinCode: Integer): string;
-begin
-  // FormatMessage texts of the oracle (Wine 10), as Delphi's SysErrorMessage returns them
-  case WinCode of
-    0: Result := 'Success';
-    1: Result := 'Invalid function';
-    2: Result := 'File not found';
-    3: Result := 'Path not found';
-    4: Result := 'Too many open files';
-    5: Result := 'Access denied';
-    8: Result := 'Not enough memory';
-    15: Result := 'Invalid drive';
-    19: Result := 'Write protected';
-    21: Result := 'Not ready';
-    32: Result := 'Sharing violation';
-    33: Result := 'Lock violation';
-    39: Result := 'Disk full';
-    80: Result := 'File exists';
-    82: Result := 'Cannot create';
-    87: Result := 'Invalid parameter';
-    112: Result := 'Disk full';
-    123: Result := 'Invalid name';
-    145: Result := 'Directory is not empty';
-    183: Result := 'File already exists';
-    206: Result := 'File name is too long';
-    267: Result := 'Directory name invalid';
-    1117: Result := 'I/O device error';
-  else
-    Result := '';
-  end;
-end;
 {$ELSE}
 function OSErrorToWin(OSError: Integer; const RealPath: string): Integer;
 begin
   Result := OSError;
 end;
 
+{$ENDIF}
+
 function WinErrorMessage(WinCode: Integer): string;
+{$IFDEF MSWINDOWS}
 var
   Len: Integer;
-begin
-  // Delphi 2007 SysErrorMessage: FormatMessage, then trailing #0..#32 and '.' are cut
-  Result := SysUtils.SysErrorMessage(WinCode);
-  Len := Length(Result);
-  while (Len > 0) and ((Result[Len] <= #32) or (Result[Len] = '.')) do
-    Dec(Len);
-  SetLength(Result, Len);
-end;
 {$ENDIF}
+begin
+  // the oracle's wording on every OS (docs/decisions.md 2026-11-29); real Windows words several
+  // of these differently ("The system cannot find the file specified")
+  Result := OracleErrorText(WinCode);
+{$IFDEF MSWINDOWS}
+  if (Result = '') then
+  begin
+    // a code the oracle table does not list: Delphi 2007 SysErrorMessage, FormatMessage with
+    // the trailing #0..#32 and '.' cut
+    Result := SysUtils.SysErrorMessage(WinCode);
+    Len := Length(Result);
+    while (Len > 0) and ((Result[Len] <= #32) or (Result[Len] = '.')) do
+      Dec(Len);
+    SetLength(Result, Len);
+  end;
+{$ENDIF}
+end;
 
 function OSErrorMessage(OSError: Integer; const RealPath: string): string;
 begin

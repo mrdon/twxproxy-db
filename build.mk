@@ -160,7 +160,7 @@ T2_STRICT_FLAG := $(if $(filter 1,$(T2_STRICT)),--strict,)
 # vendored files; lnet-verify-upstream also byte-compares them with a fresh clone of the pinned
 # upstream commit (needs network and git)
 LNET := $(SRC)/third_party/lnet
-.PHONY: lnet-check lnet-verify-upstream test-replay-port
+.PHONY: lnet-check lnet-verify-upstream test-replay-port test-win64-wine
 lnet-check:
 	cd $(LNET) && $(SHA256SUM) --quiet -c SHA256SUMS
 
@@ -177,6 +177,12 @@ lnet-verify-upstream: lnet-check
 # CLI (one twx/toolchain or twx/wine-base container per replay); run after `make build`.
 test-replay-port:
 	python3 tests/replay/port_lab.py run --target linux --target win64
+
+# the win64 FPCUnit tests under Wine (HOST side: needs docker, twx/toolchain and twx/wine-base). A
+# Windows-only break (file error texts, share modes, drive-relative paths, timing) shows up here
+# without a Windows machine; ~1.5 min. Not part of `test`, which runs inside the toolchain container.
+test-win64-wine:
+	sh ci/run_wine_unit.sh
 
 lint:
 	$(PY) tests/lint/lint_core.py --baseline tests/lint/baseline.json

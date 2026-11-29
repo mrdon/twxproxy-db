@@ -175,6 +175,7 @@ const
 implementation
 
 uses
+  TWXEvents,
   Global,
   GUI,
   Utility,
@@ -509,7 +510,9 @@ begin
   // Exit program
   // Port: no DestroyIcon (no icon handles); Icon is freed in Destroy (see there)
 
-  Application.Terminate;
+  // Port: through the core's loop (flag, Application.Terminate and a wake-up of the LCL loop,
+  // which Cocoa needs: Run sleeps in HandleMessage)
+  EventLoop.Terminate;
 end;
 
 procedure TfrmMain.miConnectClick(Sender: TObject);
