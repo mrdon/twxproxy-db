@@ -313,3 +313,126 @@ def test_reply_hold_rejects_wrong_content(tmp_path):
     (fx / 'replay.json').write_text(json.dumps(cfg))
     with pytest.raises(ValueError):
         sessions.reply_hold('s', fx)
+
+
+# ---- scenario sessions (scn_sessions.py): reply latency, proxy-initiated close, written files, nested fixture set ----
+def serve_delay(rec, out, ms, stall=1.0, linger=0.3):
+    srv = socket.socket()
+    srv.bind(('127.0.0.1', 0))
+    srv.listen(1)
+    res = {}
+
+    def run():
+        conn, _ = srv.accept()
+        res['r'] = fake_server.serve_one(conn, rec, str(out), 'coalesce', 0.0, stall, linger, reply_delay_ms=ms)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return srv.getsockname()[1], t, res
+
+
+def test_reply_delay_holds_every_send(tmp_path):
+    units = fake_server.build_units(rec_of(*REC), 'coalesce')
+    fake_server.apply_reply_delay(units, 30)
+    assert [u.hold for u in units] == [0.03] * len(units)
+    units = fake_server.build_units(rec_of(*REC), 'coalesce')
+    fake_server.apply_reply_delay(units, 0)
+    assert all(u.hold == 0 for u in units)
+    port, t, res = serve_delay(rec_of(*REC), tmp_path, 200)
+    c = socket.create_connection(('127.0.0.1', port))
+    t0 = time.monotonic()
+    c.settimeout(2)
+    assert c.recv(100) == b'hello '
+    assert time.monotonic() - t0 >= 0.18
+    c.sendall(b'AB')
+    t1 = time.monotonic()
+    assert recv_all(c, 1.0).startswith(b'world')
+    assert time.monotonic() - t1 >= 0.18
+    c.close()
+    t.join(3)
+    assert res['r']['status'] == 'ok' and res['r']['reply_delay_ms'] == 200
+
+
+def test_proxy_close_first_as_recorded_is_ok(tmp_path):
+    # the recording ends with the proxy closing (a `$ c` disconnect), then the server's close
+    # (the 300 ms reply latency holds the server's close, so the proxy's close arrives first, as recorded)
+    rec = rec_of(('s2p', b'hi'), ('p2s', b'X'), ('p2s', None), ('s2p', None))
+    port, t, res = serve_delay(rec, tmp_path, 300)
+    c = socket.create_connection(('127.0.0.1', port))
+    assert recv_all(c, 0.6) == b'hi'
+    c.sendall(b'X')
+    c.close()
+    t.join(3)
+    assert res['r']['status'] == 'ok' and res['r'].get('proxy_closed_first_as_recorded')
+
+
+def test_proxy_close_early_without_recorded_close_still_fails(tmp_path):
+    rec = rec_of(('s2p', b'hi'), ('p2s', b'X'), ('s2p', b'more'), ('s2p', None))
+    port, t, res = serve(rec, tmp_path)
+    c = socket.create_connection(('127.0.0.1', port))
+    assert recv_all(c, 0.3) == b'hi'
+    c.sendall(b'X')
+    c.close()
+    t.join(3)
+    assert res['r']['status'] in ('proxy-closed-early', 'send-error')
+
+
+def _run_dir(root, name, files, ok=True):
+    d = root / name
+    (d / 'oracle-data' / 'data').mkdir(parents=True)
+    for f in ('fake-result.json', 'drive-result.json'):
+        (d / f).write_text(json.dumps({'status': 'ok' if ok else 'stalled'}))
+    (d / 'term.recv.raw').write_bytes(b'T')
+    (d / 'p2s.raw').write_bytes(b'P')
+    for rel, data in files.items():
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d / rel).write_bytes(data)
+    return d
+
+
+def test_compare_runs_compares_written_files(tmp_path):
+    import subprocess
+    cmp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'compare_runs.py')
+    runs = tmp_path / 'same'
+    for i in range(2):
+        _run_dir(runs, 'run-%02d' % i, {'files/scripts/log.txt': b'abc'})
+    assert subprocess.run([sys.executable, cmp, str(runs)], stdout=subprocess.DEVNULL).returncode == 0
+    runs = tmp_path / 'differ'
+    _run_dir(runs, 'run-00', {'files/scripts/log.txt': b'abc'})
+    _run_dir(runs, 'run-01', {'files/scripts/log.txt': b'abd'})
+    assert subprocess.run([sys.executable, cmp, str(runs)], stdout=subprocess.DEVNULL).returncode == 1
+    runs = tmp_path / 'missing'
+    _run_dir(runs, 'run-00', {'files/x.txt': b'abc'})
+    _run_dir(runs, 'run-01', {})
+    assert subprocess.run([sys.executable, cmp, str(runs)], stdout=subprocess.DEVNULL).returncode == 1
+    exp = tmp_path / 'exp'
+    exp.mkdir()
+    (exp / 'term.recv.raw').write_bytes(b'T')
+    (exp / 'p2s.raw').write_bytes(b'P')
+    (exp / 'files').mkdir()
+    (exp / 'files' / 'x.txt').write_bytes(b'abc')
+    runs = tmp_path / 'vsexp'
+    _run_dir(runs, 'run-00', {'files/x.txt': b'abc'})
+    assert subprocess.run([sys.executable, cmp, str(runs), '--expected', str(exp)], stdout=subprocess.DEVNULL).returncode == 0
+    (exp / 'files' / 'y.txt').write_bytes(b'only expected')
+    assert subprocess.run([sys.executable, cmp, str(runs), '--expected', str(exp)], stdout=subprocess.DEVNULL).returncode == 1
+
+
+def test_manifest_nested_set_is_checked_separately(tmp_path):
+    import replay_tests as RT
+    fx = tmp_path / 'replay'
+    (fx / 'a').mkdir(parents=True)
+    (fx / 'a' / 'server.srv.jsonl').write_text('x')
+    (fx / 'replay.json').write_text('{}')
+    RT.write_manifest(fx)
+    top = (fx / 'MANIFEST.tsv').read_bytes()
+    sub = fx / 'scenario'
+    (sub / 'b').mkdir(parents=True)
+    (sub / 'b' / 'server.srv.jsonl').write_text('y')
+    assert RT.manifest_check(fx, quiet=True) == 1          # a subdir without its own manifest is not hidden
+    RT.write_manifest(sub)
+    assert RT.manifest_check(fx, quiet=True) == 0
+    RT.write_manifest(fx)
+    assert (fx / 'MANIFEST.tsv').read_bytes() == top       # the top-level manifest does not list the nested set
+    assert sorted(RT.session_dirs(fx)) == ['a', 'b']
+    (sub / 'b' / 'server.srv.jsonl').write_text('changed')
+    assert RT.manifest_check(fx, quiet=True) == 1

@@ -55,6 +55,39 @@ def chown_tree(out, spec):
     os.lchown(out, uid, gid)
 
 
+MARKER = '/tmp/.scn-marker'
+
+
+def stage(stage_dir, scripts):
+    """Scripts for the replay: an optional whole tree (scenario sessions: tests/harness/stage_scripts.sh output) copied
+    over the Scripts dir first, then the listed files under their base names. With a tree, a marker is touched
+    afterwards so collect_files() can tell what the run itself wrote."""
+    if stage_dir:
+        shutil.copytree(stage_dir, WINDIR / 'Scripts', dirs_exist_ok=True)
+    for s in scripts:
+        shutil.copy(REPO / s, WINDIR / 'Scripts' / os.path.basename(s))
+    if stage_dir:
+        Path(MARKER).touch()
+        time.sleep(1.1)       # mtime granularity: whatever the run writes is strictly newer than the marker
+
+
+def collect_files(dst):
+    """Files the run wrote in the program dir (newer than the stage marker), data/ logs/ and compiled .cts excluded.
+    Stored under dst with Scripts/ renamed scripts/ (the port's program dir uses that name). Returns the names."""
+    r = subprocess.run(['find', '.', '-type', 'f', '-newer', MARKER, '!', '-name', '*.cts', '!', '-path', './data/*',
+                        '!', '-path', './logs/*'], cwd=str(WINDIR), stdout=subprocess.PIPE, text=True)
+    got = []
+    for rel in sorted(x.strip()[2:] for x in r.stdout.split('\n') if x.strip()):
+        parts = rel.split('/')
+        if parts[0] == 'Scripts':
+            parts[0] = 'scripts'
+        out = Path(dst).joinpath(*parts)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(WINDIR / rel, out)
+        got.append('/'.join(parts))
+    return got
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--srv', required=True)
@@ -62,6 +95,10 @@ def main():
     ap.add_argument('--out', default='/out')
     ap.add_argument('--inject')
     ap.add_argument('--script', action='append', default=[])
+    ap.add_argument('--stage', help='scenario sessions: a script tree copied over Scripts/ before --script files')
+    ap.add_argument('--collect-files', action='store_true', help='copy files the run wrote to OUT/files/ (scenario sessions)')
+    ap.add_argument('--stall-timeout', type=float, help='fake server --stall-timeout (default: the fake server\'s)')
+    ap.add_argument('--reply-delay-ms', type=float, default=0.0, help='fake server --reply-delay-ms (scenario sessions)')
     ap.add_argument('--policy', default='coalesce')
     ap.add_argument('--gap-ms', type=float, default=0.0)
     ap.add_argument('--hold-event', type=int)
@@ -80,6 +117,10 @@ def main():
             '--out', str(out), '--policy', a.policy, '--gap-ms', str(a.gap_ms), '--once']
     if a.hold_event is not None:
         fcmd += ['--hold-event', str(a.hold_event), '--hold-ms', str(a.hold_ms)]
+    if a.stall_timeout:
+        fcmd += ['--stall-timeout', str(a.stall_timeout)]
+    if a.reply_delay_ms:
+        fcmd += ['--reply-delay-ms', str(a.reply_delay_ms)]
     fake = subprocess.Popen(fcmd, stdout=log, stderr=subprocess.STDOUT)
     ent = subprocess.Popen(['twx-oracle-entrypoint'], stdout=open('/tmp/oracle-entrypoint.log', 'w'),
                            stderr=subprocess.STDOUT)
@@ -94,8 +135,7 @@ def main():
         time.sleep(0.25)
     res['ready_s'] = round(time.time() - t0, 1)
     if res['status'] == 'ok':
-        for s in a.script:
-            shutil.copy(REPO / s, WINDIR / 'Scripts' / os.path.basename(s))
+        stage(a.stage, a.script)
         dcmd = [sys.executable, '-u', str(HERE / 'drive.py'), '--host', ALIAS_IP, '--port', str(LISTEN_PORT),
                 '--keys', a.term, '--out', str(out), '--key-timeout', str(a.key_timeout)]
         if a.inject:
@@ -107,6 +147,8 @@ def main():
                 break
             time.sleep(0.25)
         subprocess.run(['twx-copy-data', str(out / 'oracle-data')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if a.collect_files:
+            res['files'] = collect_files(out / 'files')
     else:
         for f in ('provision-failure.png', 'twxp-wine.log', 'xvfb.log'):
             if Path('/work/out', f).exists():

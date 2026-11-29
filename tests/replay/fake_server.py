@@ -46,6 +46,7 @@ class Unit:
     def __init__(self, gate, data=b'', close=False, seqs=()):
         self.gate, self.data, self.close, self.seqs = gate, data, close, list(seqs)
         self.hold = 0.0     # seconds to wait after the gate opened before sending (reply_hold)
+        self.after_proxy_close = False   # recorded after the proxy's close: sent never, the proxy's close ends it
 
 
 def apply_hold(units, hold):
@@ -58,6 +59,16 @@ def apply_hold(units, hold):
     # split:N cuts that send into pieces that all carry the event: the first piece is held, the
     # rest follow it as usual
     hit[0].hold = float(hold['ms']) / 1000.0
+
+
+def apply_reply_delay(units, ms):
+    """REPLY LATENCY (scenario sessions, session.json "reply_delay_ms"): EVERY send leaves `ms` milliseconds after its
+    gate opened (or after the previous send), like a server that answers after a short delay instead of at once.
+    0 / None = no delay anywhere (the default; the top-level sessions never set it)."""
+    if not ms:
+        return
+    for u in units:
+        u.hold = max(u.hold, float(ms) / 1000.0)
 
 
 def build_units(rec: recfmt.Recording, policy: str, max_chunk: int = 1 << 20) -> list:
@@ -90,10 +101,16 @@ def log(msg):
 
 
 def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str, gap: float,
-              stall: float, linger: float, hold=None) -> dict:
+              stall: float, linger: float, hold=None, reply_delay_ms=0.0) -> dict:
     os.makedirs(out, exist_ok=True)
     units = build_units(rec, policy)
     apply_hold(units, hold)
+    apply_reply_delay(units, reply_delay_ms)
+    # server events recorded AFTER the proxy closed its side (a `$ c` disconnect: no byte marks it in the stream) are
+    # never sent while the proxy is still connected; the proxy's own close is their gate
+    p2s_close = next((e.seq for e in rec.events if e.dir == 'p2s' and e.close), None)
+    for u in units:
+        u.after_proxy_close = p2s_close is not None and min(u.seqs) > p2s_close
     held_since = None      # when the gate of the unit being held opened
     exp = rec.p2s_stream
     got = bytearray()
@@ -106,6 +123,8 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
               'expected_p2s_len': len(exp)}
     if hold:
         result['hold'] = dict(hold)
+    if reply_delay_ms:
+        result['reply_delay_ms'] = reply_delay_ms
     proxy_closed = False
     sent_close = False
     f_raw = open(os.path.join(out, 'p2s.raw'), 'wb')
@@ -131,6 +150,8 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
         # ---- send everything whose gate is open --------------------------------------------
         while idx < len(units) and len(got) >= units[idx].gate and now >= next_ok:
             u = units[idx]
+            if u.after_proxy_close:
+                break
             if u.hold:
                 if held_since is None:
                     held_since = now
@@ -190,10 +211,21 @@ def serve_one(conn: socket.socket, rec: recfmt.Recording, out: str, policy: str,
         idle = time.monotonic() - last_progress
         if idx >= len(units) and not result['status'] and idle > linger:
             break
-        if idx < len(units) and len(got) < units[idx].gate and idle > stall:
+        if idx < len(units) and units[idx].after_proxy_close and len(got) >= len(exp) and idle > stall:
+            diverge('stalled', len(got), {'note': 'the recording has the proxy closing the connection here, but it '
+                                                  'stayed connected for %.0fs' % idle})
+        elif idx < len(units) and len(got) < units[idx].gate and idle > stall:
             diverge('stalled', len(got), {'note': 'proxy sent nothing for %.0fs but the recording expects %d more '
                                                   'bytes before the next server chunk' % (idle, units[idx].gate - len(got))})
     if result['status'] is None:
+        # the recording itself has the PROXY closing first (a `$ c` disconnect ends the scenario sessions): what is
+        # left are server events recorded after that close; every expected byte has arrived, so this is the recorded end
+        if (idx < len(units) and proxy_closed and len(got) == len(exp)
+                and all(u.after_proxy_close for u in units[idx:])):
+            result['proxy_closed_first_as_recorded'] = True
+            idx_left = len(units) - idx
+            result['units_after_recorded_proxy_close'] = idx_left
+            idx = len(units)
         if idx < len(units):
             result['status'] = 'proxy-closed-early'
             diverge('proxy-closed-early', len(got))
@@ -232,6 +264,7 @@ def main():
     ap.add_argument('--linger', type=float, default=1.5, help='idle seconds to wait for the proxy to close after the last chunk')
     ap.add_argument('--hold-event', type=int, help='recorded server event seq whose send is held (see REPLY HOLD)')
     ap.add_argument('--hold-ms', type=float, default=0.0)
+    ap.add_argument('--reply-delay-ms', type=float, default=0.0, help='every send leaves this long after its gate opened (see REPLY LATENCY)')
     ap.add_argument('--once', action='store_true')
     a = ap.parse_args()
     srv = socket.socket()
@@ -253,7 +286,7 @@ def main():
             peer[0], cfg['recording'], cfg['policy'], cfg['gap_ms'], cfg.get('hold') or 'none', cfg['out']))
         rec = recfmt.load_server(cfg['recording'])
         serve_one(conn, rec, cfg['out'], cfg['policy'], cfg['gap_ms'] / 1000.0, a.stall_timeout, a.linger,
-                  hold=cfg.get('hold'))
+                  hold=cfg.get('hold'), reply_delay_ms=cfg.get('reply_delay_ms', a.reply_delay_ms))
         if a.once:
             return
 

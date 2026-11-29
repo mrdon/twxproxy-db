@@ -42,11 +42,18 @@ def _inner_args(u, clock_unused=None):
         a += ['--hold-event', str(h['event']), '--hold-ms', str(h['ms'])]
     for s in u.get('scripts', []):
         a += ['--script', s]
+    if u.get('stage'):                # scenario sessions (scn_sessions.py): whole script tree, files the run wrote
+        a += ['--stage', '/repo/' + os.path.relpath(u['stage'], REPO), '--collect-files']
+    if u.get('stall_timeout'):
+        a += ['--stall-timeout', str(u['stall_timeout'])]
+    if u.get('reply_delay_ms'):
+        a += ['--reply-delay-ms', str(u['reply_delay_ms'])]
     return a
 
 
 def replay_unit(run: par.Run, u: dict, outdir: Path, pin: str) -> dict:
-    """u: name, idx, srv, term, inject (parsed json or None), scripts, hold, policy. Returns the result dict."""
+    """u: name, idx, srv, term, inject (parsed json or None), scripts, hold, policy; scenario sessions also
+    env (stored login for the provisioning), stage (script tree), stall_timeout, reply_delay_ms. Returns the result dict."""
     t0 = time.time()
     last = {}
     for attempt in range(1, START_RETRIES + 1):
@@ -62,6 +69,7 @@ def replay_unit(run: par.Run, u: dict, outdir: Path, pin: str) -> dict:
                '-e', 'TWX_BUILD=2.7.00a', '-e', 'TWX_DB=test', '-e', 'TWX_SERVER_HOST=gameserver',
                '-e', 'TWX_SERVER_PORT=23', '-e', 'TWX_LISTEN_PORT=2300', '-e', 'TWX_SECTORS=1000',
                '-e', 'TWX_KEEP_DATA=0', '-e', 'REPLAY_FAKETIME=%s' % pin, '-e', 'PYTHONDONTWRITEBYTECODE=1',
+               *sum((['-e', '%s=%s' % kv] for kv in sorted(u.get('env', {}).items())), []),
                IMAGE, 'python3', '-u', '/repo/tests/replay/oracle_inner.py', *_inner_args(u)]
         with slots.slots(1, 'replay oracle ' + cname):
             r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

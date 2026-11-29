@@ -139,7 +139,23 @@ EXPECTED_NAME = {'term.recv.raw': 'term.recv.raw', 'p2s.raw': 'p2s.raw', 'oracle
 
 
 def load_expected(d):
-    return {f.name: f.read_bytes() for f in Path(d).iterdir() if f.is_file()}
+    out = {f.name: f.read_bytes() for f in Path(d).iterdir() if f.is_file()}
+    if (Path(d) / 'files').is_dir():         # scenario sessions: files the scripts wrote (expected/files/<path>)
+        for f in sorted((Path(d) / 'files').rglob('*')):
+            if f.is_file():
+                out[f.relative_to(d).as_posix()] = f.read_bytes()
+    return out
+
+
+def file_streams(runs, expected):
+    """files/<path> streams: every file any run (or the expected dir) has under files/ (scenario sessions only)."""
+    names = set(k for k in (expected or {}) if k.startswith('files/'))
+    for r in runs:
+        if (r / 'files').is_dir():
+            names |= {f.relative_to(r).as_posix() for f in (r / 'files').rglob('*') if f.is_file()}
+    for n in names:
+        EXPECTED_NAME.setdefault(n, n)
+    return sorted(names)
 
 
 def main():
@@ -168,7 +184,7 @@ def main():
                 if st != 'ok':
                     failures.append('%s: %s status %r (see %s)' % (r.name, what, st, f))
     expected = load_expected(a.expected) if a.expected else None
-    for s in (a.streams or (list(EXPECTED_NAME) if a.expected else STREAMS)):
+    for s in (a.streams or ((list(EXPECTED_NAME) if a.expected else STREAMS) + file_streams(runs, expected))):
         data = {}
         for r in runs:
             f = r / s

@@ -73,6 +73,37 @@ def run_session(tag, srv, term, inject, scripts, n, runs_root, hold=None):
     return base, time.time() - t0
 
 
+def nested_sets(fx: Path):
+    """Nested fixture sets: subdirectories with their own MANIFEST.tsv (fixtures/golden/replay/scenario)."""
+    return sorted(p for p in fx.iterdir() if p.is_dir() and (p / 'MANIFEST.tsv').exists())
+
+
+def session_dirs(fx: Path):
+    """{name: dir} of every session of the set fx and of its nested sets (a session dir holds server.srv.jsonl)."""
+    out = {p.name: p for p in sorted(fx.iterdir()) if p.is_dir() and (p / 'server.srv.jsonl').exists()}
+    for sub in nested_sets(fx):
+        for p in sorted(sub.iterdir()):
+            if p.is_dir() and (p / 'server.srv.jsonl').exists():
+                if p.name in out:
+                    sys.exit('session name %s is in two fixture sets' % p.name)
+                out[p.name] = p
+    return out
+
+
+def oracle_unit(name, d: Path, i: int, fx_set: Path):
+    """oracle_par unit for session dir d (of fixture set fx_set)."""
+    inj = d / 'inject.json'
+    u = dict(name=name, idx=i, srv=d / 'server.srv.jsonl', term=d / 'terminal.term.jsonl',
+             inject=json.loads(inj.read_text()) if inj.exists() else None,
+             scripts=sessions.read_scripts(d), hold=sessions.reply_hold(name, fx_set), policy=sessions.POLICY)
+    if (d / 'session.json').exists():             # scenario session: stored login, script tree, reply latency
+        import scn_sessions
+        meta = scn_sessions.load_session(d)
+        u.update(env=scn_sessions.oracle_env(meta['login']), stage=scn_sessions.STAGE,
+                 stall_timeout=meta.get('stall_timeout'), reply_delay_ms=meta.get('reply_delay_ms', 0))
+    return u
+
+
 def cmd_oracle(a):
     """Every committed session, a.n runs each, every run in its OWN throwaway container (oracle_par.py), JOBS at once.
 
@@ -84,21 +115,31 @@ def cmd_oracle(a):
         rc = manifest_check(fx, quiet=True)
         if rc:
             return rc
-    names = pick(sorted(p.name for p in fx.iterdir() if p.is_dir()), a.sessions)
+    dirs = session_dirs(fx)
+    names = pick(sorted(dirs), a.sessions)
     pin = json.loads((fx / 'replay.json').read_text())['clock']
+    for sub in nested_sets(fx):
+        if json.loads((sub / 'replay.json').read_text())['clock'] != pin:
+            sys.exit('%s: clock differs from %s' % (sub, fx / 'replay.json'))
+    if any((dirs[n] / 'session.json').exists() for n in names):
+        import scn_sessions
+        sha = scn_sessions.build_stage()
+        bad = [n for n in names if (dirs[n] / 'session.json').exists()
+               and scn_sessions.load_session(dirs[n])['stage_sha256'] != sha]
+        if bad:
+            print('FAIL: the scenario stage tree (tests/harness/stage_scripts.sh from corpus/) has sha256 %s, '
+                  'not the one recorded for %s' % (sha, ', '.join(bad)))
+            return 1
     njobs = par.jobs(a.jobs)
     run = par.Run('replay-oracle')
     root = REPO_ROOT / 'out' / 'par' / 'replay-oracle' / run.id
     units = []
     for name in names:
-        d = fx / name
-        inj = d / 'inject.json'
+        d = dirs[name]
         for i in range(a.n):
-            units.append(dict(name=name, idx=i, srv=d / 'server.srv.jsonl', term=d / 'terminal.term.jsonl',
-                              inject=json.loads(inj.read_text()) if inj.exists() else None,
-                              scripts=sessions.read_scripts(d), hold=sessions.reply_hold(name, fx), policy=sessions.POLICY))
+            units.append(oracle_unit(name, d, i, d.parent))
     def weight(n):       # the session with the biggest terminal stream is the slowest: start it first
-        f = fx / n / 'expected' / 'term.recv.raw'
+        f = dirs[n] / 'expected' / 'term.recv.raw'
         return -(f.stat().st_size if f.exists() else 0)
     units.sort(key=lambda u: (weight(u['name']), u['idx'], names.index(u['name'])))
     t0 = time.time()
@@ -115,7 +156,7 @@ def cmd_oracle(a):
             print('  %s run %d/%d: fake=%s drive=%s recv=%s (%.0fs%s)' % (name, i + 1, a.n, r['fake'].get('status'),
                   r['drive'].get('status'), r['drive'].get('recv_bytes'), r.get('total_s', 0),
                   ', %d start attempts' % r['attempts'] if r.get('attempts', 1) > 1 else ''))
-        rc, out = compare(root / name, fx / name / 'expected')
+        rc, out = compare(root / name, dirs[name] / 'expected')
         print('%s %s (%d runs)' % ('PASS' if rc == 0 else 'FAIL', name, a.n), flush=True)
         if rc:
             bad.append(name)
@@ -152,7 +193,9 @@ def cmd_validate(a):
 
 def write_manifest(fx: Path):
     rows = ['session\tfile\tsize\tsha256']
-    for f in sorted(p for p in fx.rglob('*') if p.is_file() and p.name not in ('MANIFEST.tsv', 'README.md')):
+    subs = nested_sets(fx)
+    for f in sorted(p for p in fx.rglob('*') if p.is_file() and p.name not in ('MANIFEST.tsv', 'README.md')
+                    and not any(s in p.parents for s in subs)):
         rel = f.relative_to(fx)
         sess = rel.parts[0] if len(rel.parts) > 1 else '-'
         rows.append('%s\t%s\t%d\t%s' % (sess, '/'.join(rel.parts[1:] if len(rel.parts) > 1 else rel.parts), f.stat().st_size, sha256(f)))
@@ -168,7 +211,9 @@ def manifest_check(fx: Path, quiet=False) -> int:
     for l in m.read_text().splitlines()[1:]:
         sess, f, size, h = l.split('\t')
         want[(fx / f) if sess == '-' else (fx / sess / f)] = (int(size), h)
-    have = {p for p in fx.rglob('*') if p.is_file() and p.name not in ('MANIFEST.tsv', 'README.md')}
+    subs = nested_sets(fx)          # nested sets have their own MANIFEST.tsv (checked below), not listed in this one
+    have = {p for p in fx.rglob('*') if p.is_file() and p.name not in ('MANIFEST.tsv', 'README.md')
+            and not any(s in p.parents for s in subs)}
     bad = []
     for p in sorted(have | set(want)):
         if p not in want:
@@ -181,7 +226,10 @@ def manifest_check(fx: Path, quiet=False) -> int:
         print('FAIL: fixtures differ from MANIFEST.tsv (%s):\n  %s' % (fx, '\n  '.join(bad)))
         return 1
     if not quiet:
-        print('MANIFEST ok: %d files' % len(want))
+        print('MANIFEST ok: %d files (%s)' % (len(want), fx))
+    for sub in subs:
+        if manifest_check(sub, quiet):
+            return 1
     return 0
 
 

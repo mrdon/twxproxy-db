@@ -28,7 +28,7 @@ RUN_TC   := $(SLOTS) 1 --label toolchain-make -- docker run --rm --user $(UIDGID
 PHONY_TIERS := check check-full check-live
 .PHONY: $(PHONY_TIERS) slots help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
         build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell \
-        replay-record replay-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
+        replay-record replay-goldens replay-scn-record replay-scn-study replay-scn-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/'
@@ -172,6 +172,24 @@ replay-goldens: image-twx-original-pinned ## write fixtures/golden/replay from o
 	@test "$(OWNER_APPROVED)" = "yes" || { echo "Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
 	$(REPLAY_TC)
 	$(REPLAY_PY) goldens
+
+# Scenario script sessions (fixtures/golden/replay/scenario, a nested set with its own MANIFEST.tsv): the live scenario
+# cases of tests/harness/script_cases.py recorded through the original against an UNREGISTERED TWGS (no secret file),
+# clock pinned; tests/replay/README.md "Scenario script sessions". SCN = sessions or case keys (default: all).
+SCN ?=
+SCN_N ?= 5
+replay-scn-record: ## record scenario cases live through the oracle into out/replay-scn/rec (OWNER APPROVAL ONLY; SCN=..., JOBS=n)
+	@test "$(OWNER_APPROVED)" = "yes" || { echo "Recordings become golden inputs: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
+	@for i in $(TWGS_IMAGE) $(TWX_ORIG_PINNED_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
+	python3 tests/replay/scn_replay.py record $(SCN)
+
+replay-scn-study: ## SCN_N (default 5) pinned-oracle replays of each scenario recording, run-to-run byte comparison (SCN=..., JOBS=n)
+	python3 tests/replay/scn_replay.py study --n $(SCN_N) $(if $(SCN_TAG),--tag $(SCN_TAG)) $(SCN)
+
+replay-scn-goldens: ## write fixtures/golden/replay/scenario/<SCN> from study SCN_TAG (OWNER APPROVAL ONLY; only 5/5-identical sessions; never overwrites)
+	@test "$(OWNER_APPROVED)" = "yes" || { echo "Goldens are sacred: run only with the owner's explicit approval (OWNER_APPROVED=yes)"; exit 1; }
+	@test -n "$(SCN_TAG)" && test -n "$(SCN)" || { echo "give SCN_TAG=<study tag> SCN='<session> ...'"; exit 1; }
+	OWNER_APPROVED=yes python3 tests/replay/scn_replay.py goldens --tag $(SCN_TAG) $(SCN)
 
 # Each replay (session x run) is its own throwaway container, JOBS at once (tests/replay/oracle_par.py); no image build here.
 test-replay-oracle: ## T3/T5/T6: replay every committed session through the pinned oracle REPLAY_N times (default 2), byte-compare with fixtures/golden/replay (JOBS=n)

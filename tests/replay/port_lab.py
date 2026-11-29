@@ -99,6 +99,26 @@ def listening(port):
     return False
 
 
+MARKER = '/tmp/.scn-marker'
+
+
+def collect_files(prog, dst):
+    """Files the run wrote in the program dir (newer than the stage marker), data/ logs/ and compiled .cts excluded,
+    stored under dst by their path in the program dir (oracle_inner.collect_files does the same; its Scripts/ is
+    stored as scripts/, the name this program dir has)."""
+    got = []
+    m = os.stat(MARKER).st_mtime_ns
+    for f in sorted(Path(prog).rglob('*')):
+        rel = f.relative_to(prog)
+        if not f.is_file() or rel.parts[0] in ('data', 'logs') or f.suffix.lower() == '.cts' or f.stat().st_mtime_ns <= m:
+            continue
+        o = Path(dst) / rel
+        o.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, o)
+        got.append(rel.as_posix())
+    return got
+
+
 def inner(a):
     out = Path(a.out)
     prog = out / 'prog'
@@ -106,8 +126,13 @@ def inner(a):
     for p in out.iterdir():   # the host created `out`: empty it, keep its owner
         shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
     (prog / 'scripts').mkdir(parents=True)
+    if a.stage:      # scenario sessions: the whole script tree first (as the oracle's Scripts/), then the case files
+        shutil.copytree(a.stage, prog / 'scripts', dirs_exist_ok=True)
     for s in a.script:
         shutil.copy(REPO / s, prog / 'scripts' / os.path.basename(s))
+    if a.stage:
+        Path(MARKER).touch()
+        time.sleep(1.1)        # mtime granularity: whatever the run writes is strictly newer than the marker
     add_alias(ALIAS_IP)
     log = open(out / 'inner.log', 'w')
     res = {'target': a.target}
@@ -116,13 +141,17 @@ def inner(a):
             '--recording', a.srv, '--out', str(out), '--policy', a.policy, '--gap-ms', str(a.gap_ms), '--once']
     if a.hold_event is not None:     # the session's reply_hold (fixtures/golden/replay/replay.json)
         fcmd += ['--hold-event', str(a.hold_event), '--hold-ms', str(a.hold_ms)]
+    if a.reply_delay_ms:             # scenario sessions: session.json reply_delay_ms
+        fcmd += ['--reply-delay-ms', str(a.reply_delay_ms)]
+    if a.stall_timeout:
+        fcmd += ['--stall-timeout', str(a.stall_timeout)]
     if a.fake_delay_ms:   # ordering experiments only (delay_fake_server.py)
         fcmd[2] = str(HERE / 'delay_fake_server.py')
         fcmd += ['--delay-ms', str(a.fake_delay_ms)] + sum((['--delay-seq', str(q)] for q in a.fake_delay_seq), [])
     fake = subprocess.Popen(fcmd, stdout=log, stderr=subprocess.STDOUT)
     args = ['--dir', None, '--db', 'test', '--create', '--server-host', 'gameserver', '--server-port', '23',
             '--listen-port', str(LISTEN_PORT), '--sectors', '1000', '--accept-external',
-            '--external-address', EXTERNAL]
+            '--external-address', EXTERNAL] + (json.loads(a.login_args) if a.login_args else [])
     env = dict(os.environ, TWXP_FAKE_NOW=a.clock, TWXP_TEST_MODE='1', TZ='UTC')
     if a.target == 'win64':
         args[1] = 'Z:' + str(prog).replace('/', '\\')
@@ -160,6 +189,8 @@ def inner(a):
                 shutil.copytree(src, dst / d)
         if (prog / 'twxp.cfg').exists():
             shutil.copy(prog / 'twxp.cfg', dst / 'twxp.cfg')
+        if a.stage:
+            res['files'] = collect_files(prog, out / 'files')
     if proxy.poll() is None:
         proxy.send_signal(signal.SIGTERM)
         try:
@@ -220,8 +251,14 @@ def find_sessions(a):
         if (d / 'scripts.txt').exists():
             scripts = [l.strip() for l in (d / 'scripts.txt').read_text().splitlines() if l.strip()]
         import sessions as S
-        out.append((d.name, dict(srv=srv, term=term, inject=inj if inj.exists() else None, scripts=scripts,
-                                 expected_dir=d / 'expected', hold=S.reply_hold(d.name, fx))))
+        sd = dict(srv=srv, term=term, inject=inj if inj.exists() else None, scripts=scripts,
+                  expected_dir=d / 'expected', hold=S.reply_hold(d.name, fx))
+        if (d / 'session.json').exists():          # scenario session (scn_sessions.py)
+            import scn_sessions as SS
+            meta = SS.load_session(d)
+            sd.update(stage=SS.STAGE, stage_sha256=meta['stage_sha256'], login_args=SS.port_args(meta['login']),
+                      reply_delay_ms=meta.get('reply_delay_ms', 0), stall_timeout=meta.get('stall_timeout'))
+        out.append((d.name, sd))
     return out
 
 
@@ -261,6 +298,12 @@ def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms
         cmd += ['--fake-delay-ms', str(fake_delay_ms)] + sum((['--fake-delay-seq', str(q)] for q in fake_delay_seq), [])
     for sc in s['scripts']:
         cmd += ['--script', sc]
+    if s.get('stage'):
+        cmd += ['--stage', rel(s['stage']), '--login-args', json.dumps(s['login_args'])]
+        if s.get('reply_delay_ms'):
+            cmd += ['--reply-delay-ms', str(s['reply_delay_ms'])]
+        if s.get('stall_timeout'):
+            cmd += ['--stall-timeout', str(s['stall_timeout'])]
     outdir.mkdir(parents=True, exist_ok=True)
     with slots.slots(1 if target == 'win64' else 0, 'port replay ' + cname):
         t0 = time.time()
@@ -273,6 +316,9 @@ def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms
 
 
 def expected_file(s, key):
+    if key.startswith('files/'):
+        p = s['expected_dir'] / key
+        return p if p.exists() else None
     if 'expected_dir' in s:
         p = s['expected_dir'] / key
         return p if p.exists() else None
@@ -281,6 +327,8 @@ def expected_file(s, key):
 
 
 def run_file(outdir, key):
+    if key.startswith('files/'):
+        return (outdir / key) if (outdir / key).exists() else None
     m = glob.glob(str(outdir / RUN_PATH[key]))
     return Path(m[0]) if m else None
 
@@ -299,7 +347,16 @@ def first_diff(exp, got):
 
 def compare(s, outdir):
     rows = {}
-    for key in COMPARED:
+    keys = list(COMPARED)
+    ed = s.get('expected_dir')
+    if ed is not None and (ed / 'files').is_dir():     # scenario sessions: files the scripts wrote
+        keys += sorted('files/' + f.relative_to(ed / 'files').as_posix() for f in (ed / 'files').rglob('*') if f.is_file())
+    if s.get('stage') and (outdir / 'files').is_dir():
+        for f in sorted((outdir / 'files').rglob('*')):
+            k = 'files/' + f.relative_to(outdir / 'files').as_posix()
+            if f.is_file() and k not in keys:
+                rows[k] = 'EXTRA: the port wrote it, the original did not (%d bytes)' % f.stat().st_size
+    for key in keys:
         e = expected_file(s, key)
         if e is None:
             continue
@@ -333,6 +390,10 @@ def main():
     i.add_argument('--hold-ms', type=float, default=0.0)
     i.add_argument('--policy', default='coalesce')
     i.add_argument('--gap-ms', type=float, default=0.0)
+    i.add_argument('--stage', help='scenario sessions: script tree copied into scripts/ before the --script files')
+    i.add_argument('--login-args', help='scenario sessions: JSON list of twxpd stored-login arguments')
+    i.add_argument('--reply-delay-ms', type=float, default=0.0)
+    i.add_argument('--stall-timeout', type=float)
     r = sub.add_parser('run')
     r.add_argument('--target', action='append', choices=['linux', 'win64'])
     r.add_argument('--fixtures', default=str(REPO / 'fixtures' / 'golden' / 'replay'))
@@ -374,6 +435,14 @@ def main():
     if not found:
         print('port_lab: no sessions found (fixtures %s)' % a.fixtures)
         return 1
+    stage_shas = {sd['stage_sha256'] for _, sd in found if sd.get('stage')}
+    if stage_shas:                       # scenario sessions: the script tree must be the one they were recorded with
+        import scn_sessions as SS
+        have = SS.tree_sha256(SS.STAGE) if SS.STAGE.is_dir() else SS.build_stage()
+        if stage_shas != {have}:
+            print('port_lab: the scenario stage tree %s has sha256 %s, the sessions need %s (rebuild: '
+                  'tests/harness/stage_scripts.sh %s)' % (SS.STAGE, have, ', '.join(sorted(stage_shas)), SS.STAGE))
+            return 1
     ok, summary = run_set(a, targets, found, Path(a.out), a.policy, a.gap_ms)
     print('port replay: %s' % ('ALL IDENTICAL' if ok else 'DIFFERENCES (see above)'))
     plain = (a.policy == 'coalesce' and not a.expected_root and not a.dryrun_rec and a.fake_delay_ms is None
