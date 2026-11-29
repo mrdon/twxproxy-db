@@ -1,0 +1,15 @@
+// Settings applied under every scenario (scenarios say "extends": "common.json").
+// Rationale for each value: TEDIT.md section "Recommended test settings".
+{
+  "name": "common",
+  "general": {
+    "turns_per_day": 0,
+    "initial_credits": 300,
+    "ferrengi_regen_pct": 0,
+    "ferrengi_move_odds": 255,
+    "alien_move_odds": 255,
+    "inactivity_timeout": 3600,
+    "max_course_length": 40
+  },
+  "timing": "no_delay"
+}

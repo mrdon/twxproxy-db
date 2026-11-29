@@ -1,0 +1,10 @@
+
+[37;1m[m0 visible: not deaf][0m[37m
+[m1 echo while deaf]
+
+[37;1m[m4 clientMessage after undeaf: visible][0m[37m
+<<SEND:typed-while-deaf>>
+<<SEND:typed-not-deaf>>
+
+[37;1m[m8 getInput prompt, not deaf]
+[37;1m[32;1m> [0m[37mtyped-not-deaf[K

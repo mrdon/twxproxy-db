@@ -1,0 +1,229 @@
+C0 start dq star
+C0 len=3 bytes=xy
+C0 .
+C0 end
+C1 start sq star (single quote is not a string: xy is a product)
+C1 end
+C2 start sq text
+C2 len=5 bytes='ABC'
+C2 .
+C2 end
+C3 start sq number
+C3 len=4 bytes='12'
+C3 .
+C3 end
+C4 start dq 2 stars
+C4 len=4
+C4 .
+C4 end
+C5 start dq lone star
+C5 len=1
+C5 .
+C5 end
+C6 start tilde codes in dq
+C6 len=8 [~a~b~i~!]
+C6 .
+C6 end
+C7 start quoted ANSI_15
+C7 [ANSI_15]
+C7 .
+C7 end
+C8 start unquoted ANSI_15
+C8 len=7
+C8 .
+C8 end
+C9 start concat ANSI_15
+C9 len=8
+C9 .
+C9 end
+C10 start two sysconsts
+C10 len=16
+C10 .
+C10 end
+C11 start dq #13
+C11 len=3
+C11 .
+C11 end
+C12 start crlf
+C12 len=4
+C12 .
+C12 end
+C13 start esc
+C13 len=5
+C13 .
+C13 end
+C14 start ANSI_0
+C14 len=9 bytes=[0m[30m|
+C14 .
+C14 end
+C15 start ANSI_1
+C15 len=9 bytes=[0m[34m|
+C15 .
+C15 end
+C16 start ANSI_2
+C16 len=9 bytes=[0m[32m|
+C16 .
+C16 end
+C17 start ANSI_3
+C17 len=9 bytes=[0m[36m|
+C17 .
+C17 end
+C18 start ANSI_4
+C18 len=9 bytes=[0m[31m|
+C18 .
+C18 end
+C19 start ANSI_5
+C19 len=9 bytes=[0m[35m|
+C19 .
+C19 end
+C20 start ANSI_6
+C20 len=9 bytes=[0m[33m|
+C20 .
+C20 end
+C21 start ANSI_7
+C21 len=9 bytes=[0m[37m|
+C21 .
+C21 end
+C22 start ANSI_8
+C22 len=7 bytes=[30;1m|
+C22 .
+C22 end
+C23 start ANSI_9
+C23 len=7 bytes=[34;1m|
+C23 .
+C23 end
+C24 start ANSI_10
+C24 len=7 bytes=[32;1m|
+C24 .
+C24 end
+C25 start ANSI_11
+C25 len=7 bytes=[36;1m|
+C25 .
+C25 end
+C26 start ANSI_12
+C26 len=7 bytes=[31;1m|
+C26 .
+C26 end
+C27 start ANSI_13
+C27 len=7 bytes=[35;1m|
+C27 .
+C27 end
+C28 start ANSI_14
+C28 len=7 bytes=[33;1m|
+C28 .
+C28 end
+C29 start ANSI_15
+C29 len=7 bytes=[37;1m|
+C29 .
+C29 end
+C30 start replaceText star
+C30 [x-y]
+C30 .
+C30 end
+C31 start getWord
+C31 [xy]
+C31 .
+C31 end
+C32 start getText with star
+C32 len=3
+C32 .
+C32 end
+C33 start getWordPos star
+C33 pos=2
+C33 .
+C33 end
+C34 start upperCase
+C34 [XY]
+C34 .
+C34 end
+C35 start mergeText
+C35 [xy!]
+C35 .
+C35 end
+C36 start echo dq (terminal)
+C36 ok
+C36 .
+C36 end
+C37 start echo sq text (terminal)
+C37 ok
+C37 .
+C37 end
+C38 start echo sq star (terminal)
+C38 end
+C39 start echo dq star only (terminal)
+C39 ok
+C39 .
+C39 end
+C40 start echo two params (terminal)
+C40 ok
+C40 .
+C40 end
+C41 start echo concat (terminal)
+C41 ok
+C41 .
+C41 end
+C42 start echo var star (terminal)
+C42 ok
+C42 .
+C42 end
+C43 start echo ANSI_n unquoted (terminal)
+C43 ok
+C43 .
+C43 end
+C44 start echo ANSI_n concat (terminal)
+C44 ok
+C44 .
+C44 end
+C45 start echo ANSI_n quoted (terminal)
+C45 ok
+C45 .
+C45 end
+C46 start echo tilde dq (terminal)
+C46 ok
+C46 .
+C46 end
+C47 start echo #13 only (terminal)
+C47 ok
+C47 .
+C47 end
+C48 start echo #10 only (terminal)
+C48 ok
+C48 .
+C48 end
+C49 start echo #13#10 (terminal)
+C49 ok
+C49 .
+C49 end
+C50 start echo digit text (terminal)
+C50 ok
+C50 .
+C50 end
+C51 start echo ESC raw (terminal)
+C51 ok
+C51 .
+C51 end
+C52 start echo high bytes (terminal)
+C52 ok
+C52 .
+C52 end
+C53 start echoEx high bytes (terminal)
+C53 ok
+C53 .
+C53 end
+C54 start echoEx dq (terminal)
+C54 ok
+C54 .
+C54 end
+C55 start echo empty (terminal)
+C55 ok
+C55 .
+C55 end
+C56 start clientMessage (terminal)
+C56 ok
+C56 .
+C56 end
+C57 start clientMessage ANSI (terminal)
+C57 ok
+C57 .
+C57 end
+done

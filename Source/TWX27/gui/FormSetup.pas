@@ -271,7 +271,6 @@ var
   F        : File;
   Errored,
   FileOpen : Boolean;
-  OldFileMode : Byte;
 begin
   // free up old database headers
   while (DataLinkList.Count > 0) do
@@ -298,14 +297,6 @@ begin
 
       FileOpen := FALSE;
 
-      // Port: Delphi's Reset with FileMode 2 (no share flags) shares read AND write on Windows,
-      // FPC's shares read only; the open database (core: Reset with FileMode 2, read/write) then
-      // makes this second open fail, I/O checking is off, and the game is silently left out of
-      // the list (Setup opened from the tray under Wine). Only the header is read here: open it
-      // read-only, sharing read and write, which succeeds next to the open database on Windows
-      // and changes nothing elsewhere.
-      OldFileMode := FileMode;
-      FileMode := fmOpenRead or fmShareDenyNone;
       try
         AssignFile(F, ResolvePath(Link^.Filename));
         Reset(F, 1);
@@ -314,8 +305,6 @@ begin
       except
         Errored := TRUE;
       end;
-      FileMode := OldFileMode;
-
       if (FileOpen) then
         CloseFile(F);
 

@@ -37,6 +37,9 @@ type
     Label1: TLabel;
     Shape1: TShape;
     Image1: TImage;
+    // Port: the port's build id and target (the original shows only its version); added in code
+    lbBuild: TLabel;
+    constructor Create(TheOwner: TComponent); override;
     procedure FormShow(Sender: TObject);
     procedure btnOKClick(Sender: TObject);
     procedure btnLicenseClick(Sender: TObject);
@@ -46,24 +49,45 @@ implementation
 
 uses
   Core,
-  GUI;
+  GUI,
+  TWXBrand;
 
-const
-  // Port: the original's `Version` resolved to Windows.pas's constant version = 'version.dll'
-  // (the DLL name of the version API), so its About box reads "TWX Proxy vversion.dll" (seen in
-  // the 2.7.00a oracle, test-results/phase4/reference/about.png). Owner decision
-  // (docs/decisions.md): show the real version instead, built as the telnet banner builds it
-  // (TCP.pas: ProgramVersion + release letter), i.e. "TWX Proxy v2.7.00a".
-  Version = ProgramVersion + Chr(ReleaseNumber + 96);
+// Port: the original's `Version` resolved to Windows.pas's constant version = 'version.dll'
+// (the DLL name of the version API), so its About box reads "TWX Proxy vversion.dll" (seen in
+// the 2.7.00a oracle, test-results/phase4/reference/about.png). Owner decision
+// (docs/decisions.md): show the real version instead, built as the telnet banner builds it
+// (TCP.pas: ProgramVersion + release letter), i.e. "TWX Proxy v2.7.00a". The port shows its own
+// name (docs/decisions.md, TWXBrand): "TWX Proxy DB v2.7.00a" and a build line below the
+// copyright line.
 
 {$R *.lfm}
+
+constructor TfrmAbout.Create(TheOwner: TComponent);
+begin
+  inherited Create(TheOwner);
+  // the captions are set here, not in FormShow, so that tests/gui/check_clipping.py measures them
+  lbVersion.AutoSize := True;
+  lbVersion.Caption := ProductName + ' v' + CompatVersion;
+  lbBuild := TLabel.Create(Self);
+  lbBuild.Parent := Self;
+  lbBuild.SetBounds(8, 44, 186, 39);  // the original's client area is 202 x 152
+  lbBuild.AutoSize := False;
+  lbBuild.WordWrap := True;
+  lbBuild.Alignment := taCenter;
+  lbBuild.Transparent := True;
+  lbBuild.Font.Name := Label1.Font.Name;
+  lbBuild.Font.Height := -11;
+  lbBuild.Font.Color := clMaroon;
+  lbBuild.Caption := 'Port build ' + PortBuildId + ', ' + PortTarget;
+end;
 
 procedure TfrmAbout.FormShow(Sender: TObject);
 begin
   Left := (Screen.Width div 2) - (Width div 2);
   Top := (Screen.Height div 2) - (Height div 2);
-
-  lbVersion.Caption := 'TWX Proxy v' + Version;
+  // the longer title stays centred where the original's shorter one was
+  lbVersion.AdjustSize;
+  lbVersion.Left := (ClientWidth - lbVersion.Width) div 2;
 end;
 
 procedure TfrmAbout.btnOKClick(Sender: TObject);

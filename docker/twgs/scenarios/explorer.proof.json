@@ -1,0 +1,18 @@
+// Proof for `explorer`: holo scan, density scan, ether probe, turn accounting in a limited-turn game.
+{
+  "sessions": [
+    {
+      "player": "Scout One",
+      "steps": [
+        {"title": "info screen", "send": "I",
+         "must": ["Turns left\\s*:\\s*65520", "Ether Probes\\s*:\\s*25", "LongRange Scan\\s*:\\s*Holographic", "Planet Scanner\\s*:\\s*Yes", "Marker Beacons\\s*:\\s*25", "Genesis Torps\\s*:\\s*5", "Current Sector\\s*:\\s*5"]},
+        {"title": "long range scan menu", "send": "S", "until": "Select \\(H\\)olo Scan or \\(D\\)ensity Scan or \\(Q\\)uit\\? \\[D\\] "},
+        {"title": "holo scan", "send": "H", "must": ["One turn deducted, 65519 turns left\\.", "Sector  : 1 in The Federation", "Planets : \\(M\\) Terra", "Sector  : 6 in The Federation", "Raven, Class 3 \\(SBB\\)"]},
+        {"title": "density scan", "send": "SD", "until": "Command \\[TL=[^\\]]*\\]:\\[5\\] \\(\\?=Help\\)\\? : ", "must": ["Density"]},
+        {"title": "launch an ether probe to sector 9", "send": "E", "until": "Please enter a destination for this probe :  "},
+        {"title": "probe flight", "send": "9\r", "must": ["Probe entering sector : 1", "Probe entering sector : 2", "Probe entering sector : 9", "Planets : \\(M\\) Scout Home", "Probe Self Destructs"]},
+        {"title": "probes left", "send": "I", "must": ["Ether Probes\\s*:\\s*24"]}
+      ]
+    }
+  ]
+}

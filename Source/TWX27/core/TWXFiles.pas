@@ -72,6 +72,10 @@ function FindFirst(const Path: string; Attr: LongInt; out Rslt: TSearchRec): Lon
 function FindNext(var Rslt: TSearchRec): LongInt;
 procedure FindClose(var F: TSearchRec);
 
+// Delphi RenameFile (Windows MoveFile) on logical names: fails when the new name exists, unless it is
+// the same file under another case (then the file takes the new name's case)
+function RenameFile(const OldName, NewName: string): Boolean;
+
 // Windows CopyFile(Source, Dest, FailIfExists) on logical names (contents only)
 function CopyFile(const Source, Dest: string; FailIfExists: Boolean): Boolean;
 
@@ -532,9 +536,15 @@ begin
     SysUtils.FindClose(Info);
   end;
   J := N;
-  if (SysUtils.FindFirst(Dir + '*', Attr, R) = 0) then
+  // every entry, filtered here as FindFirstFile + Delphi's ExcludeAttr do: FPC marks a name that
+  // starts with '.' hidden, Windows does not (nor does the oracle's Wine: it lists `.hid` for
+  // getDirList's faDirectory search)
+  if (SysUtils.FindFirst(Dir + '*', faAnyFile or faDirectory, R) = 0) then
     repeat
-      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask) then
+      if (Copy(R.Name, 1, 1) = '.') then
+        R.Attr := R.Attr and not faHidden;
+      if (R.Name <> '.') and (R.Name <> '..') and MatchesMask(R.Name, Mask)
+        and ((R.Attr and not Attr and (faHidden or faSysFile or faVolumeID or faDirectory)) = 0) then
       begin
         SetLength(State.Recs, N + 1);
         State.Recs[N] := R;
@@ -617,6 +627,29 @@ end;
 {$ELSE}
 begin
   SysUtils.FindClose(F);
+end;
+{$ENDIF}
+
+function RenameFile(const OldName, NewName: string): Boolean;
+{$IFDEF UNIX}
+var
+  Src, Dst: string;
+  A, B: Stat;
+begin
+  // rename(2) silently replaces an existing destination; MoveFile does not (tests/traps t_file2 C7)
+  Src := ResolvePath(OldName);
+  Dst := ResolvePath(NewName);
+  if (fpLStat(PChar(Dst), B) = 0) then
+  begin
+    if (fpLStat(PChar(Src), A) <> 0) or (A.st_dev <> B.st_dev) or (A.st_ino <> B.st_ino) then
+      Exit(FALSE);
+    Dst := ResolveCreatePath(NewName); // the same file: a change of case
+  end;
+  Result := SysUtils.RenameFile(Src, Dst);
+end;
+{$ELSE}
+begin
+  Result := SysUtils.RenameFile(OldName, NewName);
 end;
 {$ENDIF}
 

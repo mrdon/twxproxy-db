@@ -12,6 +12,7 @@ uses
   TestLayouts,
   TestPersistence,
   TestScriptTraps,
+  TestGlobals,
   TestTWXCollate,
   TestTWXExtended,
   TestEventLoop,

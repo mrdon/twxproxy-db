@@ -2066,6 +2066,48 @@ begin
 end;
 
 
+{ port: array globals (owner decision 2026-11-29, a deliberate deviation from the original).
+  The original's saveGlobal kept REFERENCES to the saving variable's element objects and loadGlobal
+  handed the global's list itself to the loading variable, so the elements and the list were freed
+  by several owners (the script stops with an empty "Unknown script run-time error", then the
+  program degrades: tests/traps/oracle-terminal/h_globarr.term). Here every owner has its own copy:
+  - saveGlobal stores a deep copy of the variable's elements (name, value, static size, and their
+    elements, at any depth; dynamic and sparse elements as they exist); saving again replaces the
+    stored copy. Changing the variable afterwards does not change the global.
+  - loadGlobal sets the value and the static size as before (the scalar path is unchanged); when
+    the global has elements, the variable's existing elements are freed and replaced by a new deep
+    copy (the original's list replacement, without the sharing). A global without elements (a
+    scalar) leaves the variable's elements as they are, as in the original. Every script that
+    loads a global gets its own independent copy.
+  - clearGlobals and program exit free each stored copy once (TGlobalVarItem.Destroy); a script's
+    variables free their own copies when the script ends.
+  Expectations: tests/traps/port-defined/ (tests/traps/README.md). }
+procedure FreeVarElements(List : TList);
+var
+  I : Integer;
+begin
+  for I := List.Count - 1 downto 0 do
+    TObject(List[I]).Free;
+  List.Clear;
+end;
+
+procedure CopyVarElements(Source, Dest : TList);
+var
+  I : Integer;
+  Src, Copy : TVarParam;
+begin
+  for I := 0 to Source.Count - 1 do
+  begin
+    Src := TVarParam(Source[I]);
+    Copy := TVarParam.Create;
+    Copy.Name := Src.Name;
+    Copy.Value := Src.Value;
+    Copy.ArraySize := Src.ArraySize;
+    CopyVarElements(Src.ArrayData, Copy.ArrayData);
+    Dest.Add(Copy);
+  end;
+end;
+
 function CmdLoadGlobal(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 var
   I : Integer;
@@ -2078,7 +2120,11 @@ begin
       Params[0].Value := TGlobalVarItem(TWXGlobalVars[I]).Value;
       TVarParam(Params[0]).ArraySize := TGlobalVarItem(TWXGlobalVars[I]).ArraySize;
       if TGlobalVarItem(TWXGlobalVars[I]).ArrayData.count > 0 then
-        TVarParam(Params[0]).ArrayData := TGlobalVarItem(TWXGlobalVars[I]).ArrayData;
+      begin
+        // port: a copy of the elements, not the global's own list (see above)
+        FreeVarElements(TVarParam(Params[0]).ArrayData);
+        CopyVarElements(TGlobalVarItem(TWXGlobalVars[I]).ArrayData, TVarParam(Params[0]).ArrayData);
+      end;
     end;
   end;
 
@@ -2107,6 +2153,7 @@ begin
     TVarParam(Params[1]).SetArrayFromStrings(Values);
   finally
     VarNames.free;
+    Values.Free; // port: the original leaked it
   end;
 
   Result := caNone;
@@ -2495,7 +2542,7 @@ function CmdRename(Script : TObject; Params : array of TCmdParam) : TCmdAction;
 begin
   // CMD: rename <oldfile> <newfile>
 
-  if not (RenameFile(ResolvePath(Params[0].Value), ResolvePath(Params[1].Value))) then
+  if not (TWXFiles.RenameFile(Params[0].Value, Params[1].Value)) then // MoveFile semantics
     EScriptError.Create('Cannot rename file ''' + Params[0].Value + '''');
 
   Result := caNone;
@@ -2606,10 +2653,9 @@ begin
           // update existing item.
           TGlobalVarItem(TWXGlobalVars[Index]).Value := Params[I].Value;
           TGlobalVarItem(TWXGlobalVars[Index]).ArraySize := TVarParam(Params[I]).ArraySize;
-          TGlobalVarItem(TWXGlobalVars[Index]).ArrayData.Clear;
-          if TVarParam(Params[I]).ArrayData.Count > 0 then
-            for DataIndex := 0 to TVarParam(Params[I]).ArrayData.Count - 1 do
-              TGlobalVarItem(TWXGlobalVars[Index]).ArrayData.Add(TVarParam(Params[I]).ArrayData[DataIndex]);
+          // port: the stored elements are a deep copy (see CmdLoadGlobal); free the old copy
+          FreeVarElements(TGlobalVarItem(TWXGlobalVars[Index]).ArrayData);
+          CopyVarElements(TVarParam(Params[I]).ArrayData, TGlobalVarItem(TWXGlobalVars[Index]).ArrayData);
 
         end
         else
@@ -2618,9 +2664,8 @@ begin
           Item := TGlobalVarItem.Create(VarName, Params[I].Value);
           Item.ArraySize := TVarParam(Params[I]).ArraySize;
           Item.ArrayData.Clear;
-          if TVarParam(Params[I]).ArrayData.Count > 0 then
-            for DataIndex := 0 to TVarParam(Params[I]).ArrayData.Count - 1 do
-              Item.ArrayData.Add(TVarParam(Params[I]).ArrayData[DataIndex]);
+          // port: a deep copy of the elements (see CmdLoadGlobal)
+          CopyVarElements(TVarParam(Params[I]).ArrayData, Item.ArrayData);
 
 
             //        Item.ArrayData := TVarParam(Params[I]).ArrayData;

@@ -249,10 +249,14 @@ function NetPoll(TimeoutMs: Integer): Boolean;
 function NetHandleCount: Integer;
 // The eventer's pollable descriptor, for a main loop (GUI) that sleeps in its own wait call and
 // runs NetPoll(0) when this becomes readable instead of polling every millisecond: the epoll fd
-// on Linux, the kqueue fd on BSD/macOS. THandle(-1) where the select eventer is used (Windows,
-// or Linux without epoll): there is nothing to wait on, poll NetPoll(0) instead. The descriptor
-// stays the same for the life of the program. kqueue applies watch changes only inside NetPoll,
-// so the loop must also call NetPoll(0) after it dispatched any event, not only on readiness.
+// on Linux, the kqueue fd on BSD/macOS, and on Windows a WSA event object (WSAEventSelect on
+// every socket, reset by each NetPoll; wait on it with MsgWaitForMultipleObjects). The first call
+// on Windows enrols the sockets; headless programs never call it. THandle(-1) where the select
+// eventer is used elsewhere (Linux without epoll): poll NetPoll(0) instead. The descriptor stays
+// the same for the life of the program. kqueue applies watch changes only inside NetPoll, so the
+// loop must also call NetPoll(0) after it dispatched any event, not only on readiness. A socket
+// whose FD_READ the port holds back (a read handler that did not recv) does not wake the waiter,
+// as Winsock re-enables FD_READ only on recv.
 function NetWaitHandle: THandle;
 // Winsock inet_addr: 'a.b.c.d', 'a.b.c', 'a.b' or 'a', each part decimal, octal (0..) or hex
 // (0x..). TRUE with the address in host byte order. A name that parses is used as is: no
@@ -278,6 +282,15 @@ type
   TTWXSelectEventer = class(TLSelectEventer)
   protected
     procedure SetTimeout(const Value: Integer); override;
+{$IFDEF MSWINDOWS}
+  public
+    // NetWaitHandle on Windows: one WSA event that every registered socket signals
+    // (WSAEventSelect), reset before each select; 0 until NetWaitHandle is first called
+    WaitEvent: THandle;
+    procedure EnableWaitEvent;
+    function AddHandle(aHandle: TLHandle): Boolean; override;
+    function CallAction: Boolean; override;
+{$ENDIF}
   end;
 
 {$IFDEF BSD}
@@ -328,6 +341,49 @@ begin
     FTimeout.tv_usec := 0;
   end;
 end;
+
+{$IFDEF MSWINDOWS}
+procedure TTWXSelectEventer.EnableWaitEvent;
+var
+  H: TLHandle;
+begin
+  if (WaitEvent <> 0) then
+    Exit;
+  WaitEvent := SockWaitEventCreate;
+  if (WaitEvent = 0) then
+    Exit;
+  H := FRoot;
+  while Assigned(H) do
+  begin
+    if not H.Dispose then
+      SockWaitEventSelect(H.Handle, WaitEvent);
+    H := H.Next;
+  end;
+  // a condition that was already true when the sockets were enrolled may not signal again
+  SockWaitEventSet(WaitEvent);
+end;
+
+function TTWXSelectEventer.AddHandle(aHandle: TLHandle): Boolean;
+begin
+  Result := inherited AddHandle(aHandle);
+  if Result and (WaitEvent <> 0) then
+  begin
+    // WSAEventSelect also makes the socket non-blocking: every socket here already is. Readiness
+    // that predates the call (an accepted connection's first bytes) wakes the waiter once.
+    SockWaitEventSelect(aHandle.Handle, WaitEvent);
+    SockWaitEventSet(WaitEvent);
+  end;
+end;
+
+function TTWXSelectEventer.CallAction: Boolean;
+begin
+  // reset first: anything that arrives from here on sets it again; what arrived before is still
+  // seen by this select (level-triggered)
+  if (WaitEvent <> 0) then
+    SockWaitEventReset(WaitEvent);
+  Result := inherited CallAction;
+end;
+{$ENDIF}
 
 {$IFDEF BSD}
 procedure TTWXKQueueEventer.SetTimeout(const Value: Integer);
@@ -477,6 +533,11 @@ function TNetDispatcher.Poll(TimeoutMs: Integer): Boolean;
 begin
   if (Eventer = nil) or (Eventer.Count = 0) then
   begin
+{$IFDEF MSWINDOWS}
+    // no socket left: an event the last one signalled (FD_CLOSE) must not keep waking the waiter
+    if (Eventer <> nil) and (TTWXSelectEventer(Eventer).WaitEvent <> 0) then
+      SockWaitEventReset(TTWXSelectEventer(Eventer).WaitEvent);
+{$ENDIF}
     if (TimeoutMs > 0) then
       Sleep(TimeoutMs);
     Result := FALSE;
@@ -582,6 +643,13 @@ begin
 {$ELSEIF DEFINED(BSD)}
   if (E is TTWXKQueueEventer) then
     Result := TTWXKQueueEventer(E).FQueue;
+{$ELSEIF DEFINED(MSWINDOWS)}
+  if (E is TTWXSelectEventer) then
+  begin
+    TTWXSelectEventer(E).EnableWaitEvent;
+    if (TTWXSelectEventer(E).WaitEvent <> 0) then
+      Result := TTWXSelectEventer(E).WaitEvent;
+  end;
 {$ENDIF}
 end;
 

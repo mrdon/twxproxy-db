@@ -78,6 +78,8 @@ begin
 end;
 
 procedure FreeModules;
+var
+  I: Integer;
 begin
   FreeAndNil(TWXInterpreter);
   FreeAndNil(TWXGUI);
@@ -89,7 +91,12 @@ begin
   FreeAndNil(TWXBubble);
   FreeAndNil(TWXExtractor);
   FreeAndNil(PersistenceManager);
+  // as twxpd's FreeModulesAndGlobals: the global variables (and their array copies) are freed once
+  for I := 0 to TWXGlobalVars.Count - 1 do
+    TGlobalVarItem(TWXGlobalVars[I]).Free;
   FreeAndNil(TWXGlobalVars);
+  for I := 0 to TWXTimers.Count - 1 do
+    TTimerItem(TWXTimers[I]).Free;
   FreeAndNil(TWXTimers);
   SetCurrentDir(OldDir);
 end;

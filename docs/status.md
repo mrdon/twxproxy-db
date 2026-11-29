@@ -109,14 +109,19 @@ Stable failures (work in progress):
 
 ## Phase 4 evidence (2026-11-28)
 
-Not done. First stage only.
+Not done: no verifier run, no macOS build, owner sign-off on screenshots pending.
 
 | Item | State | Evidence |
 |---|---|---|
-| Forms converted | 5 forms | every component matches the original's definition apart from 6 allowlisted LCL substitutions (`tests/gui/check_forms.py`) |
-| Builds | linux Qt6 and GTK2, win64 | `make -f build-gui.mk all` |
-| Runs under Xvfb | Qt6, GTK2, win64 under Wine | Setup creates a database; banner, `$` menu and relay bytes and the settings file identical to `twxpd`; tray, History, About, License, script window open; clean exit |
-| Screenshots | reference and three builds | `test-results/phase4/compare.html` |
-| Known defects | open | clipped labels from font substitution on Linux; empty game list in Setup from the tray under Wine; about 20 ms added latency on Windows; License scroll position; core `Process` unit name clash worked around by a build shim |
-| Decisions | Qt6 on Linux; real version in About | owner, see `docs/decisions.md` |
-| T1-T7 with the GUI build, macOS, verifier | not started | |
+| Forms converted | 5 forms | every component matches the original's definition apart from allowlisted LCL differences (`tests/gui/check_forms.py`, 0 unexplained) |
+| Builds | linux Qt6 (the product), GTK2 (secondary), win64 | `make -f build-gui.mk all` |
+| Replay goldens through the GUI (T3/T5/T6) | 7 of 7 sessions byte-identical on Qt6 and on win64 under Wine | `make -f build-gui.mk test-replay-gui`, provisioned through the real Setup form (worker run) |
+| Settings goldens through the GUI (T4) | 9 of 9 rewritten byte-identically | `make -f build-gui.mk test-t4-gui` (worker run) |
+| GUI vs `twxpd` | banner, `$` menu, connect, relay and settings file identical | `test-results/phase4/gui-vs-twxpd.json` |
+| Clipped captions on Qt6 | 0 of 51 with the font chain (was 17) | `make -f build-gui.mk check-clipping`; falls back through Wine's MS Sans Serif clone, FreeSans, Liberation Sans and others |
+| Latency added per round trip | Qt6 0.17 ms, native Windows 0.35 ms (original on the same runner 0.45 ms) | worker measurements |
+| Native Windows screenshots | port and original, 23 shots each | CI run 46231691728 on branch `ci/gui-windows`; `test-results/phase4/compare.html` |
+| About box | shows `TWX Proxy v2.7.00a` | owner decision |
+| Known visible differences | open | Qt style details (tab height, rounded edits, menu row height, two bold edits drawn regular); native Windows menus are modern style where the original draws classic ones; mnemonic underlines hidden; welcome box is an LCL dialog |
+| Not ported | sound, update check, tray-icon picker off Windows | `docs/not-ported.md` |
+| T7 with the GUI, macOS/cocoa, verifier | not started | |

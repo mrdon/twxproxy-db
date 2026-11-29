@@ -1,0 +1,106 @@
+C0 start static 1-d array saved, source script ends
+C0 listGlobals n=1
+C0 [1] name=[$A] value=[top]
+C0 .
+C0 end
+C1 start loaded in a fresh script
+C1 $a=[top]
+C1 $a[1]=[a]
+C1 $a[2]=[b]
+C1 $a[3]=[c]
+C1 .
+C1 end
+C2 start static size is restored (index 4 out of range stops the script)
+C2 end
+C3 start modify the source after saving
+C3 source [1]=[changed]
+C3 $b[1]=[x]
+C3 $b[2]=[y]
+C3 .
+C3 end
+C4 start the global kept the saved values
+C4 $b[1]=[x]
+C4 $b[2]=[y]
+C4 .
+C4 end
+C5 start multi-dimensional static array
+C5 .
+C5 end
+C6 start multi-dimensional loaded
+C6 $m[1][1]=[m11]
+C6 $m[1][2]=[0]
+C6 $m[1][3]=[m13]
+C6 $m[2][1]=[0]
+C6 $m[2][2]=[m22]
+C6 $m[2][3]=[0]
+C6 .
+C6 end
+C7 start dynamic, sparse and nested elements
+C7 .
+C7 end
+C8 start dynamic loaded
+C8 $d=[dtop]
+C8 $d[7]=[seven]
+C8 $d[100]=[hundred]
+C8 $d[k]=[kay]
+C8 $d[7][2]=[nested]
+C8 $d[7][2][x]=[deeper]
+C8 $d[8]=[0]
+C8 .
+C8 end
+C9 start load into a variable that already has elements (they are replaced)
+C9 $d[7]=[seven]
+C9 $d[k]=[kay]
+C9 $d[old]=[0]
+C9 .
+C9 end
+C10 start load into a static array of another size
+C10 $b[1]=[x]
+C10 $b[2]=[y]
+C10 end
+C11 start scalar global into an array variable (value set, elements kept, as the original)
+C11S .
+C11 $s=[scal] [1]=[e1] [2]=[e2]
+C11 .
+C11 end
+C12 start array global into a scalar variable
+C12 $a=[top]
+C12 $a[1]=[a]
+C12 $a[3]=[c]
+C12 .
+C12 end
+C13 start two scripts hold copies at once
+C13B $a[1]=[a]
+C13B $a[1]=[second]
+C13B .
+C13 back: [1]=[first]
+C13 .
+C13 end
+C14 start re-save replaces the stored copy
+C14 listGlobals n=5
+C14 [1] name=[$A] value=[0]
+C14 [2] name=[$B] value=[0]
+C14 [3] name=[$M] value=[0]
+C14 [4] name=[$D] value=[dtop]
+C14 [5] name=[$S] value=[scal]
+C14 .
+C14 end
+C15 start loaded after the re-save
+C15 $a[1]=[only]
+C15 end
+C16 start save, load, re-save in a loop (copies freed)
+C16 $l[2][2]=[49]
+C16 .
+C16 end
+C17 start clearGlobals frees them; loadGlobal then keeps the variable
+C17 $a=[kept]
+C17 listGlobals n=0
+C17 .
+C17 end
+C18 start a variable the script indexes with constants has those elements when saved
+C18 $c=[cv]
+C18 $c[1]=[0]
+C18 $c[2]=[0]
+C18 .
+C18 end
+done

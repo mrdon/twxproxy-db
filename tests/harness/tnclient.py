@@ -46,6 +46,7 @@ class TelnetClient:
         self._plain_src = 0    # how much of self.received has been stripped into self.plain
         self._pending = b''    # incomplete telnet sequence carried between reads
         self.refuse_options = refuse_options
+        self.options_received: list[tuple[int, int]] = []   # (DO|DONT|WILL|WONT, option) in arrival order
         self.closed = False
         deadline = time.time() + connect_timeout
         while True:
@@ -110,6 +111,7 @@ class TelnetClient:
                     self._pending = data[i:]
                     return
                 opt = data[i + 2]
+                self.options_received.append((cmd, opt))
                 if self.refuse_options:
                     if cmd == DO:
                         self._send_raw(bytes([IAC, WONT, opt]))
@@ -191,6 +193,41 @@ class TelnetClient:
         self._update_plain()
         self._plain_pos = len(self.plain)
         return out
+
+    # -- connect-time negotiation -------------------------------------------
+    PROXY_AYT = 246                  # TWX Proxy sends IAC DO 246 when a terminal connects (TCP.pas, ClientConnect)
+    PROXY_AYT_WILLS = (3, 0, 1)      # ... and IAC WILL 3, WILL 0, WILL 1 once the terminal answered it (ProcessTelnet)
+
+    def settle_negotiation(self, timeout: float = 10.0, quiet: float = 2.0) -> str:
+        """Finish TWX Proxy's connect-time telnet exchange, so where its bytes land no longer depends on timing.
+
+        Reads (answering options as usual) until IAC WILL 3, WILL 0 and WILL 1 have all arrived after the
+        proxy's IAC DO 246 (our reply to the DO is sent by the read that parsed it). Without an IAC DO 246
+        (a server that does not negotiate like TWX Proxy, or refuse_options=False, so no reply goes out) it
+        stops after `quiet` seconds of silence instead. Never longer than `timeout`; never raises.
+
+        Read positions are not moved: everything that arrived stays unconsumed for the next expect*()/
+        read_idle(), and the bytes are in raw_received/raw_sent as always (a caller recording steps by slicing
+        those sees them in the step that called this). Returns a short description of the outcome.
+        """
+        deadline = time.time() + timeout
+        seen_ayt = False
+        while True:
+            ops = self.options_received
+            k = next((j for j, op in enumerate(ops) if op == (DO, self.PROXY_AYT)), None)
+            if k is not None:
+                seen_ayt = True
+                if self.refuse_options and all((WILL, o) in ops[k + 1:] for o in self.PROXY_AYT_WILLS):
+                    return 'negotiated: DO %d answered, WILL %s received' % (
+                        self.PROXY_AYT, '/'.join(map(str, self.PROXY_AYT_WILLS)))
+            left = deadline - time.time()
+            if left <= 0 or self.closed:
+                return '%s while waiting (DO %d %s)' % ('connection closed' if self.closed else 'timeout',
+                                                        self.PROXY_AYT, 'seen' if seen_ayt else 'not seen')
+            if seen_ayt and self.refuse_options:
+                self._pump(min(left, 1.0))
+            elif not self._pump(min(left, quiet)) and not self.closed:
+                return 'quiet for %.1fs without DO %d' % (quiet, self.PROXY_AYT)
 
     def close(self) -> None:
         self.closed = True

@@ -1,0 +1,15 @@
+m0 deaf=[0]
+m1 after setDeafClients deaf=[1]
+child1 start
+child1 deaf=[1]
+child2 runs and ends
+m2 after child2 ended (child1 and main still run) deaf=[1]
+child1 stopping
+m3 after child1 ended (only main runs) deaf=[1]
+m4 after setDeafClients 0 deaf=[0]
+m5 setDeafClients 1 deaf=[1]
+m6 setDeafClients x deaf=[1]
+m7 getInput returned [typed-while-deaf] deaf=1
+m7b deaf after getInput=[1]
+m8 getInput returned [typed-not-deaf]
+done

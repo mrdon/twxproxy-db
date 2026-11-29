@@ -1,0 +1,2 @@
+# byte-exact expectations (CRLF as the port writes them)
+port-defined/** -text

@@ -65,7 +65,8 @@ uses
   TWXEvents,
   TWXNet,
   TWXPlat,
-  TWXFiles;
+  TWXFiles,
+  TWXBrand;
 
 type
   TModuleClass = class of TTWXModule;
@@ -360,7 +361,7 @@ var
 begin
   ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
 
-  if not FileExists(ProgramDir + '\twxp.cfg') then
+  if not TWXFiles.FileExists(ProgramDir + '\twxp.cfg') then
   begin
     IniFile := TIniFile.Create(ResolveCreatePath(ProgramDir + '\twxp.cfg'));
 
@@ -514,7 +515,7 @@ begin
     // create new database
     SetCurrentDir(ResolvePath(ProgramDir));
     DB := 'data\' + S + '.xdb';
-    if FileExists(DB) then
+    if TWXFiles.FileExists(DB) then
       // the form asks "Replace existing file?"; headless never replaces
       MessageDlg(DB + #13 + 'This database already exists.' + #13 + 'Not replaced.', mtWarning, [mbOk], 0)
     else
@@ -700,6 +701,7 @@ end;
 
 procedure Usage;
 begin
+  WriteLn('twxpd: ' + ProductIdentity + ', headless');
   WriteLn('usage: twxpd [--dir DIR] [--db NAME [--create --server-host HOST [--server-port N]');
   WriteLn('             [--listen-port N] [--sectors N] [--use-login] [--login-name NAME]');
   WriteLn('             [--password PASS] [--game LETTER] [--login-script FILE]]]');
@@ -720,7 +722,7 @@ var
 begin
   if (ParamCount = 1) and (ParamStr(1) = '--version') then
   begin
-    WriteLn('twxpd (TWX Proxy ' + ProgramVersion + Chr(ReleaseNumber + 96) + ' port, headless)');
+    WriteLn('twxpd: ' + ProductIdentity + ', headless');
     Halt(0);
   end;
   if (ParamCount = 1) and (ParamStr(1) = '--selftest') then
@@ -746,7 +748,7 @@ begin
 
   // --db NAME: the database to open (the original's "NAME.xdb" argument)
   if (OptDB <> '') and (TWXGUI.DatabaseName = '') then
-    if FileExists('data\' + OptDB + '.xdb') or not OptCreate then
+    if TWXFiles.FileExists('data\' + OptDB + '.xdb') or not OptCreate then
       TWXGUI.DatabaseName := OptDB;
 
   if TWXGUI.DatabaseName <> '' then

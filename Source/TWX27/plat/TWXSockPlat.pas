@@ -15,6 +15,9 @@ WinSock units; this unit may).
   SockSetReuseAddr    SO_REUSEADDR on Unix only: a Winsock bind succeeds over TIME_WAIT
                       sockets, a Unix bind needs SO_REUSEADDR for that; on Windows the option
                       would allow port stealing, so it is not set there (as the original)
+  SockWaitEvent...    Windows only (NetWaitHandle): WSACreateEvent, WSAEventSelect of a socket
+                      for FD_READ/WRITE/ACCEPT/CONNECT/CLOSE, WSAResetEvent, WSASetEvent. 0 /
+                      no-ops elsewhere.
 }
 unit TWXSockPlat;
 
@@ -43,6 +46,10 @@ function SockSetNonBlocking(Sock: PtrInt): Boolean;
 procedure SockSetNoSigPipe(Sock: PtrInt);
 function SockSendFlags: Integer;
 procedure SockSetReuseAddr(Sock: PtrInt);
+function SockWaitEventCreate: THandle;
+procedure SockWaitEventSelect(Sock: PtrInt; Ev: THandle);
+procedure SockWaitEventReset(Ev: THandle);
+procedure SockWaitEventSet(Ev: THandle);
 
 implementation
 
@@ -55,6 +62,47 @@ uses
   termio,
 {$ENDIF}
   Sockets;
+
+{$IFDEF MSWINDOWS}
+function SockWaitEventCreate: THandle;
+begin
+  Result := THandle(WSACreateEvent); // WSA_INVALID_EVENT is NULL
+end;
+
+procedure SockWaitEventSelect(Sock: PtrInt; Ev: THandle);
+begin
+  // also makes the socket non-blocking (every socket of TWXNet already is)
+  WSAEventSelect(TSocket(Sock), WSAEVENT(Ev), FD_READ or FD_WRITE or FD_ACCEPT or FD_CONNECT or FD_CLOSE);
+end;
+
+procedure SockWaitEventReset(Ev: THandle);
+begin
+  WSAResetEvent(WSAEVENT(Ev));
+end;
+
+procedure SockWaitEventSet(Ev: THandle);
+begin
+  WSASetEvent(WSAEVENT(Ev));
+end;
+{$ELSE}
+function SockWaitEventCreate: THandle;
+begin
+  Result := 0;
+end;
+
+procedure SockWaitEventSelect(Sock: PtrInt; Ev: THandle);
+begin
+end;
+
+procedure SockWaitEventReset(Ev: THandle);
+begin
+end;
+
+procedure SockWaitEventSet(Ev: THandle);
+begin
+end;
+{$ENDIF}
+
 
 function SockBytesAvailable(Sock: PtrInt): Integer;
 var

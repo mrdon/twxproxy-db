@@ -1,0 +1,35 @@
+// Proof for the `trader` scenario: one full port-pair cycle by hand, the same game commands
+// 1_Trade / 2_WorldTrade send. Haggling and prices are random; only structure is checked.
+{
+  "sessions": [
+    {
+      "player": "Trader One",
+      "steps": [
+        {"title": "info screen", "send": "I",
+         "must": ["Credits\\s*:\\s*100,000", "LongRange Scan\\s*:\\s*Holographic", "Total Holds\\s*:\\s*75 - Empty=75", "Current Sector\\s*:\\s*124", "Turns left\\s*:\\s*Unlimited"]},
+        {"title": "walk to the pair: 938", "send": "M938\r", "must": ["Euripides Primus, Class 6 \\(BSS\\)"]},
+        {"title": "walk to the pair: 394", "send": "M394\r", "must": ["Betelgeuse, Class 3 \\(SBB\\)"]},
+        {"title": "dock at 394 (sells ore)", "send": "PT", "until": "How many holds of Fuel Ore do you want to buy \\[75\\]\\? ",
+         "must": ["Fuel Ore\\s+Selling", "Organics\\s+Buying", "Equipment\\s+Buying"]},
+        {"title": "buy 75 ore", "send": "75\r", "until": "Your offer \\[[\\d,]+\\] \\? ", "must": ["Agreed, 75 units"]},
+        {"title": "haggle: lowball offer (random reply)", "send": "100\r", "until": "(Your offer \\[[\\d,]+\\] \\? )|(\\] \\(\\?=Help\\)\\? : )"},
+        {"title": "accept the offered price", "send": "\r", "must": ["0 empty cargo holds"]},
+        {"title": "back to 938", "send": "M938\r", "must": ["Euripides Primus"]},
+        {"title": "dock at 938 (buys ore)", "send": "PT", "until": "How many holds of Fuel Ore do you want to sell \\[75\\]\\? ",
+         "must": ["Fuel Ore\\s+Buying", "Organics\\s+Selling", "Equipment\\s+Selling"]},
+        {"title": "sell 75 ore", "send": "75\r", "until": "Your offer \\[[\\d,]+\\] \\? ", "must": ["Agreed, 75 units"]},
+        {"title": "accept price, port offers organics", "send": "\r", "until": "How many holds of Organics do you want to buy",
+         "must": ["75 empty cargo holds"]},
+        {"title": "buy 75 organics", "send": "75\r", "until": "Your offer \\[[\\d,]+\\] \\? ", "must": ["Agreed, 75 units"]},
+        {"title": "accept price", "send": "\r", "until": "(How many holds of Equipment[^\\n]*\\? )|(\\] \\(\\?=Help\\)\\? : )"},
+        {"title": "carry the organics back to 394", "send": "M394\r", "must": ["Betelgeuse"]},
+        {"title": "dock at 394 (buys organics)", "send": "PT", "until": "How many holds of Organics do you want to sell \\[75\\]\\? ",
+         "must": ["Organics\\s+Buying"]},
+        {"title": "sell 75 organics", "send": "75\r", "until": "Your offer \\[[\\d,]+\\] \\? ", "must": ["Agreed, 75 units"]},
+        {"title": "accept price; the port offers ore again (next cycle)", "send": "\r", "until": "How many holds of Fuel Ore do you want to buy"},
+        {"title": "decline: leave the port", "send": "0\r", "must": ["Command"]},
+        {"title": "end state", "send": "I", "must": ["Credits\\s*:\\s*[\\d,]+", "Total Holds\\s*:\\s*75 - Empty=75"]}
+      ]
+    }
+  ]
+}

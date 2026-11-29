@@ -1,0 +1,121 @@
+C0 start clearGlobals, list
+C0 listGlobals n=0 v=0
+C0 .
+C0 end
+C1 start list when empty again
+C1 listGlobals n=0 v=0
+C1 .
+C1 end
+C2 start saveGlobal empty variable
+C2 saved
+C2 listGlobals n=1 v=1
+C2 [1] name=[$E] value=[]
+C2 .
+C2 end
+C3 start loadGlobal the empty global
+C3 e=[]
+C3 .
+C3 end
+C4 start saveGlobal never-assigned variable
+C4 saved
+C4 listGlobals n=2 v=2
+C4 [1] name=[$E] value=[]
+C4 [2] name=[$NV] value=[0]
+C4 .
+C4 end
+C5 start loadGlobal never-saved name keeps value
+C5 m=[keep]
+C5 .
+C5 end
+C6 start loadGlobal never-saved, unassigned
+C6 zz=[0]
+C6 .
+C6 end
+C7 start saveGlobal string
+C7 listGlobals n=3 v=3
+C7 [1] name=[$E] value=[]
+C7 [2] name=[$NV] value=[0]
+C7 [3] name=[$S] value=[hello world]
+C7 .
+C7 end
+C8 start loadGlobal string (fresh script)
+C8 s=[hello world]
+C8 .
+C8 end
+C9 start saveGlobal updates
+C9 listGlobals n=3 v=3
+C9 [1] name=[$E] value=[]
+C9 [2] name=[$NV] value=[0]
+C9 [3] name=[$S] value=[second]
+C9 .
+C9 end
+C10 start saveGlobal number var
+C10 nn=[12.50]
+C10 .
+C10 end
+C11 start saveGlobal array
+C11 listGlobals n=5 v=5
+C11 [1] name=[$E] value=[]
+C11 [2] name=[$NV] value=[0]
+C11 [3] name=[$S] value=[second]
+C11 [4] name=[$NN] value=[12.50]
+C11 [5] name=[$ARR] value=[0]
+C11 .
+C11 end
+C12 start saveGlobal array element
+C12 listGlobals n=6 v=6
+C12 [1] name=[$E] value=[]
+C12 [2] name=[$NV] value=[0]
+C12 [3] name=[$S] value=[second]
+C12 [4] name=[$NN] value=[12.50]
+C12 [5] name=[$ARR] value=[0]
+C12 [6] name=[1] value=[x]
+C12 .
+C12 end
+C13 start saveGlobal include-qualified name
+C13 listGlobals n=7 v=7
+C13 [1] name=[$E] value=[]
+C13 [2] name=[$NV] value=[0]
+C13 [3] name=[$S] value=[second]
+C13 [4] name=[$NN] value=[12.50]
+C13 [5] name=[$ARR] value=[0]
+C13 [6] name=[1] value=[x]
+C13 [7] name=[NAME] value=[q]
+C13 .
+C13 end
+C14 start loadGlobal include-qualified name
+C14 v=[0]
+C14 .
+C14 end
+C15 start loadGlobal unqualified after qualified save
+C15 v=[0]
+C15 .
+C15 end
+C16 start case of names
+C16 v=[up]
+C16 .
+C16 end
+C17 start saveGlobal a long value
+C17 len=300
+C17 .
+C17 end
+C18 start saveGlobal value with CR
+C18 len=3
+C18 .
+C18 end
+C19 start clearGlobals then loadGlobal
+C19 s=[after]
+C19 .
+C19 end
+C20 start clearGlobals twice
+C20 ok
+C20 .
+C20 end
+C21 start save many then list order
+C21 listGlobals n=3 v=3
+C21 [1] name=[$G3] value=[c]
+C21 [2] name=[$G1] value=[a]
+C21 [3] name=[$G2] value=[b]
+C21 .
+C21 end
+done

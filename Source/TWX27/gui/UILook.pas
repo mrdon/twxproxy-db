@@ -310,9 +310,9 @@ var
 {$ENDIF}
 begin
   UIFontFace;
-{$IFNDEF LCLwin32}
+  // the original's message boxes have no glyphs on their buttons (also on Windows, where the LCL
+  // would draw its own)
   Application.ShowButtonGlyphs := sbgNever;
-{$ENDIF}
 {$IFDEF LCLqt6}
   if (PickedFace <> '') then
     W := WideString(PickedFace)

@@ -42,7 +42,7 @@ QUIET = 6.0        # seconds without output that count as "the script has settle
 # ---------------------------------------------------------------------------
 def stage_menus(s: L.Session):
     c = s.c
-    s.run('banner', lambda: c.expect_plain(L.BANNER_END, 30))
+    s.run('banner', banner, s)
     s.run('menu_open', L.menu_open, c)
     mains = s.run('main_?', lambda: s.send_expect('?', rb'Main> '))
     keys = L.help_keys(mains or '')
@@ -78,6 +78,14 @@ def stage_menus(s: L.Session):
             s.run('script_kill_none', _script_kill_none, c)
         s.run('%s_leave' % name, lambda: s.send_expect('q', rb'Main> '))
     s.run('menu_close', L.menu_close_offline, c, 1)
+
+
+def banner(s: L.Session):
+    """Connect output up to the banner end, including the whole telnet exchange (IAC DO 246, our reply, the
+    proxy's WILL 3/0/1 after it): the proxy sends the banner before it reads our reply, so the WILLs always
+    belong to this step, on both sides, instead of to whichever step happens to read next."""
+    s.note(negotiation=s.c.settle_negotiation())
+    return s.c.expect_plain(L.BANNER_END, 30)
 
 
 def _density(c):
@@ -505,6 +513,8 @@ def main():
     stages = a.only.split(',') if a.only else ALL_STAGES
     s = L.Session(host, port, out)
     s.connect()
+    if stages[0] != 'menus':         # the banner step settles the negotiation; otherwise do it as its own step
+        s.run('telnet_negotiation', lambda: s.note(negotiation=s.c.settle_negotiation()))
     try:
         for name in stages:
             t0 = time.time()

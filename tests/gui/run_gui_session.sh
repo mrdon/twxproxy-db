@@ -1,7 +1,7 @@
 #!/bin/bash
 # run_gui_session.sh WS [EXIT] [SHOTS] : host side of tests/gui/gui_session.sh
-#   WS    gtk2 | qt6           (binary out/bin/linux-x86_64/twxproxy-WS, built by build-gui.mk)
-#         win32                (out/bin/win64/twxproxy.exe under Wine, image twx/wine-base)
+#   WS    gtk2 | qt6           (binary out/bin/linux-x86_64/twxp-WS, built by build-gui.mk)
+#         win32                (out/bin/win64/twxp.exe under Wine, image twx/wine-base)
 #   EXIT  tray | menu          (default tray)
 #   SHOTS 1 | 0                (default 1)
 # Output: test-results/phase4/<WS>/ (screenshots) and test-results/phase4/runs/<WS>-<EXIT>/ (the
@@ -10,8 +10,8 @@
 set -eu
 cd "$(dirname "$0")/../.."
 WS=${1:?gtk2|qt6}; EXIT=${2:-tray}; SHOTS=${3:-1}
-IMAGE=twxg/gui-test; BIN=out/bin/linux-x86_64/twxproxy-$WS
-if [ "$WS" = win32 ]; then IMAGE=twx/wine-base; BIN=out/bin/win64/twxproxy.exe
+IMAGE=twxg/gui-test; BIN=out/bin/linux-x86_64/twxp-$WS
+if [ "$WS" = win32 ]; then IMAGE=twx/wine-base; BIN=out/bin/win64/twxp.exe
 else docker image inspect twxg/gui-test >/dev/null 2>&1 || docker build -t twxg/gui-test tests/gui/docker; fi
 RUN=test-results/phase4/runs/$WS-$EXIT
 rm -rf "$RUN"; mkdir -p "$RUN"

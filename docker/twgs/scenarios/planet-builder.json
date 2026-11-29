@@ -1,0 +1,23 @@
+// planet-builder: planet scripts (2_MassColonise, 2_MassUpgrade, 2_Col, 2_Build, 1_Colonise-style, pro_ecolonizer5,
+// 1_MoveCol, Mombot colo/pimp/furb, planet trade).
+// Sector 185 (port #154 class 3 SBB, SELLS fuel ore) is 3 hops from Terra (1 -> 2 -> 10 -> 185), outside FedSpace.
+// The player's planet "Boss Citadel" is in 185 with a level 3 citadel, colonists, stock and a treasury;
+// 200 of his fighters guard the sector. Ship: 75 empty holds, Type 1 TransWarp, holo scanner, planet scanner.
+// Alignment 1500 (MassColonise needs 1000+). The player starts in orbit; `L` lands (script.html: run from the surface).
+{
+  "name": "planet-builder",
+  "extends": "common.json",
+  "players": [
+    {
+      "name": "Planet Boss", "password": "planpw", "ship_name": "Colony Ship", "planet_name": "Boss Citadel",
+      "user": {"sector": 185, "credits": 500000, "experience": 1000, "alignment": 1500},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 1000, "shields": 200, "scanner": "holo", "planet_scanner": true,
+               "transwarp": "type1", "genesis": 3, "etherprobes": 5},
+      "planet": {"class": 0, "sector": 185, "defense": 3, "colonists_ore": 100, "colonists_org": 100, "colonists_equ": 100,
+                 "ore": 5000, "organics": 5000, "equipment": 5000, "fighters": 10000, "treasury": 250000}
+    }
+  ],
+  "sectors": [
+    {"sector": 185, "fighters": 200, "fighter_owner": "player:Planet Boss"}
+  ]
+}

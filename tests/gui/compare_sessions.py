@@ -39,9 +39,23 @@ def compare(base, run):
             res["steps"][label] = "missing"
         elif a == b:
             res["steps"][label] = "identical (%d bytes)" % len(a)
+        elif a.replace(b"ECHO:", b"") == b.replace(b"ECHO:", b""):
+            # fake_server.py prefixes every chunk it receives with ECHO:, so the number of prefixes
+            # is how the server's recv() split the proxy's writes (timing of the two processes);
+            # the bytes themselves are compared below through the server's own log
+            res["steps"][label] = "identical apart from the number of ECHO: chunk prefixes (%d vs %d bytes)" % (len(a), len(b))
         else:
             i = first_diff(a, b)
             res["steps"][label] = "DIFFERENT at byte %d: headless %r / gui %r" % (i, a[max(0, i - 20):i + 40], b[max(0, i - 20):i + 40])
+    # everything the proxy sent to the game server, byte for byte (independent of recv() chunking)
+    a = rd(os.path.join(base, "server-received.bin"))
+    b = rd(os.path.join(run, "server-received.bin"))
+    if a is None or b is None:
+        res["to-server"] = "missing"
+    elif a == b:
+        res["to-server"] = "identical (%d bytes)" % len(a)
+    else:
+        res["to-server"] = "DIFFERENT at byte %d (%d vs %d bytes)" % (first_diff(a, b), len(a), len(b))
     a = rd(os.path.join(base, "TWX2401.dat"))
     b = rd(os.path.join(run, "TWX2401.dat"))
     if a is None or b is None:

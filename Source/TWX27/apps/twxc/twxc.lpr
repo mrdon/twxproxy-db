@@ -28,6 +28,7 @@ program
 
 uses
   Core,
+  TWXBrand,
   SysUtils,
   ScriptCmp,
   ScriptRef;
@@ -54,12 +55,19 @@ begin
   // console text is raw bytes, as in the ANSI original: never transcode it
   SetTextCodePage(Output, DefaultSystemCodePage);
 
+  if (ParamCount = 1) and (ParamStr(1) = '--version') then
+  begin
+    WriteLn('TWXC: ' + ProductIdentity);
+    Exit;
+  end;
+
   if (ParamCount = 0) then
   begin
-    // display program description
+    // display program description (the port's own name: owner decision 2026-11-29)
 
-    WriteLn('TWXC - TWX Proxy command line script compilation utility v' + ProgramVersion);
-    WriteLn('       (c) Remco Mulder ("Xide") 2002-2004');
+    WriteLn('TWXC - ' + ProductName + ' command line script compilation utility');
+    WriteLn('       ' + ProductIdentity);
+    WriteLn('       based on TWX Proxy v' + ProgramVersion + ', (c) Remco Mulder ("Xide") 2002-2004');
     WriteLn;
     WriteLn('Usage: TWXC script [descfile]');
     WriteLn;

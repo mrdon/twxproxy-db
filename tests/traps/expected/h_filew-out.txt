@@ -1,0 +1,7 @@
+C0 start write into a missing directory
+C0 e=1
+C0 .
+C0 end
+C1 start write to a directory name
+C1 end
+done

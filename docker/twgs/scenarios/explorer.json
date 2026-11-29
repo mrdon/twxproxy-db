@@ -1,0 +1,17 @@
+// explorer: mapping/scouting (pro_ZTM4, 1_ZTM, 1_Scout, ls_ ZTM/scout scripts, density/holo scanning,
+// Mombot ztm/find, ether probes). Unlike the other scenarios this game is turn-LIMITED (65,520/day, player starts
+// with 65,520) so turn parsing is exercised. Start: sector 5 (FedSpace, next to Sol).
+{
+  "name": "explorer",
+  "extends": "common.json",
+  "general": {"turns_per_day": 65520},
+  "players": [
+    {
+      "name": "Scout One", "password": "scoutpw", "ship_name": "Pathfinder", "planet_name": "Scout Home",
+      "user": {"sector": 5, "credits": 50000, "turns": 65520, "experience": 100, "alignment": 50},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 200, "shields": 100, "scanner": "holo", "planet_scanner": true,
+               "etherprobes": 25, "genesis": 5, "beacons": 25, "armid_mines": 20, "limpet_mines": 10},
+      "planet": {"class": 0, "sector": 9, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    }
+  ]
+}

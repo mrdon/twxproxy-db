@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Static lint for Source/TWX27/core/**/*.pas and plat/**/*.pas (CLAUDE.md rules 5 and 7).  Stdlib only.
+"""Static lint for Source/TWX27/core/**/*.pas, plat/**/*.pas and the headless programs apps/{twxpd,twxc,twxdump}
+(CLAUDE.md rules 5 and 7; apps are linted like core: APP_DIRS).  Stdlib only.
 
     python3 tests/lint/lint_core.py [--src-root Source/TWX27] [--json] [--baseline FILE | --write-baseline FILE]
 
@@ -74,9 +75,10 @@ RAW_FILE_APIS = ["AssignFile", "Assign", "Reset", "Rewrite", "Append", "Erase", 
                  "GetCurrentDir", "SetCurrentDir", "GetDir", "ChDir", "MkDir", "RmDir", "DiskFree", "DiskSize",
                  "fpOpen", "fpStat", "fpLStat", "fpAccess", "fpUnlink", "fpRename", "fpMkdir", "fpRmdir",
                  "fpChmod", "fpChown", "fpUtime", "fpReadLink", "fpSymlink", "fpLink", "fpOpenDir", "fpChdir",
-                 "fpGetCwd"]
+                 "fpGetCwd", "FSearch", "CopyFile", "MoveFile"]
 # index of the argument(s) that carry a path (default [0]); [] = depends on the working directory only
 PATH_ARGS = {"AssignFile": [1], "Assign": [1], "Rename": [1], "RenameFile": [0, 1], "fpRename": [0, 1],
+             "CopyFile": [0, 1], "MoveFile": [0, 1],
              "fpSymlink": [0, 1], "fpLink": [0, 1], "GetCurrentDir": [], "GetDir": [], "DiskFree": [],
              "DiskSize": [], "fpGetCwd": [], "GetTempFileName": [], "Erase": []}
 WRAPPERS = ["ResolvePath", "ResolveCreatePath"]
@@ -84,9 +86,13 @@ CASTS = ["PChar", "PAnsiChar", "String", "AnsiString", "UnicodeString", "UTF8Str
 FILE_UNITS = ["core/TWXFiles.pas"]     # relative to --src-root, the only units allowed raw file access
 PROJECT_DIRS = ["core", "gui", "apps", "plat"]
 LINT_DIRS = ["core", "plat"]                      # core: rules A B C; plat: rule A only (see docstring)
+# the headless programs (rules A B C like core, kind 'app'; their .lpr files too). Not apps/twxproxy (the
+# LCL GUI program) and not gui/. Exceptions are `lint:file-ok <reason>` markers in the source (listed in
+# the summary output), e.g. twxpd's program directory = the working directory.
+APP_DIRS = ["apps/twxpd", "apps/twxc", "apps/twxdump"]
 FILE_FAMILY = {"Reset", "Rewrite", "Append", "Erase"}   # operate on a file variable assigned elsewhere
 METHOD_ONLY = {"LoadFromFile", "SaveToFile"}      # always `obj.X(`
-BARE_OK_QUALIFIERS = {"sysutils", "system", "classes"}
+BARE_OK_QUALIFIERS = {"sysutils", "system", "classes", "dos", "windows", "baseunix", "unix"}
 MARKER = re.compile(r"lint:file-ok\s+\S")
 DECL_WORDS = {"function", "procedure", "constructor", "destructor", "operator"}
 
@@ -328,7 +334,9 @@ def is_wrapped(arg):
 
 
 def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_include=False):
-    """kind: 'core' (rules A, B, C) or 'plat' (rule A with the OS-unit exception)."""
+    """kind: 'core' (rules A, B, C), 'app' (the headless programs: as core) or 'plat' (rule A with the
+    OS-unit exception)."""
+    core_like = kind in ("core", "app")
     with open(path, "rb") as fh:
         text = fh.read().decode("latin-1")
     s = Src(text)
@@ -345,7 +353,7 @@ def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_incl
             markers.append(dict(file=rel, line=ln, reason=mk.group(1)))
     if not is_include:
         h = unit_header(s)
-        if h and kind == "core" and h[0] != base:
+        if h and core_like and h[0] != base:
             add("B", h[1], h[0], "unit header `%s` does not match file name `%s` case-exactly" % (h[0], base))
     for name, ipath, off, sec in parse_uses(s):
         bare = strip_scope(name)
@@ -357,9 +365,9 @@ def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_incl
                 continue        # documented plat/ exception: OS unit behind a Windows conditional
             add("A", off, bare, "forbidden unit `%s` in %s uses (%s)" % (name, sec,
                 "the LCL must stay out of core" if is_lcl else
-                "OS units belong in plat/ behind {$IFDEF MSWINDOWS}" if kind == "core" else
+                "OS units belong in plat/ behind {$IFDEF MSWINDOWS}" if core_like else
                 "OS unit outside a Windows conditional in plat/"))
-        if kind != "core":
+        if not core_like:
             continue
         actual = units.get(name.lower())
         if actual and name not in actual:
@@ -370,7 +378,7 @@ def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_incl
             if act and fb not in act:
                 add("B", off, ipath, "`in '%s'` but the file is `%s.pas`" % (ipath, sorted(act)[0]))
     # follow include files (rules A and C apply to their content, attributed to the include file)
-    if kind == "core":
+    if core_like:
         for off, d in s.directives:
             mt = INCLUDE_DIRECTIVE.match(d)
             if not mt:
@@ -380,7 +388,7 @@ def lint_text(path, rel, src_root, units, findings, markers, kind, seen, is_incl
                 seen.add(inc)
                 lint_text(inc, os.path.relpath(inc, src_root).replace(os.sep, "/"), src_root, units, findings,
                           markers, kind, seen, is_include=True)
-    if kind != "core" or rel in FILE_UNITS:
+    if not core_like or rel in FILE_UNITS:
         return
     m = s.masked
     assigned = set()
@@ -444,12 +452,13 @@ def run(src_root, with_markers=False):
     units = project_units(src_root)
     findings, markers, seen = [], [], set()
     files = []
-    for d in LINT_DIRS:
+    for d in LINT_DIRS + APP_DIRS:
+        kind = "app" if d in APP_DIRS else d
         for dp, ds, fs in os.walk(os.path.join(src_root, d)):
             ds.sort()
             for f in sorted(fs):
-                if f.lower().endswith((".pas", ".pp")):
-                    files.append((os.path.join(dp, f), d))
+                if f.lower().endswith((".pas", ".pp") + ((".lpr",) if kind == "app" else ())):
+                    files.append((os.path.join(dp, f), kind))
     for p, kind in files:
         lint_text(p, os.path.relpath(p, src_root).replace(os.sep, "/"), src_root, units, findings, markers, kind, seen)
     findings.sort(key=lambda f: (f["rule"], f["file"], f["line"]))

@@ -1,0 +1,28 @@
+// bot-base: Mombot and Zedbot (startup, ztm, cim, status, wppt, saveme/call ...) plus anything that needs a corp.
+// Corp 1 "Bot Corp" (CEO Botmaster, password botcorp) with two members, both in sector 543 (deep space, 1 hop
+// from 938, 3 hops from Sol via 938 -> 7 -> 1; 938 is the port of the `trader` pair). Botmaster owns a level 3
+// citadel planet in 543. Wingman (second corp member) lets saveme/call/corp-transport be exercised.
+{
+  "name": "bot-base",
+  "extends": "common.json",
+  "corps": [
+    {"number": 1, "name": "Bot Corp", "ceo": "Botmaster", "password": "botcorp"}
+  ],
+  "players": [
+    {
+      "name": "Botmaster", "password": "botpw", "ship_name": "Bot Flagship", "planet_name": "Bot Citadel",
+      "user": {"sector": 543, "credits": 1000000, "experience": 1000, "alignment": 1000},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 2000, "shields": 400, "scanner": "holo", "planet_scanner": true,
+               "transwarp": "type2", "etherprobes": 25, "genesis": 5, "beacons": 25, "armid_mines": 20,
+               "limpet_mines": 10},
+      "planet": {"class": 0, "sector": 543, "defense": 5, "colonists_ore": 100, "colonists_org": 100, "colonists_equ": 100,
+                 "ore": 5000, "organics": 5000, "equipment": 5000, "fighters": 10000, "treasury": 250000}
+    },
+    {
+      "name": "Wingman", "password": "wingpw", "ship_name": "Bot Escort", "planet_name": "Wing Home",
+      "user": {"sector": 543, "credits": 200000, "experience": 500, "alignment": 500, "corp": 1},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 1000, "shields": 200, "scanner": "holo", "etherprobes": 10},
+      "planet": {"class": 0, "sector": 626, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    }
+  ]
+}

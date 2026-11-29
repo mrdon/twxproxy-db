@@ -1,0 +1,30 @@
+// Proof for `bot-base`: two corp members in one sector, a level 4 citadel planet, corp menu.
+{
+  "sessions": [
+    {
+      "player": "Botmaster",
+      "steps": [
+        {"title": "info screen", "send": "I",
+         "must": ["Credits\\s*:\\s*1,000,000", "Alignment=1,000", "Ether Probes\\s*:\\s*25", "\\(Type 2 Jump\\)", "Planet Scanner\\s*:\\s*Yes", "Limpet Mines T2: 10", "Current Sector\\s*:\\s*543"]},
+        {"title": "sector: planet and the other corp member ([1] = corp number)", "send": "D",
+         "must": ["Planets : \\(M\\) Bot Citadel", "Wingman \\[1\\], w/ 1,000 ftrs"]},
+        {"title": "land", "send": "L", "until": "Land on which planet", "must": ["Bot Citadel\\s+Level 4"]},
+        {"title": "planet 3", "send": "3\r", "until": "Planet command \\(\\?=help\\) \\[\\w\\] ",
+         "must": ["Planet has a level 4 Citadel, treasury contains [\\d,]+ credits", "TransWarp power = 12 hops"]},
+        {"title": "lift off", "send": "Q", "must": ["Blasting off from Bot Citadel"]},
+        {"title": "corp menu", "send": "T", "until": "Corporate command \\[TL=[^\\]]*\\]:\\[543\\] \\(\\?=Help\\)\\? ", "must": ["Corp Menu"]},
+        {"title": "leave corp menu", "send": "Q", "until": "\\[543\\] \\(\\?=Help\\)\\? : "}
+      ]
+    },
+    {
+      "player": "Wingman",
+      "steps": [
+        {"title": "info screen", "send": "I", "must": ["Credits\\s*:\\s*200,000", "Current Sector\\s*:\\s*543", "Ether Probes\\s*:\\s*10"]},
+        {"title": "sector: the corp CEO is [1] too", "send": "D", "must": ["Botmaster \\[1\\], w/ 2,000 ftrs", "Bot Citadel"]},
+        {"title": "corp menu: planet scan", "send": "T", "until": "Corporate command \\[TL=[^\\]]*\\]:\\[543\\] \\(\\?=Help\\)\\? ", "must": ["Corp Menu"]},
+        {"title": "corporate planet scan", "send": "L", "until": "Corporate command \\[TL=[^\\]]*\\]:\\[543\\] \\(\\?=Help\\)\\? ", "must": ["Corporate Planet Scan"]},
+        {"title": "leave corp menu", "send": "Q", "until": "\\[543\\] \\(\\?=Help\\)\\? : "}
+      ]
+    }
+  ]
+}

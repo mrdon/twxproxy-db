@@ -12,5 +12,13 @@
     "data_sha256": "541352f03dbf30bd145e567e1c592963fdc6da25b051542bd38f6e429eaacc99"
    }
   }
+ },
+ "extra_policies": {
+  "expected-split64-gap5": {
+   "policy": "split:64",
+   "gap_ms": 5,
+   "created": "2026-11-29",
+   "runs_identical": 5
+  }
  }
 }

@@ -7,7 +7,7 @@ Every form keeps the ORIGINAL geometry (tests/gui/check_forms.py), but the origi
 MS Sans Serif 8 pt, does not exist on Linux; gui/UILook.pas picks a replacement at run time.
 This check measures every caption with the real widgetset and fails if one does not fit.
 
-1. Runs the test build out/bin/linux-x86_64/twxproxy-qt6-layoutcheck (build-gui.mk layoutcheck;
+1. Runs the test build out/bin/linux-x86_64/twxp-qt6-layoutcheck (build-gui.mk layoutcheck;
    gui/LayoutCheck.pas) under Xvfb in the twxg/gui-test image, once per scenario:
      chain          the run-time choice with the image's full font set   <- the gate
      chain-nowine   the same with Wine's font files hidden (no fonts-wine)
@@ -45,7 +45,7 @@ CANDIDATES = ["none", "wine", "Liberation Sans", "Arimo", "DejaVu Sans Condensed
               "FreeSans", "Nimbus Sans", "DejaVu Sans"]
 SCENARIOS = ["chain", "chain-nowine", "chain-minimal", "chain-bare"] + CANDIDATES
 GATE = "chain"
-BIN = "out/bin/linux-x86_64/twxproxy-qt6-layoutcheck"
+BIN = "out/bin/linux-x86_64/twxp-qt6-layoutcheck"
 # memos whose text is a paragraph that wraps in the original as well
 WRAPPING_MEMOS = {("FormLicense", "memLicense")}
 
@@ -63,8 +63,8 @@ EOF
 run() { # run NAME [env...]
   local n=$1; shift
   rm -rf /tmp/prog; mkdir -p /tmp/prog/data /tmp/prog/scripts
-  cp /work/@BIN@ /tmp/prog/twxproxy
-  ( cd /tmp/prog && env "$@" TWXP_LAYOUT_OUT="/work/@OUT@/raw/$n.jsonl" timeout 60 ./twxproxy \
+  cp /work/@BIN@ /tmp/prog/twxp
+  ( cd /tmp/prog && env "$@" TWXP_LAYOUT_OUT="/work/@OUT@/raw/$n.jsonl" timeout 60 ./twxp \
       >"/work/@OUT@/raw/$n.log" 2>&1 )
   echo "$n rc=$?"
 }
@@ -165,12 +165,25 @@ def room_left(comps, c):
     return edge
 
 
+# Labels the port adds in code (not in the original .dfm): (form, name) -> width, height. Wrapped
+# text must fit the height (the About box build line, gui/FormAbout.pas: 186 x 39).
+PORT_LABELS = {("FormAbout", "lbBuild"): (186, 39)}
+
+
 def analyse(forms, rows):
     """-> list of clipped items {form, name, class, text, need, room}"""
     clipped = []
     checked = 0
     for r in rows:
         if r.get("meta"):
+            continue
+        pl = PORT_LABELS.get((r["form"], r["name"]))
+        if pl and r.get("text"):
+            checked += 1
+            need = -(-r["text_w"] // pl[0]) * r["text_h"]
+            if need > pl[1]:
+                clipped.append({"form": r["form"], "name": r["name"], "class": "TLabel",
+                                "text": r["text"], "need": need, "room": pl[1], "font": r.get("font")})
             continue
         comps = {c["name"]: c for c in forms[r["form"]]}
         c = comps.get(r["name"])

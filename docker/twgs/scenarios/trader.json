@@ -1,0 +1,24 @@
+// trader: port-pair trading (1_Trade, 1_PortFast, 2_WorldTrade, EP Haggle, Mombot wppt).
+// Universe is fixed (seed 2002, 1000 sectors). Start: sector 124 (deep space, dead end next to 938).
+// Pair: sector 938 (port #313 class 6 BSS, "Euripides Primus") <-> sector 394 (port #183 class 3 SBB,
+// "Betelgeuse"); 124 -> 938 -> 394 is a 2-hop walk (Sol is 3 hops away via 938 -> 7 -> 1). 394 sells ore; 938 buys ore and sells organics/equipment;
+// 394 buys organics/equipment.
+{
+  "name": "trader",
+  "extends": "common.json",
+  "players": [
+    {
+      "name": "Trader One", "password": "tradepw", "ship_name": "Hauler One", "planet_name": "Trader Home",
+      "user": {"sector": 124, "credits": 100000, "experience": 200, "alignment": 100},
+      "ship": {"class": [1, 17], "holds": 75, "fighters": 500, "shields": 100, "scanner": "holo", "etherprobes": 5},
+      "planet": {"class": 0, "sector": 9, "colonists_ore": 20, "colonists_org": 20, "colonists_equ": 20}
+    }
+  ],
+  "ports": [
+    // Round stock numbers on the SELLING side so port-limited behaviour is reproducible, and to exercise the port
+    // editor with an in-game check (the port screen after walking there). For a product the port BUYS, TEDIT's
+    // number is the stock on hand and the game shows capacity minus that as demand, so those are left alone.
+    {"sector": 938, "org": 1000, "equ": 1000, "game_check": {"player": "Trader One", "moves": [938]}},
+    {"sector": 394, "ore": 1500, "game_check": {"player": "Trader One", "moves": [938, 394]}}
+  ]
+}

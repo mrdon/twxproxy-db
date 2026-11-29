@@ -1,0 +1,214 @@
+c0 p0 [1] [1] eq=1 ne=0 op=E
+c1 p2 [1] [1] eq=1 ne=0 op=E
+c2 p18 [1] [1] eq=1 ne=0 op=E
+c3 p0 [1] [1.0] eq=0 ne=0 op=
+c4 p2 [1] [1.0] eq=1 ne=0 op=E
+c5 p18 [1] [1.0] eq=1 ne=0 op=E
+c6 p0 [1.0] [1] eq=0 ne=0 op=
+c7 p2 [1.0] [1] eq=1 ne=0 op=E
+c8 p18 [1.0] [1] eq=1 ne=0 op=E
+c9 p0 [01] [1] eq=0 ne=0 op=
+c10 p2 [01] [1] eq=1 ne=0 op=E
+c11 p18 [01] [1] eq=1 ne=0 op=E
+c12 p0 [001] [1] eq=0 ne=0 op=
+c13 p2 [001] [1] eq=1 ne=0 op=E
+c14 p18 [001] [1] eq=1 ne=0 op=E
+c15 p0 [1] [01] eq=0 ne=0 op=
+c16 p2 [1] [01] eq=1 ne=0 op=E
+c17 p18 [1] [01] eq=1 ne=0 op=E
+c18 p0 [ 1] [1] eq=0 ne=0 op=
+c19 p2 [ 1] [1] eq=1 ne=0 op=E
+c20 p18 [ 1] [1] eq=1 ne=0 op=E
+c21 p0 [1] [ 1] eq=0 ne=0 op=
+c22 p2 [1] [ 1] eq=1 ne=0 op=E
+c23 p18 [1] [ 1] eq=1 ne=0 op=E
+c24 p0 [1 ] [1] eq=0 ne=0 op=
+c25 p2 [1 ] [1] eq=1 ne=0 op=E
+c26 p18 [1 ] [1] eq=1 ne=0 op=E
+c27 p0 [+1] [1] eq=0 ne=0 op=
+c28 p2 [+1] [1] eq=1 ne=0 op=E
+c29 p18 [+1] [1] eq=1 ne=0 op=E
+c30 p0 [-1] [1] eq=0 ne=1 op=N
+c31 p2 [-1] [1] eq=0 ne=1 op=N
+c32 p18 [-1] [1] eq=0 ne=1 op=N
+c33 p0 [-1] [-1] eq=1 ne=0 op=E
+c34 p2 [-1] [-1] eq=1 ne=0 op=E
+c35 p18 [-1] [-1] eq=1 ne=0 op=E
+c36 p0 [-0] [0] eq=0 ne=0 op=
+c37 p2 [-0] [0] eq=1 ne=0 op=E
+c38 p18 [-0] [0] eq=1 ne=0 op=E
+c39 p0 [+0] [0] eq=0 ne=0 op=
+c40 p2 [+0] [0] eq=1 ne=0 op=E
+c41 p18 [+0] [0] eq=1 ne=0 op=E
+c42 p0 [0] [0.0] eq=0 ne=0 op=
+c43 p2 [0] [0.0] eq=1 ne=0 op=E
+c44 p18 [0] [0.0] eq=1 ne=0 op=E
+c45 p0 [0.0] [0.00] eq=0 ne=0 op=
+c46 p2 [0.0] [0.00] eq=1 ne=0 op=E
+c47 p18 [0.0] [0.00] eq=1 ne=0 op=E
+c48 p0 [] [0] eq=0 ne=1 op=N
+c49 p2 [] [0] eq=0 ne=1 op=N
+c50 p18 [] [0] eq=0 ne=1 op=N
+c51 p0 [0] [] eq=0 ne=1 op=N
+c52 p2 [0] [] eq=0 ne=1 op=N
+c53 p18 [0] [] eq=0 ne=1 op=N
+c54 p0 [] [] eq=1 ne=0 op=E
+c55 p2 [] [] eq=1 ne=0 op=E
+c56 p18 [] [] eq=1 ne=0 op=E
+c57 p0 [ ] [] eq=0 ne=1 op=N
+c58 p2 [ ] [] eq=0 ne=1 op=N
+c59 p18 [ ] [] eq=0 ne=1 op=N
+c60 p0 [abc] [abc] eq=1 ne=0 op=E
+c61 p2 [abc] [abc] eq=1 ne=0 op=E
+c62 p18 [abc] [abc] eq=1 ne=0 op=E
+c63 p0 [abc] [ABC] eq=0 ne=1 op=N
+c64 p2 [abc] [ABC] eq=0 ne=1 op=N
+c65 p18 [abc] [ABC] eq=0 ne=1 op=N
+c66 p0 [abc] [abd] eq=0 ne=1 op=N
+c67 p2 [abc] [abd] eq=0 ne=1 op=N
+c68 p18 [abc] [abd] eq=0 ne=1 op=N
+c69 p0 [1a] [1] eq=0 ne=1 op=N
+c70 p2 [1a] [1] eq=0 ne=1 op=N
+c71 p18 [1a] [1] eq=0 ne=1 op=N
+c72 p0 [1] [1a] eq=0 ne=1 op=N
+c73 p2 [1] [1a] eq=0 ne=1 op=N
+c74 p18 [1] [1a] eq=0 ne=1 op=N
+c75 p0 [1e1] [10] eq=0 ne=0 op=
+c76 p2 [1e1] [10] eq=1 ne=0 op=E
+c77 p18 [1e1] [10] eq=1 ne=0 op=E
+c78 p0 [1E1] [10] eq=0 ne=0 op=
+c79 p2 [1E1] [10] eq=1 ne=0 op=E
+c80 p18 [1E1] [10] eq=1 ne=0 op=E
+c81 p0 [10] [1e1] eq=0 ne=0 op=
+c82 p2 [10] [1e1] eq=1 ne=0 op=E
+c83 p18 [10] [1e1] eq=1 ne=0 op=E
+c84 p0 [.5] [0.5] eq=0 ne=0 op=
+c85 p2 [.5] [0.5] eq=1 ne=0 op=E
+c86 p18 [.5] [0.5] eq=1 ne=0 op=E
+c87 p0 [5.] [5] eq=0 ne=0 op=
+c88 p2 [5.] [5] eq=1 ne=0 op=E
+c89 p18 [5.] [5] eq=1 ne=0 op=E
+c90 p0 [0x10] [16] eq=0 ne=1 op=N
+c91 p2 [0x10] [16] eq=0 ne=1 op=N
+c92 p18 [0x10] [16] eq=0 ne=1 op=N
+c93 p0 [1,000] [1000] eq=0 ne=1 op=N
+c94 p2 [1,000] [1000] eq=0 ne=1 op=N
+c95 p18 [1,000] [1000] eq=0 ne=1 op=N
+c96 p0 [1.00000000000001] [1] eq=0 ne=1 op=N
+c97 p2 [1.00000000000001] [1] eq=1 ne=0 op=E
+c98 p18 [1.00000000000001] [1] eq=0 ne=1 op=N
+c99 p0 [0.1] [0.10] eq=0 ne=0 op=
+c100 p2 [0.1] [0.10] eq=1 ne=0 op=E
+c101 p18 [0.1] [0.10] eq=1 ne=0 op=E
+c102 p0 [1.5] [1.50] eq=0 ne=0 op=
+c103 p2 [1.5] [1.50] eq=1 ne=0 op=E
+c104 p18 [1.5] [1.50] eq=1 ne=0 op=E
+c105 p0 [1.5] [1.5000001] eq=0 ne=1 op=N
+c106 p2 [1.5] [1.5000001] eq=1 ne=0 op=E
+c107 p18 [1.5] [1.5000001] eq=0 ne=1 op=N
+c108 p0 [123456789012345678] [123456789012345679] eq=0 ne=1 op=N
+c109 p2 [123456789012345678] [123456789012345679] eq=0 ne=1 op=N
+c110 p18 [123456789012345678] [123456789012345679] eq=0 ne=1 op=N
+c111 p0 [12345678901234567890] [12345678901234567891] eq=0 ne=1 op=N
+c112 p2 [12345678901234567890] [12345678901234567891] eq=0 ne=1 op=N
+c113 p18 [12345678901234567890] [12345678901234567891] eq=0 ne=1 op=N
+c114 p0 [0.123456789012345678] [0.123456789012345679] eq=0 ne=1 op=N
+c115 p2 [0.123456789012345678] [0.123456789012345679] eq=1 ne=0 op=E
+c116 p18 [0.123456789012345678] [0.123456789012345679] eq=0 ne=1 op=N
+c117 p0 [9007199254740993] [9007199254740992] eq=0 ne=1 op=N
+c118 p2 [9007199254740993] [9007199254740992] eq=0 ne=1 op=N
+c119 p18 [9007199254740993] [9007199254740992] eq=0 ne=1 op=N
+c120 p0 [inf] [inf] eq=1 ne=0 op=E
+c121 p2 [inf] [inf] eq=1 ne=0 op=E
+c122 p18 [inf] [inf] eq=1 ne=0 op=E
+c123 p0 [nan] [nan] eq=1 ne=0 op=E
+c124 p2 [nan] [nan] eq=1 ne=0 op=E
+c125 p18 [nan] [nan] eq=1 ne=0 op=E
+c126 p0 [-] [-] eq=1 ne=0 op=E
+c127 p2 [-] [-] eq=1 ne=0 op=E
+c128 p18 [-] [-] eq=1 ne=0 op=E
+c129 p0 [1 2] [1  2] eq=0 ne=1 op=N
+c130 p2 [1 2] [1  2] eq=0 ne=1 op=N
+c131 p18 [1 2] [1  2] eq=0 ne=1 op=N
+c132 p0 [a b] [a b] eq=1 ne=0 op=E
+c133 p2 [a b] [a b] eq=1 ne=0 op=E
+c134 p18 [a b] [a b] eq=1 ne=0 op=E
+c135 p0 [1/2] [0.5] eq=0 ne=1 op=N
+c136 p2 [1/2] [0.5] eq=0 ne=1 op=N
+c137 p18 [1/2] [0.5] eq=0 ne=1 op=N
+c138 p0 [$1] [1] eq=0 ne=1 op=N
+c139 p2 [$1] [1] eq=0 ne=1 op=N
+c140 p18 [$1] [1] eq=0 ne=1 op=N
+c141 p0 [1%] [1] eq=0 ne=1 op=N
+c142 p2 [1%] [1] eq=0 ne=1 op=N
+c143 p18 [1%] [1] eq=0 ne=1 op=N
+c144 p0 [2] [10] eq=0 ne=1 op=N
+c145 p2 [2] [10] eq=0 ne=1 op=N
+c146 p18 [2] [10] eq=0 ne=1 op=N
+c147 p0 [9] [10] eq=0 ne=1 op=N
+c148 p2 [9] [10] eq=0 ne=1 op=N
+c149 p18 [9] [10] eq=0 ne=1 op=N
+c150 p0 [-5] [-10] eq=0 ne=1 op=N
+c151 p2 [-5] [-10] eq=0 ne=1 op=N
+c152 p18 [-5] [-10] eq=0 ne=1 op=N
+c153 p0 [0] [FALSE] (sysconst) eq=1 ne=0 op=E
+c154 p2 [0] [FALSE] (sysconst) eq=1 ne=0 op=E
+c155 p18 [0] [FALSE] (sysconst) eq=1 ne=0 op=E
+c156 p0 [1] [TRUE] (sysconst) eq=1 ne=0 op=E
+c157 p2 [1] [TRUE] (sysconst) eq=1 ne=0 op=E
+c158 p18 [1] [TRUE] (sysconst) eq=1 ne=0 op=E
+c159 p0 [00] [FALSE] (sysconst) eq=0 ne=0 op=
+c160 p2 [00] [FALSE] (sysconst) eq=1 ne=0 op=E
+c161 p18 [00] [FALSE] (sysconst) eq=1 ne=0 op=E
+c162 p0 [] [FALSE] (sysconst) eq=0 ne=1 op=N
+c163 p2 [] [FALSE] (sysconst) eq=0 ne=1 op=N
+c164 p18 [] [FALSE] (sysconst) eq=0 ne=1 op=N
+c165 p0 [0.0] [FALSE] (sysconst) eq=0 ne=0 op=
+c166 p2 [0.0] [FALSE] (sysconst) eq=1 ne=0 op=E
+c167 p18 [0.0] [FALSE] (sysconst) eq=1 ne=0 op=E
+c168 p0 [FALSE] [FALSE] (sysconst) eq=0 ne=1 op=N
+c169 p2 [FALSE] [FALSE] (sysconst) eq=0 ne=1 op=N
+c170 p18 [FALSE] [FALSE] (sysconst) eq=0 ne=1 op=N
+c171 p0 [TRUE] [TRUE] (sysconst) eq=0 ne=1 op=N
+c172 p2 [TRUE] [TRUE] (sysconst) eq=0 ne=1 op=N
+c173 p18 [TRUE] [TRUE] (sysconst) eq=0 ne=1 op=N
+c174 p0 [true] [TRUE] (sysconst) eq=0 ne=1 op=N
+c175 p2 [true] [TRUE] (sysconst) eq=0 ne=1 op=N
+c176 p18 [true] [TRUE] (sysconst) eq=0 ne=1 op=N
+c177 p0 [1.0] [TRUE] (sysconst) eq=0 ne=0 op=
+c178 p2 [1.0] [TRUE] (sysconst) eq=1 ne=0 op=E
+c179 p18 [1.0] [TRUE] (sysconst) eq=1 ne=0 op=E
+c180 p0 [2] [TRUE] (sysconst) eq=0 ne=1 op=N
+c181 p2 [2] [TRUE] (sysconst) eq=0 ne=1 op=N
+c182 p18 [2] [TRUE] (sysconst) eq=0 ne=1 op=N
+c183 p0 [0] [TRUE] (sysconst) eq=0 ne=1 op=N
+c184 p2 [0] [TRUE] (sysconst) eq=0 ne=1 op=N
+c185 p18 [0] [TRUE] (sysconst) eq=0 ne=1 op=N
+c186 p0 [1] [FALSE] (sysconst) eq=0 ne=1 op=N
+c187 p2 [1] [FALSE] (sysconst) eq=0 ne=1 op=N
+c188 p18 [1] [FALSE] (sysconst) eq=0 ne=1 op=N
+o189 p0 [1] [1] lg
+o190 p2 [1] [1] lg
+o191 p0 [1] [1.0] lg
+o192 p2 [1] [1.0] lg
+o193 p0 [01] [1] lg
+o194 p2 [01] [1] lg
+o195 p0 [2] [10] Ll
+o196 p2 [2] [10] Ll
+o197 p0 [9] [10] Ll
+o198 p2 [9] [10] Ll
+o199 p0 [-5] [-10] Gg
+o200 p2 [-5] [-10] Gg
+o201 p0 [0.5] [.5] lg
+o202 p2 [0.5] [.5] lg
+o203 p0 [1e1] [10] lg
+o204 p2 [1e1] [10] lg
+o205 p0 [1.00000000000001] [1] Gg
+o206 p2 [1.00000000000001] [1] lg
+o207 p0 [123456789012345678] [123456789012345679] Ll
+o208 p2 [123456789012345678] [123456789012345679] Ll
+o209 p0 [0] [-0] lg
+o210 p2 [0] [-0] lg
+o211 p0 [+1] [1] lg
+o212 p2 [+1] [1] lg
+done
