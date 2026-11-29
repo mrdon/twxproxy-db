@@ -485,6 +485,21 @@ begin
 end;
 {$ENDIF}
 
+{$IFDEF DARWIN}
+// Port (macOS): the program directory is the folder next to the executable ("next to the binary").
+// Inside a bundle (Name.app/Contents/MacOS/twxp) that is the folder CONTAINING the .app: a signed
+// bundle must not be written to. Owner decision on the real location pending (docs/not-ported.md).
+function ProgramHomeDir: string;
+var
+  P: Integer;
+begin
+  Result := ExtractFilePath(Application.ExeName);
+  P := Pos('.app/Contents/MacOS/', Result);
+  if (P > 0) then
+    Result := ExtractFilePath(Copy(Result, 1, P + 3));
+end;
+{$ENDIF}
+
 var
   I          : Integer;
   S          : TSearchRec;
@@ -504,7 +519,11 @@ begin
   // Port: fonts and dialog look where the widgetset is not Windows (gui/UILook.pas)
   InitUILook;
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
+{$IFDEF DARWIN}
+  SetCurrentDir(ProgramHomeDir); // lint:file-ok the executable's (or its .app's) directory
+{$ELSE}
   SetCurrentDir(ExtractFilePath(Application.ExeName)); // lint:file-ok the executable's directory
+{$ENDIF}
 
   // the core's event loop on the LCL main loop, and its GUI backend (were TMessageHandler and
   // the forms inside GUI.pas)
