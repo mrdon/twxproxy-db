@@ -93,7 +93,7 @@ def main():
         r = subprocess.run([a.twxdump, 'dump', path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         port_json = r.stdout.decode('latin-1')
         py_json = xdbdump.canonical(xdbdump.dump(xdbdump.xdb.load(path)))
-        tag = path.replace('/', '_')
+        tag = path.replace('/', '_').replace('\\', '_').replace(':', '_')
         with open(os.path.join(a.out, 'dumps', tag + '.port.json'), 'w', encoding='latin-1') as f:
             f.write(port_json)
         with open(os.path.join(a.out, 'dumps', tag + '.py.json'), 'w', encoding='latin-1') as f:
