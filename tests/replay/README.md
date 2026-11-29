@@ -40,6 +40,8 @@ measured in the dry run before the goldens were generated (the old paths `out/re
 | `scripts/rp_menudata.ts` | tiny test script used by the `menu-with-server-data` session (not shipped with TWX) |
 | (image) `docker/twx-original-pinned/` | oracle image with a pinnable clock (libfaketime 0.9.12, sha256-pinned, i386 loader only) |
 | `inject/*.json` | T6 injected menu interactions (script list, variable dump) |
+| `port_lab.py` | the port side (`make test-replay-port`): one throwaway container per replay; `--policy`/`--gap-ms`/`--hold-ms` for experiments; after the coalesce replays it also runs the fragmenting replay (below) |
+| `policy_lab.py` | oracle replays under another chunk policy in the private project `twxsplit` (`oracle`), their run-to-run stability (`stable`), and expected files from them (`expected`, written under `out/replay-split/`, never `fixtures/`) |
 | `test_replay_selftest.py` | pytest self-tests of the harness (no Docker needed): `pytest tests/replay/test_replay_selftest.py` |
 
 Stdlib + pytest only; `lab.py`, `record_all.py`, `study.py` are host-side (need the docker CLI), everything else
@@ -360,7 +362,37 @@ with a `port` service in `compose.replay.yaml` replacing the `oracle` service (a
 6. **Outputs fetched** into the run dir the same way `lab.copy_xdb` does for the oracle: `RUN/oracle-data/data/test.xdb` and `RUN/oracle-data/logs/*.log`
    (the `.xdb` is write-through, so it can be copied while the proxy runs; otherwise stop the proxy first). `compare_runs.py` reads exactly those paths.
 7. **Read behaviour matters**: process a server read like the oracle (per-read telnet parse with no state kept between reads, per-read menu wrapper); the fake server
-   sends with the `coalesce` policy (one `send()` per gate window), which is the only policy validated.
+   sends with the `coalesce` policy (one `send()` per gate window) for the goldens, and with `split:64` + 5 ms gaps for the fragmenting replay (next section).
+
+## Fragmented server data (`split:N`, `recorded`, gaps)
+
+A real game server's data arrives in many TCP segments; the goldens use `coalesce`. What a proxy shows depends on how many READS it
+makes of the data (TCP.pas `tcpClientOnRead`: one ProcessTelnet, one menu/script-prompt wrapper, one ProcessInBound per read), and the
+read count depends on arrival TIMING, not only on the bytes:
+
+- With `split:64` and NO gap the fake server's 64-byte sends arrive within microseconds (Nagle merges the tail once the first piece is
+  ACKed). The oracle under Wine is slow enough that each FD_READ handler finds the whole burst waiting and reads it in one go: its output
+  equals the coalesce golden in every session (5/5 runs each, stable). The port's **win64 build under Wine** gives exactly the same bytes
+  (7/7 sessions). The **linux** port reads the first piece before the rest has arrived, so a menu/script prompt open at that moment is
+  redrawn around each read: `menu-with-server-data` stalls (the driver's anchor is split by the wrapper), `script-ls_Ports` gets the
+  35 extra bytes of a second prompt wrap, and the result varies run to run (first difference at 13804/13868/13932 in three runs).
+  That is a race between the proxy and the sender, not a difference in how a read is processed.
+- With `split:64` and a **5 ms gap** every piece is its own read in both proxies. The oracle is stable (5/5 identical runs in all 7
+  sessions; `menu-with-server-data` and `script-dny_quicklogs` stall at the same byte every run, `script-ls_Ports` emits the same 35
+  extra bytes the linux port showed at gap 0), and BOTH port builds are byte-identical to it in every compared file of every session.
+
+So the port's read path matches the original read for read; what differs at gap 0 is only how much has arrived when the handler runs.
+Winsock semantics reproduced in `core/TWXNet.pas` (`RecvDone`, `PostedReadEvent`): an FD_READ is posted on arrival while reads are
+enabled; delivering it disables further FD_READs until the handler calls `recv`; a `recv` that leaves bytes behind posts the next
+FD_READ at once (whose handler may then find nothing and produce an empty, but visible, wrapped read); `ReceiveText` reads what
+FIONREAD reports; TCP.pas's 256-byte `ReceiveBuf` loop drains everything that has arrived by then.
+
+**The fragmenting replay** (`port_lab.py run` without `--policy`, i.e. `make test-replay-port`): after the coalesce replays every
+session is replayed again with `split:64`, 5 ms apart, and compared with the oracle's output under the same policy, taken from
+`fixtures/golden/replay/SESSION/expected-split64-gap5/` when present (proposed goldens, owner approval pending), else from
+`out/replay-split/split64-gap5/SESSION/expected/` (made by `policy_lab.py oracle --policy split:64 --gap-ms 5 --n 5 --out DIR` then
+`policy_lab.py expected DIR --to out/replay-split/split64-gap5`). With neither it prints a `SKIPPED:` line. `--no-frag` leaves it out.
+Two sessions stall under this policy (by the oracle's own behaviour), so the step takes about 4 minutes for both targets.
 
 ## Oracle clock image
 

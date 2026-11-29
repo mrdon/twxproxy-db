@@ -53,8 +53,10 @@ def apply_hold(units, hold):
     if not hold:
         return
     hit = [u for u in units if hold['event'] in u.seqs]
-    if len(hit) != 1:
+    if not hit:
         raise ValueError('reply_hold event %r is not a server event of this recording' % (hold['event'],))
+    # split:N cuts that send into pieces that all carry the event: the first piece is held, the
+    # rest follow it as usual
     hit[0].hold = float(hold['ms']) / 1000.0
 
 

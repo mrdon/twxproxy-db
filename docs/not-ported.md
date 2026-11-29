@@ -24,3 +24,7 @@ One line per `NotPorted(...)` call: name, location, reason, plan.
 Not `NotPorted`: these have no counterpart without a GUI, nothing is lost, so they are silent no-ops in `TNullGUI` (each carries a `BY DESIGN` comment). The GUI build implements them (`gui/LclGUI.pas`).
 
 - Script menu maintenance: `TNullGUI.AddScriptMenu`/`RemoveScriptMenu` (core/TWXGUIIntf.pas), called by Script on every script load and stop. They keep the main form's per-script menu entries in step with the running scripts; headless has no main menu, and the running scripts are listed and stopped through the `$` menu as in the original.
+
+## Known deviations (no NotPorted call)
+
+- Host name lookup blocks: `core/TWXNet.pas` `TClientWinSocket.LookupDone` resolves a server host NAME synchronously (lNet `GetHostIP`), so the event loop stalls for as long as the resolver takes; the original's `WSAAsyncGetHostByName` did not block its message loop. Numeric addresses (every Winsock `inet_addr` form) never reach the resolver. Plan: owner decision between a non-blocking DNS client on the event loop and a helper process (options in the Phase 2 follow-up report).

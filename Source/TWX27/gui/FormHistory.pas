@@ -76,6 +76,10 @@ implementation
 
 {$R *.lfm}
 
+const
+  // FormHistory.dfm: Width 540 (outer) - 532 (client width its children were laid out in)
+  VclFrameWidth = 8;
+
 procedure TfrmHistory.FormShow(Sender: TObject);
 begin
   // centre on screen
@@ -93,7 +97,10 @@ end;
 
 procedure TfrmHistory.FormResize(Sender: TObject);
 begin
-  btnClose.Left := Width - btnClose.Width - 11;
+  // Port: the VCL's Width is the outer width, the LCL's the client width; the designer's frame
+  // was 8 px wide (FormHistory.dfm: Width 540, children laid out in 532), so the button keeps
+  // the original's place: 3 px from the right edge of the client area
+  btnClose.Left := ClientWidth + VclFrameWidth - btnClose.Width - 11;
   btnClear.Left := btnClose.Left - btnClear.Width - 2;
 end;
 

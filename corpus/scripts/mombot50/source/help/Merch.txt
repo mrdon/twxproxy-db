@@ -1,0 +1,8 @@
+                     
+   
+                 <<<< merch >>>>
+   
+                Visits all ports in grid and sells organics          
+                and/or equipment.       
+            
+      merch {sector param} {min port product} [o | e] {args}  

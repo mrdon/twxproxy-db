@@ -363,7 +363,9 @@ var
 begin
   SkipOnWindows;
   ForceDirectories(FRoot + '/order/Include');
-  Names := ['b.ts', 'A.ts', '_x.ts', '-y', '1z', 'ck_a', '.hid', 'zz', #$C3#$A9, 'f', 'Zed.cts', 'a~'];
+  // the names of a probe the oracle listed (`$ s d`, out/split/probe in the Phase 2 follow-up)
+  Names := ['b.ts', 'A.ts', '_x.ts', '-y', '1z', 'ck_a', '.hid', 'zz', #$C3#$A9, 'f', 'Zed.cts', 'a~',
+    '!e', '#h', 'a-b', 'a.b', 'aB', 'ab', 'a_b', '[k', '^c', '`g', '{b', '~t', 'Z0', 'z1', 'Probe Dir', #$C3#$84];
   for I := 0 to High(Names) do
     MakeFile('order/' + Names[I], 'x');
   Got := '';
@@ -372,7 +374,10 @@ begin
       Got := Got + SR.Name + '|';
     until (TWXFiles.FindNext(SR) <> 0);
   TWXFiles.FindClose(SR);
-  AssertEquals('.|..|-y|.hid|1z|A.ts|a~|b.ts|ck_a|f|Include|Zed.cts|zz|_x.ts|' + #$C3#$A9 + '|', Got);
+  // the oracle's order (Wine; NTFS's upcase-table order): punctuation, digits, letters without
+  // case, then [ ^ _ ` { ~ and Latin-1 letters by their upper case
+  AssertEquals('.|..|!e|#h|-y|.hid|1z|a-b|a.b|A.ts|aB|ab|a_b|a~|b.ts|ck_a|f|Include|Probe Dir|Z0|z1|Zed.cts|zz|'
+    + '[k|^c|_x.ts|`g|{b|~t|' + #$C3#$84 + '|' + #$C3#$A9 + '|', Got);
   // no directories asked for: no dot entries; the mask still applies
   Got := '';
   if (TWXFiles.FindFirst(FRoot + '\order\*.ts', faAnyFile and not faDirectory, SR) = 0) then

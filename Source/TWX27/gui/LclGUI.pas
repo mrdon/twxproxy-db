@@ -296,8 +296,8 @@ procedure TScriptWindowAdapter.SetSize(Width, Height: Integer);
 begin
   if (FForm <> nil) then
   begin
-    FForm.Width := Width;
-    FForm.Height := Height;
+    // the script's size is the outer size, as in the original (FormScript.SetOuterSize)
+    FForm.SetOuterSize(Width, Height);
   end;
 end;
 

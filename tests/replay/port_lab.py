@@ -18,7 +18,11 @@ SIGTERM. Outputs land in RUN/ with the oracle run's names (term.recv.raw, p2s.ra
 oracle-data/data/test.xdb, oracle-data/logs/*.log, script-list.txt, var-dump.txt).
 
   port_lab.py run [--target linux|win64] [--fixtures DIR | --dryrun-rec DIR --expected-run SESSION=RUNDIR ...]
-                  [--clock 'YYYY-MM-DD HH:MM:SS'] [--out DIR] [SESSION...]
+                  [--clock 'YYYY-MM-DD HH:MM:SS'] [--out DIR] [--policy P [--gap-ms MS]]
+                  [--expected-root DIR [--optional]] [SESSION...]
+
+--policy split:N with --expected-root: the same replays with the server data cut into N-byte sends,
+compared with the ORACLE's output under that policy (DIR/SESSION/expected/*, made by policy_lab.py).
 
 Exit status 0 only if every compared file of every session is byte-identical to the expected one.
 Nothing is masked; expected files are never written.
@@ -57,6 +61,13 @@ RUN_PATH = {
     'var-dump.txt': 'var-dump.txt',
 }
 IMAGES = {'linux': 'twx/toolchain', 'win64': 'twx/wine-base'}
+
+# The fragmenting replay `run` adds to the coalesce one: the server data cut into 64-byte sends
+# 5 ms apart, so every piece is its own read in the proxy (the oracle is stable there: tests/replay
+# README "Fragmented server data"). Expected files: the ORACLE under the same policy, looked up in
+#   fixtures/golden/replay/SESSION/expected-split64-gap5/   (proposed goldens, owner approval)
+#   out/replay-split/split64-gap5/SESSION/expected/          (made by policy_lab.py expected)
+FRAG = {'tag': 'split64-gap5', 'policy': 'split:64', 'gap_ms': 5.0}
 
 
 # ----------------------------------------------------------------------------- inside the container
@@ -100,7 +111,7 @@ def inner(a):
     res = {'target': a.target}
 
     fcmd = [sys.executable, '-u', str(HERE / 'fake_server.py'), '--listen', '0.0.0.0:23',
-            '--recording', a.srv, '--out', str(out), '--policy', 'coalesce', '--once']
+            '--recording', a.srv, '--out', str(out), '--policy', a.policy, '--gap-ms', str(a.gap_ms), '--once']
     if a.hold_event is not None:     # the session's reply_hold (fixtures/golden/replay/replay.json)
         fcmd += ['--hold-event', str(a.hold_event), '--hold-ms', str(a.hold_ms)]
     if a.fake_delay_ms:   # ordering experiments only (delay_fake_server.py)
@@ -216,18 +227,22 @@ def rel(p):
     return '/work/' + os.path.relpath(p, REPO)
 
 
-def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=None, fake_delay_seq=()):
-    cname = 'twxp2-%s-%s-%d' % (target, name.replace('_', '-').lower(), os.getpid())
+def run_one(target, name, s, outdir, clock, key_timeout, bin_root, fake_delay_ms=None, fake_delay_seq=(),
+            policy='coalesce', gap_ms=0.0, hold_ms=None, prefix='twxp2'):
+    cname = '%s-%s-%s-%d' % (prefix, target, name.replace('_', '-').lower(), os.getpid())
     cmd = ['docker', 'run', '--rm', '--name', cname, '--cap-add', 'NET_ADMIN',
            '--add-host', 'gameserver:%s' % ALIAS_IP, '-v', '%s:/work' % REPO, '-w', '/work',
            '-e', 'HOME=/tmp/home', IMAGES[target],
            'python3', '-u', '/work/tests/replay/port_lab.py', 'inner', '--target', target,
            '--srv', rel(s['srv']), '--term', rel(s['term']), '--out', rel(outdir), '--clock', clock,
-           '--key-timeout', str(key_timeout), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]
+           '--key-timeout', str(key_timeout), '--policy', policy, '--gap-ms', str(gap_ms), '--chown', '%d:%d' % (os.getuid(), os.getgid()), '--bin-root', rel(Path(bin_root).resolve())]
     if s['inject']:
         cmd += ['--inject', rel(s['inject'])]
-    if s.get('hold') and fake_delay_ms is None:     # experiments with --fake-delay-ms replace the hold
-        cmd += ['--hold-event', str(s['hold']['event']), '--hold-ms', str(s['hold']['ms'])]
+    hold = s.get('hold')
+    if hold and hold_ms is not None:                # experiments: the session's hold with another delay (0 = none)
+        hold = dict(hold, ms=hold_ms) if hold_ms > 0 else None
+    if hold and fake_delay_ms is None:     # experiments with --fake-delay-ms replace the hold
+        cmd += ['--hold-event', str(hold['event']), '--hold-ms', str(hold['ms'])]
     if fake_delay_ms:
         cmd += ['--fake-delay-ms', str(fake_delay_ms)] + sum((['--fake-delay-seq', str(q)] for q in fake_delay_seq), [])
     for sc in s['scripts']:
@@ -301,6 +316,8 @@ def main():
     i.add_argument('--fake-delay-seq', type=int, action='append', default=[])
     i.add_argument('--hold-event', type=int)
     i.add_argument('--hold-ms', type=float, default=0.0)
+    i.add_argument('--policy', default='coalesce')
+    i.add_argument('--gap-ms', type=float, default=0.0)
     r = sub.add_parser('run')
     r.add_argument('--target', action='append', choices=['linux', 'win64'])
     r.add_argument('--fixtures', default=str(REPO / 'fixtures' / 'golden' / 'replay'))
@@ -314,22 +331,77 @@ def main():
                    help='experiments only: delay server replies (delay_fake_server.py); never for the goldens. '
                         'Giving it (even 0) switches the session reply_hold off')
     r.add_argument('--fake-delay-seq', type=int, action='append', default=[])
+    r.add_argument('--policy', default='coalesce', help='fake server chunk policy: coalesce (the goldens) | recorded | split:N')
+    r.add_argument('--gap-ms', type=float, default=0.0, help='pause between the fake server sends')
+    r.add_argument('--hold-ms', type=float, default=None, help='experiments: replace the session reply_hold delay (0 = no hold)')
+    r.add_argument('--name-prefix', default='twxp2', help='container name prefix')
+    r.add_argument('--expected-root', help='compare with DIR/SESSION/expected/* instead of the fixtures\' expected '
+                   '(oracle output under the same --policy, e.g. out/replay-split/split64)')
+    r.add_argument('--no-frag', action='store_true', help='skip the fragmenting replay (FRAG) after the coalesce one')
+    r.add_argument('--optional', action='store_true', help='with --expected-root: print SKIPPED and exit 0 when DIR is absent')
     r.add_argument('sessions', nargs='*')
     a = ap.parse_args()
     if a.cmd == 'inner':
         inner(a)
         return 0
     targets = a.target or ['linux']
+    if a.expected_root and not Path(a.expected_root).is_dir():
+        if a.optional:
+            print('SKIPPED: port replay under policy %s: no oracle expected output in %s (proposed goldens, '
+                  'not approved yet)' % (a.policy, a.expected_root))
+            return 0
+        print('port_lab: --expected-root %s does not exist' % a.expected_root)
+        return 1
     found = find_sessions(a)
+    if a.expected_root:
+        root = Path(a.expected_root)
+        found = [(n, dict(s, expected_dir=root / n / 'expected')) for n, s in found if (root / n / 'expected').is_dir()]
     if not found:
         print('port_lab: no sessions found (fixtures %s)' % a.fixtures)
         return 1
+    ok, summary = run_set(a, targets, found, Path(a.out), a.policy, a.gap_ms)
+    print('port replay: %s' % ('ALL IDENTICAL' if ok else 'DIFFERENCES (see above)'))
+    plain = (a.policy == 'coalesce' and not a.expected_root and not a.dryrun_rec and a.fake_delay_ms is None
+             and a.hold_ms is None and not a.no_frag)
+    if plain:
+        frag = frag_sessions(a, found)
+        if not frag:
+            print('SKIPPED: port replay under %s (gap %g ms): no oracle expected output (neither %s nor %s); '
+                  'see tests/replay/README.md "Fragmented server data"' % (
+                      FRAG['policy'], FRAG['gap_ms'], 'fixtures/golden/replay/SESSION/expected-' + FRAG['tag'],
+                      'out/replay-split/%s/SESSION/expected' % FRAG['tag']))
+        else:
+            print('port replay under %s, gap %g ms (expected: %s)' % (FRAG['policy'], FRAG['gap_ms'], frag[0][2]))
+            missing = [n for n, _ in found if n not in [f[0] for f in frag]]
+            if missing:
+                print('SKIPPED: port replay under %s for %s: no oracle expected output' % (FRAG['policy'], ', '.join(missing)))
+            fok, fsum = run_set(a, targets, [(n, s) for n, s, _ in frag], Path(a.out) / FRAG['tag'],
+                                FRAG['policy'], FRAG['gap_ms'])
+            print('port replay %s: %s' % (FRAG['tag'], 'ALL IDENTICAL' if fok else 'DIFFERENCES (see above)'))
+            ok = ok and fok
+    return 0 if ok else 1
+
+
+def frag_sessions(a, found):
+    """[(name, session dict with expected_dir, where)] for the FRAG replay"""
+    out = []
+    for name, s in found:
+        for d, where in ((Path(a.fixtures) / name / ('expected-' + FRAG['tag']), 'fixtures'),
+                         (REPO / 'out' / 'replay-split' / FRAG['tag'] / name / 'expected', 'out/replay-split')):
+            if d.is_dir():
+                out.append((name, dict(s, expected_dir=d), where))
+                break
+    return out
+
+
+def run_set(a, targets, found, out, policy, gap_ms):
     ok = True
     summary = {}
     for t in targets:
         for name, s in found:
-            outdir = Path(a.out) / t / name
-            res = run_one(t, name, s, outdir, a.clock, a.key_timeout, a.bin_root, a.fake_delay_ms, a.fake_delay_seq)
+            outdir = out / t / name
+            res = run_one(t, name, s, outdir, a.clock, a.key_timeout, a.bin_root, a.fake_delay_ms, a.fake_delay_seq,
+                          policy, gap_ms, a.hold_ms, a.name_prefix)
             rows = compare(s, outdir)
             st = 'fake=%s drive=%s rc=%s %.1fs' % (res.get('fake', {}).get('status'), res.get('drive', {}).get('status'),
                                                   res.get('proxy_rc'), res.get('wall_s', 0))
@@ -339,10 +411,9 @@ def main():
             for k, v in rows.items():
                 print('    %-16s %s' % (k, v))
             summary['%s:%s' % (t, name)] = dict(result=res, compare=rows, passed=bool(good))
-    Path(a.out).mkdir(parents=True, exist_ok=True)
-    (Path(a.out) / 'summary.json').write_text(json.dumps(summary, indent=1, default=str))
-    print('port replay: %s' % ('ALL IDENTICAL' if ok else 'DIFFERENCES (see above)'))
-    return 0 if ok else 1
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'summary.json').write_text(json.dumps(summary, indent=1, default=str))
+    return ok, summary
 
 
 if __name__ == '__main__':

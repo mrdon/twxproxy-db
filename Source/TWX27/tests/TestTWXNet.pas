@@ -53,6 +53,7 @@ type
     procedure TestBindFailureRaises;
     procedure TestNotConnectedSendsReturnZero;
     procedure TestNetWaitHandle;
+    procedure TestNumericHostsNeedNoLookup;
   end;
 
 implementation
@@ -413,6 +414,31 @@ begin
 {$ELSE}
   AssertTrue('select eventer: nothing to wait on', H = THandle(-1));
 {$ENDIF}
+end;
+
+procedure TTestTWXNet.TestNumericHostsNeedNoLookup;
+var
+  A: Cardinal;
+  T0: Int64;
+begin
+  AssertTrue(WinInetAddr('127.0.0.1', A)); AssertEquals(Int64($7F000001), Int64(A));
+  AssertTrue(WinInetAddr('0.0.0.0', A)); AssertEquals(0, Int64(A));
+  AssertTrue('a.b form', WinInetAddr('127.1', A)); AssertEquals(Int64($7F000001), Int64(A));
+  AssertTrue('a.b.c form', WinInetAddr('10.1.258', A)); AssertEquals(Int64($0A010102), Int64(A));
+  AssertTrue('hex and octal', WinInetAddr('0x7f.0.0.01', A)); AssertEquals(Int64($7F000001), Int64(A));
+  AssertTrue('one number', WinInetAddr('2130706433', A)); AssertEquals(Int64($7F000001), Int64(A));
+  AssertFalse(WinInetAddr('256.0.0.1', A));
+  AssertFalse(WinInetAddr('1.2.3.4.5', A));
+  AssertFalse(WinInetAddr('1..2', A));
+  AssertFalse(WinInetAddr('08.1.1.1', A));
+  AssertFalse(WinInetAddr('localhost', A));
+  AssertFalse(WinInetAddr('', A));
+  // a numeric host goes straight to connect: refused at once, no resolver
+  T0 := MonotonicMs;
+  StartClient('127.1', FPort); // nothing listens
+  AssertTrue(Pump('cli-error'));
+  AssertTrue(FLog.Text, Pos('cli-error 3 10061', FLog.Text) > 0);
+  AssertTrue('no lookup delay', MonotonicMs - T0 < 2000);
 end;
 
 initialization

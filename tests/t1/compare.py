@@ -47,7 +47,7 @@ import signal, subprocess, sys, time
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-GOLD = os.path.join(REPO, "fixtures", "golden", "t1")
+GOLD = os.path.join(REPO, "fixtures", "golden", "t1")   # --golden DIR overrides (DIR = a .../t1 directory)
 MASK = (11, 14, 15)
 
 
@@ -161,7 +161,7 @@ def cts_snapshot(stage):
 
 
 def do_pack(pack, gen, mrows, a, runner):
-    srcdir, overlays = gen.PACKS[pack]
+    srcdir, overlays = gen.ALL_PACKS[pack]
     srcabs = os.path.join(REPO, srcdir)
     prefix = srcdir + "/"
     results = []
@@ -279,8 +279,13 @@ def main():
     ap.add_argument("--pack", action="append", help="limit to a pack (repeatable)")
     ap.add_argument("--keep", action="store_true", help="keep the stage dirs under OUT/stage")
     ap.add_argument("--timeout", type=float, default=120.0, help="per-compile timeout, seconds")
+    ap.add_argument("--golden", default=None, help="golden t1 directory (with MANIFEST.tsv); default fixtures/golden/t1. "
+                    "Use for a dry-run directory, e.g. out/golden-dryrun-mombot50/t1; --pack then names packs the generator knows")
     ap.add_argument("--jobs", type=int, default=5, help="packs compiled in parallel")
     a = ap.parse_args()
+    global GOLD
+    if a.golden:
+        GOLD = os.path.abspath(a.golden)
     a.out_abs = os.path.abspath(a.out)
     a.twxc_abs = os.path.abspath(a.twxc)
     for bad in (os.path.join(REPO, "corpus"), os.path.join(REPO, "fixtures")):
@@ -291,13 +296,13 @@ def main():
     runner = shlex.split(a.runner)
     gen = _load_gen()
     man = read_manifest()
-    packs = a.pack or list(gen.PACKS)
+    packs = a.pack or (sorted({r["pack"] for r in man}, key=list(gen.ALL_PACKS).index) if a.golden else list(gen.PACKS))
     for p in packs:
-        if p not in gen.PACKS:
-            sys.exit("unknown pack %s (known: %s)" % (p, ", ".join(gen.PACKS)))
+        if p not in gen.ALL_PACKS:
+            sys.exit("unknown pack %s (known: %s)" % (p, ", ".join(gen.ALL_PACKS)))
     shutil.rmtree(os.path.join(a.out_abs, "port"), ignore_errors=True)
     os.makedirs(a.out_abs, exist_ok=True)
-    extra = sorted({r["pack"] for r in man} - set(gen.PACKS))
+    extra = [] if a.golden else sorted({r["pack"] for r in man} - set(gen.PACKS))
     t0 = time.time()
     with cf.ThreadPoolExecutor(max(1, a.jobs)) as ex:
         futs = {p: ex.submit(do_pack, p, gen, [r for r in man if r["pack"] == p], a, runner) for p in packs}

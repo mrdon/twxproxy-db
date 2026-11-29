@@ -74,9 +74,24 @@ clean:
 	  $(OUT)/bin/linux-x86_64/twxproxy $(OUT)/bin/linux-x86_64/twxproxy-gtk2 \
 	  $(OUT)/bin/linux-x86_64/twxproxy-qt6 $(OUT)/bin/win64/twxproxy.exe
 
-# host convenience: the same build in the toolchain image
+# host convenience: the same build in the toolchain image (with the layout-check test build)
 docker-all:
 	docker run --rm --name twxg-build-$$$$ --user $$(id -u):$$(id -g) -e HOME=/tmp/home \
-	  -v "$(CURDIR)":/work -w /work twx/toolchain make -f build-gui.mk all
+	  -v "$(CURDIR)":/work -w /work twx/toolchain make -f build-gui.mk all layoutcheck
+
+# host-side GUI tests (docker on the host; build first with docker-all):
+#   test-replay-gui        T3/T5/T6 replay goldens through the GUI program, Qt6 under Xvfb
+#   test-replay-gui-win64  the same with twxproxy.exe under Wine
+#   check-clipping         every caption fits its control (Qt6, tests/gui/check_clipping.py)
+#   test-t4-gui            T4 settings goldens loaded and saved by the GUI program (Qt6)
+.PHONY: test-replay-gui test-replay-gui-win64 check-clipping test-t4-gui
+test-replay-gui:
+	python3 tests/gui/replay_gui.py run --target linux --out out/replay-gui/linux-run
+test-replay-gui-win64:
+	python3 tests/gui/replay_gui.py run --target win64 --out out/replay-gui/win64-run
+check-clipping:
+	python3 tests/gui/check_clipping.py
+test-t4-gui:
+	python3 tests/gui/t4_gui.py
 
 FORCE:
