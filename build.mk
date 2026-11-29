@@ -49,8 +49,8 @@ endif
 
 # Unit search order matters: the program's own directory is searched first (so apps/twxc's
 # ScriptCmd shim wins over core/ScriptCmd.pas), then the -Fu paths in the order given, then the
-# fpc.cfg defaults. core/ before the FCL means the local `Process` unit can never be shadowed by
-# FCL's `process`.
+# fpc.cfg defaults. (core's former `Process` unit is `TWXProcess`, so it cannot clash with FCL's
+# `process`, which LCL programs need.)
 CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 
 .PHONY: all lite full test check lint clean

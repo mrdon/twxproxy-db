@@ -28,7 +28,7 @@ uses
   GUI,
   Database,
   Bubble,
-  Process,
+  TWXProcess,
   Menu,
   TCP,
   Script,

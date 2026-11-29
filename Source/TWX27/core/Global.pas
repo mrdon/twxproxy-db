@@ -33,7 +33,7 @@ uses
   Menu,
   Database,
   Log,
-  Process,
+  TWXProcess,
   Script,
   TCP,
   Persistence;

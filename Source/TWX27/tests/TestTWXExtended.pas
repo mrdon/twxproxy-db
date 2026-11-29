@@ -319,7 +319,7 @@ var
   Day, T: TDateTime;
 begin
   // The original's Now = EncodeDate + EncodeTime on the x87 with the control word ScriptCmd sets
-  // at start-up (round down, $1732), stored as a Double: what Process.pas stamps into the .xdb
+  // at start-up (round down, $1732), stored as a Double: what TWXProcess.pas stamps into the .xdb
   // and what TCP/Menu/Log print. Expected bits: exact rational arithmetic rounded down to 64 then
   // 53 bits (computed independently in Python); 15:09:26 is the value the pinned oracle stored
   // (46095.63155092592, tests/replay/README.md) and the time it printed as 3:09:25 PM.

@@ -24,7 +24,7 @@ received this source in.
 // This unit controls all processing and recording of data
 
 unit
-  Process;
+  TWXProcess;
 
 interface
 
