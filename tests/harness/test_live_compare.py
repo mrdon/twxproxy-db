@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -1079,6 +1080,13 @@ def _settings_dat(o, p):
         if (o.dir / 'data' / 'TWX2401.dat').read_bytes() != (p.dir / 'data' / 'TWX2401.dat').read_bytes():
             msgs.append('same fields but different bytes')
     if msgs:
+        t0 = min(r.facts.get('t0_epoch') or 0 for r in (o, p))
+        for r in (o, p):
+            f = r.dir / 'data' / 'TWX2401.dat'
+            if t0 and f.stat().st_mtime < t0:
+                msgs.append('note: %s did not rewrite TWX2401.dat during the session (file time %s is before the session '
+                            'start): its file is the one it saved before, not an exit save' % (
+                                r.side, time.strftime('%H:%M:%S', time.localtime(f.stat().st_mtime))))
         raise Diff('\n'.join(msgs))
 
 
