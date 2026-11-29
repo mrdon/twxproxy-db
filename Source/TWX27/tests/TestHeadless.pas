@@ -28,6 +28,7 @@ type
     procedure TestStopSignalsShutDownCleanly;
     procedure TestSectorsOutOfRangeRefused;
     procedure TestIgnoredCreateOptionsWarn;
+    procedure TestVersionAndHelpWithOtherOptions;
   end;
 
 implementation
@@ -406,6 +407,57 @@ begin
   WriteLn('  SKIPPED: TestHeadless TestIgnoredCreateOptionsWarn: Unix signals only');
 end;
 {$ENDIF}
+
+// --version and --help work next to any valid option (they used to work only alone).
+procedure TTestHeadless.TestVersionAndHelpWithOtherOptions;
+const
+  Combos: array[0..3] of string = ('--user-data --version', '--version --db x --create --sectors 20',
+    '--dir . --help', '-h --accept-external');
+var
+  Exe, Out_: string;
+  I: Integer;
+  P: TProcess;
+  Buf: array[0..4095] of Char;
+  N: Integer;
+  Words: TStringList;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestVersionAndHelpWithOtherOptions: no up-to-date ', Exe);
+    Exit;
+  end;
+  for I := Low(Combos) to High(Combos) do
+  begin
+    Words := TStringList.Create;
+    P := TProcess.Create(nil);
+    try
+      Words.Delimiter := ' ';
+      Words.StrictDelimiter := TRUE;
+      Words.DelimitedText := Combos[I];
+      P.Executable := Exe;
+      P.Parameters.AddStrings(Words);
+      P.Options := [poUsePipes, poStderrToOutPut];
+      P.Execute;
+      Out_ := '';
+      repeat
+        N := P.Output.Read(Buf, SizeOf(Buf));
+        if (N > 0) then
+          Out_ := Out_ + Copy(Buf, 0, N);
+      until (N <= 0);
+      P.WaitOnExit;
+      AssertEquals(Combos[I] + ': exit code; output: ' + Out_, 0, P.ExitStatus);
+    finally
+      P.Free;
+      Words.Free;
+    end;
+    AssertTrue(Combos[I] + ': ' + Out_, Pos('twxpd: ', Out_) = 1);
+    if (Pos('help', Combos[I]) > 0) or (Pos('-h', Combos[I]) = 1) then
+      AssertTrue(Combos[I] + ': usage; ' + Out_, Pos('usage: twxpd', Out_) > 0)
+    else
+      AssertEquals(Combos[I] + ': version only; ' + Out_, 0, Pos('usage:', Out_));
+  end;
+end;
 
 initialization
   RegisterTest(TTestHeadless);

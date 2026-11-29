@@ -585,10 +585,13 @@ end;
 
 // ----------------------------------------------------------------------- command line, signals
 
+procedure Usage; forward;
+
 function TakeOptions: Boolean;
 var
   I, ErrPos: Integer;
   SectorsValue: Int64;
+  WantVersion, WantHelp: Boolean;
   A: string;
 
   function Next: string;
@@ -604,6 +607,8 @@ var
 
 begin
   Result := TRUE;
+  WantVersion := FALSE;
+  WantHelp := FALSE;
   Args := TStringList.Create;
   I := 1;
   while (I <= ParamCount) do
@@ -611,6 +616,8 @@ begin
     A := ParamStr(I);
     if (A = '--dir') then OptDir := Next
     else if (A = '--user-data') then OptUserData := TRUE
+    else if (A = '--version') then WantVersion := TRUE
+    else if (A = '--help') or (A = '-h') then WantHelp := TRUE
     else if (A = '--db') then OptDB := Next
     else if (A = '--create') then OptCreate := TRUE
     else if (A = '--sectors') then
@@ -644,6 +651,17 @@ begin
     else
       Args.Add(A);
     Inc(I);
+  end;
+  // --version and --help answer whatever else was given (--help first, as before: it needs no state)
+  if WantHelp then
+  begin
+    Usage;
+    Halt(0);
+  end;
+  if WantVersion then
+  begin
+    WriteLn('twxpd: ' + ProductIdentity + ', headless');
+    Halt(0);
   end;
   // FormSetup.btnSaveClick keeps the sector count in a Word (Val(tbSectors.Text, Sectors, I) with
   // Sectors: Word; Delphi's Val refuses a value that does not fit): 0..65535. FPC's Val into a Word
@@ -812,18 +830,8 @@ begin
   HandleResolverMode;
   PrevExitProc := ExitProc;
   ExitProc := @ReportExit;
-  if (ParamCount = 1) and (ParamStr(1) = '--version') then
-  begin
-    WriteLn('twxpd: ' + ProductIdentity + ', headless');
-    Halt(0);
-  end;
   if (ParamCount = 1) and (ParamStr(1) = '--selftest') then
     Halt(SelfTest);
-  if (ParamCount = 1) and ((ParamStr(1) = '--help') or (ParamStr(1) = '-h')) then
-  begin
-    Usage;
-    Halt(0);
-  end;
 
   TakeOptions;
   if OptUserData then
