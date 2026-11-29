@@ -14,6 +14,7 @@ uses
   TestPersistence,
   TestScriptTraps,
   TestGlobals,
+  TestOpenArray,
   TestTWXCollate,
   TestTWXExtended,
   TestEventLoop,
