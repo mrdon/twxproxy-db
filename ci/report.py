@@ -5,8 +5,8 @@
                         --json out/ci-result-<id>.json
 
 Reads (nothing is invented; a missing input is reported as MISSING, never as a pass):
-  out/bin/<target>/{twxc,twxc-full,twxpd,twxdump,twxtests}[.exe]   built?
-  out/t1/report.json, out/t1-full/report.json                        T1 score, lite and full twxc
+  out/bin/<target>/{twxc,twxc-lite,twxpd,twxdump,twxtests}[.exe]   built?
+  out/t1/report.json, out/t1-lite/report.json                        T1 score, twxc (full core) and twxc-lite
   the log                                                           lint, FPCUnit counts, T4 lines, selftest, T2, skips
 Exit status 0 when every gate item passed, 1 otherwise (so a job can run this last, with `if: always()`).
 """
@@ -19,13 +19,24 @@ import sys
 sys.dont_write_bytecode = True
 
 
+def manifest_rows(path):
+    """data rows of a committed MANIFEST.tsv (header excluded); -1 when it cannot be read, so nothing matches"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return sum(1 for ln in f.read().split("\n")[1:] if ln.strip())
+    except OSError:
+        return -1
+
+
 def t1(path):
     try:
         with open(path) as f:
             r = json.load(f)
     except (OSError, ValueError):
         return {"ok": False, "text": "MISSING"}
-    return {"ok": bool(r.get("ok")) and r.get("total", 0) > 0, "text": "%d/%d" % (r.get("passed", 0), r.get("total", 0))}
+    want = manifest_rows(os.path.join("fixtures", "golden", "t1", "MANIFEST.tsv"))
+    ok = bool(r.get("ok")) and r.get("total", 0) == want and r.get("passed", 0) == want
+    return {"ok": ok, "text": "%d/%d" % (r.get("passed", 0), r.get("total", 0)) + ("" if r.get("total", 0) == want else " (manifest has %d rows)" % want)}
 
 
 def main():
@@ -50,12 +61,12 @@ def main():
         return os.path.isfile(os.path.join(b, n + a.exe))
 
     items = {}
-    items["twxc lite built"] = (built("twxc"), "yes" if built("twxc") else "NO")
-    items["twxc full built"] = (built("twxc-full"), "yes" if built("twxc-full") else "NO")
+    items["twxc built"] = (built("twxc"), "yes" if built("twxc") else "NO")
+    items["twxc-lite built"] = (built("twxc-lite"), "yes" if built("twxc-lite") else "NO")
     r = t1(os.path.join("out", "t1", "report.json"))
-    items["T1 lite"] = (r["ok"], r["text"])
-    r = t1(os.path.join("out", "t1-full", "report.json"))
-    items["T1 full"] = (r["ok"], r["text"])
+    items["T1 twxc"] = (r["ok"], r["text"])
+    r = t1(os.path.join("out", "t1-lite", "report.json"))
+    items["T1 twxc-lite"] = (r["ok"], r["text"])
     m = re.search(r"^(\d+) files, (\d+) findings, (\d+) new", log, re.M)
     items["lint"] = (bool(m) and m.group(3) == "0", "%s findings, %s new" % (m.group(2), m.group(3)) if m else "MISSING")
     run = re.search(r"Number of run tests:\s+(\d+)", log)

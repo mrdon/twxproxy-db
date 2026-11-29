@@ -1,4 +1,4 @@
-"""pytest wrapper for T1: runs compare.py against out/bin/linux-x86_64/twxc.
+"""pytest wrapper for T1: runs compare.py against out/bin/linux-x86_64/twxc (the full-core product build).
 
 Skips (not passes) when the binary does not exist.  Run inside the toolchain container (repo at /work)."""
 import json, os, subprocess, sys, unittest

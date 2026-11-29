@@ -8,7 +8,7 @@ The handlers are never called by the compiler: build.mk generates ScriptCmdStubs
 constant for every handler the table names.
 
 Found only by the lite twxc build (-Fu apps/twxc/lite in build.mk), never by the full core
-programs (twxc-full, twxpd, twxdump, the tests).
+programs (twxc, twxpd, twxdump, the tests).
 }
 unit ScriptCmd;
 

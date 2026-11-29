@@ -3,8 +3,9 @@
 # under out/: binaries in out/bin/<target>/, units in out/lib/<target>/<program>/, generated
 # sources in out/gen/. Nothing is written next to the sources.
 #
-#   make -f build.mk all      twxc (lite and full), twxpd, twxdump for linux-x86_64 and win64
-#   make -f build.mk test     core lint, FPCUnit tests (incl. T4), T1 (lite and full twxc),
+#   make -f build.mk all      twxc (the product: full core) and twxc-lite (shim cross-check), twxpd,
+#                             twxdump for linux-x86_64 and win64
+#   make -f build.mk test     core lint, FPCUnit tests (incl. T4), T1 (twxc and twxc-lite),
 #                             twxpd selftest, T2 (linux-x86_64)
 #   make -f build.mk clean
 
@@ -52,13 +53,14 @@ endif
 # FCL's `process`.
 CORE_PATHS := -Fu$(SRC)/core -Fu$(SRC)/plat -Fi$(SRC)/core -Fu$(SRC)/third_party/lnet
 
-.PHONY: all twxc full test check lint clean
-all: twxc full
+.PHONY: all lite full test check lint clean
+all: lite full
 
 # ---------------------------------------------------------------------------------------------
-# twxc ("Track A" in docs/research/phase1/breakdown.md): ScriptCmp + ScriptRef + a twxc-only
+# twxc-lite ("Track A" in docs/research/phase1/breakdown.md): ScriptCmp + ScriptRef + a twxc-only
 # ScriptCmd shim (apps/twxc/lite/ScriptCmd.pas) that includes the frozen command/sysconst table
-# core/ScriptTable.inc. TWXC_LITE drops ScriptCmp's dependency on Global.
+# core/ScriptTable.inc. TWXC_LITE drops ScriptCmp's dependency on Global. This is NOT the product
+# (`twxc` is the full-core build below); it stays as a fast, independent cross-check that also runs T1.
 
 TWXC_STUBS := $(GEN)/twxc/ScriptCmdStubs.inc
 
@@ -71,24 +73,24 @@ $(TWXC_STUBS): $(SRC)/core/ScriptTable.inc build.mk
 	  sed -nE "s/^[[:space:]]*AddSysConstant\('[^']*', *([A-Za-z_][A-Za-z0-9_]*)\).*/  \1 : TScriptConstHandler = nil;/p" $< | sort -u; \
 	} > $@.tmp && mv $@.tmp $@
 
-twxc: $(foreach t,$(TARGETS),$(OUT)/bin/$(t)/twxc$(EXE_$(t)))
+lite: $(foreach t,$(TARGETS),$(OUT)/bin/$(t)/twxc-lite$(EXE_$(t)))
 
 define twxc_rule
-$(OUT)/bin/$(1)/twxc$(EXE_$(1)): $(TWXC_STUBS) FORCE
-	@mkdir -p $(OUT)/bin/$(1) $(OUT)/lib/$(1)/twxc
+$(OUT)/bin/$(1)/twxc-lite$(EXE_$(1)): $(TWXC_STUBS) FORCE
+	@mkdir -p $(OUT)/bin/$(1) $(OUT)/lib/$(1)/twxc-lite
 	$(FPC) $(FPCCFG) -T$(OS_$(1)) -P$(CPU_$(1)) -dTWXC_LITE \
-	  -FU$(OUT)/lib/$(1)/twxc -Fu$(SRC)/apps/twxc/lite $(CORE_PATHS) -Fi$(GEN)/twxc \
+	  -FU$(OUT)/lib/$(1)/twxc-lite -Fu$(SRC)/apps/twxc/lite $(CORE_PATHS) -Fi$(GEN)/twxc \
 	  -o$$@ $(SRC)/apps/twxc/twxc.lpr
 endef
 $(foreach t,$(TARGETS),$(eval $(call twxc_rule,$(t))))
 
 # ---------------------------------------------------------------------------------------------
-# Full-core programs ("Track B"): the whole of core/ with no LCL. twxc-full is apps/twxc/twxc.lpr
+# Full-core programs ("Track B"): the whole of core/ with no LCL. twxc (the product) is apps/twxc/twxc.lpr
 # built against the real core/ScriptCmd.pas (no shim, no TWXC_LITE); twxpd is the headless
 # skeleton. Each program gets its own unit directory.
 
-FULL_PROGS := twxc-full twxpd twxdump
-SRC_twxc-full := $(SRC)/apps/twxc/twxc.lpr
+FULL_PROGS := twxc twxpd twxdump
+SRC_twxc      := $(SRC)/apps/twxc/twxc.lpr
 SRC_twxpd     := $(SRC)/apps/twxpd/twxpd.lpr
 SRC_twxdump   := $(SRC)/apps/twxdump/twxdump.lpr
 
@@ -115,13 +117,13 @@ TB := $(OUT)/bin/$(TEST_T)
 
 TX := $(EXE_$(TEST_T))
 
-test: lint lnet-check $(TEST_BIN) $(TB)/twxc$(TX) $(TB)/twxc-full$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
+test: lint lnet-check $(TEST_BIN) $(TB)/twxc-lite$(TX) $(TB)/twxc$(TX) $(TB)/twxpd$(TX) $(TB)/twxdump$(TX) check
 
 # the run half of `test`, on binaries that are already built (CI runs it on the cross-built win64 ones)
 check:
 	$(TEST_BIN)
 	$(PY) tests/t1/compare.py --twxc $(TB)/twxc$(TX) --out $(OUT)/t1
-	$(PY) tests/t1/compare.py --twxc $(TB)/twxc-full$(TX) --out $(OUT)/t1-full
+	$(PY) tests/t1/compare.py --twxc $(TB)/twxc-lite$(TX) --out $(OUT)/t1-lite
 	$(PY) tests/traps/collation/gen_tables.py --check
 	$(PY) tests/traps/collation/check_routing.py
 	$(PY) tests/traps/collation/check_cts.py --twxc $(TB)/twxc$(TX)

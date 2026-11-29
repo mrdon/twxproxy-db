@@ -77,7 +77,7 @@ jobs:
             out/ci-build.log
             out/ci-test.log
             out/t1/report.json
-            out/t1-full/report.json
+            out/t1-lite/report.json
             out/t2/dumps/**
 
   windows:
@@ -163,7 +163,7 @@ jobs:
             out/ci-build.log
             out/ci-test.log
             out/t1/report.json
-            out/t1-full/report.json
+            out/t1-lite/report.json
             out/t2/dumps/**
             out/bin/win64/*.exe
 
@@ -242,7 +242,7 @@ jobs:
             out/ci-build.log
             out/ci-test.log
             out/t1/report.json
-            out/t1-full/report.json
+            out/t1-lite/report.json
             out/t2/dumps/**
             out/bin/darwin-*/**
 

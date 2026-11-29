@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True
-COLS = ["twxc lite built", "twxc full built", "T1 lite", "T1 full", "lint", "FPCUnit", "T2", "T4", "selftest"]
+COLS = ["twxc built", "twxc-lite built", "T1 twxc", "T1 twxc-lite", "lint", "FPCUnit", "T2", "T4", "selftest"]
 
 
 def main():
