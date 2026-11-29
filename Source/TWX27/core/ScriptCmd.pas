@@ -873,6 +873,10 @@ function CmdGetConsoleInput(Script : TObject; const Params : array of TCmdParam)
 begin
   // CMD: getConsoleInput var [singleKey?]
 
+  if TraceOn then
+    TraceScriptRec(TScript(Script), 'script.input_open', ['kind', 'getConsoleInput', 'var', TVarParam(Params[0]).Name,
+      'single_key', Length(Params) = 2]);
+
   TScript(Script).Locked := TRUE;
   TWXMenu.BeginScriptInput(TScript(Script), TVarParam(Params[0]), (Length(Params) = 2));
   Result := caPause;
@@ -1023,6 +1027,9 @@ function CmdGetInput(Script : TObject; const Params : array of TCmdParam) : TCmd
 begin
   // CMD: getInput var <prompt>
 
+  if TraceOn then
+    TraceScriptRec(TScript(Script), 'script.input_open', ['kind', 'getInput', 'var', TVarParam(Params[0]).Name,
+      'prompt', Params[1].Value]);
   TWXServer.Broadcast(endl + ANSI_15 + Params[1].Value + endl);
   TScript(Script).Locked := TRUE;
   TWXMenu.BeginScriptInput(TScript(Script), TVarParam(Params[0]), FALSE);
@@ -2744,6 +2751,8 @@ begin
   for I := 0 to Length(Params) - 1 do
     SendText := SendText + Params[I].Value;
 
+  if TraceOn then
+    TraceScriptData(TScript(Script), 'script.send', [], SendText, TRUE);
   TWXClient.Send(SendText);
   Result := caNone;
 end;
@@ -3072,7 +3081,11 @@ begin
       if (TWXInterpreter.Scripts[I] = Script) then
         Result := caStop
       else
+      begin
+        if TraceOn then
+          TWXInterpreter.Scripts[I].StopWhy := 'stopped by the stop command of ' + TScript(Script).Cmp.ScriptFile;
         TWXInterpreter.Stop(I);
+      end;
 
       Break;
     end;
@@ -4504,7 +4517,11 @@ begin
   begin
     if (StopSystem) or not (TWXInterpreter.Scripts[I].System) then
       if TWXInterpreter.Scripts[I] <> Script then
+      begin
+        if TraceOn then
+          TWXInterpreter.Scripts[I].StopWhy := 'stopped by the stopAll command of ' + TScript(Script).Cmp.ScriptFile;
         TWXInterpreter.Stop(I)
+      end
       else
         Inc(I)
     else

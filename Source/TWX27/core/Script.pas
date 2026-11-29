@@ -208,6 +208,8 @@ type
     LibCmdLoaded       : TStringList;
     FSleepIndex        : Integer;
     FTerminateID       : PtrUInt; // port: identifies the script to its posted termination notice
+    FTraceId           : Integer;  // the script's id in the trace file (TWXTrace), 0 = none yet
+    FStopWhy           : string;   // why it ends, for the trace file only
 
 
     function ReadByte(var CodeRef : Pointer) : Byte;
@@ -280,7 +282,14 @@ type
     property DecimalPrecision : Integer read FDecimalPrecision write FDecimalPrecision;
     property ProgramDir: string read GetProgramDir;
     property ScriptName: string read GetScriptName;
+    property StopWhy: string read FStopWhy write FStopWhy;
   end;
+
+// the trace file's record for a script (the caller has tested TraceOn): adds sid and script
+procedure TraceScriptRec(S: TScript; const Ev: string; const KV: array of const);
+// the same with bytes (see TTraceWriter.Data)
+procedure TraceScriptData(S: TScript; const Ev: string; const KV: array of const; const Bytes: string;
+  Redactable: Boolean);
 
 implementation
 
@@ -300,6 +309,64 @@ uses
 var
   // port: the last TScript.FTerminateID handed out
   LastTerminateID: PtrUInt = 0;
+// ---- trace file hooks (TWXTrace, docs/trace.md): every one is guarded by `if TraceOn` at the call ----
+var
+  TraceScriptSeq: Integer = 0;
+
+function TraceSid(S: TScript): Integer;
+begin
+  if (S.FTraceId = 0) then
+  begin
+    Inc(TraceScriptSeq);
+    S.FTraceId := TraceScriptSeq;
+  end;
+  Result := S.FTraceId;
+end;
+
+procedure TraceScriptRec(S: TScript; const Ev: string; const KV: array of const);
+begin
+  Trace.Rec2(Ev, ['sid', TraceSid(S), 'script', S.Cmp.ScriptFile], KV);
+end;
+
+const
+  TriggerTypeNames: array[TTriggerType] of string = ('text', 'textline', 'textout', 'delay', 'event', 'auto');
+
+procedure TraceScriptData(S: TScript; const Ev: string; const KV: array of const; const Bytes: string;
+  Redactable: Boolean);
+var
+  B: Byte;
+begin
+  B := 0;
+  if (Bytes = '') then
+    Trace.Data2(Ev, ['sid', TraceSid(S), 'script', S.Cmp.ScriptFile], KV, B, 0, Redactable)
+  else
+    Trace.Data2(Ev, ['sid', TraceSid(S), 'script', S.Cmp.ScriptFile], KV, Pointer(Bytes)^, Length(Bytes), Redactable);
+end;
+
+procedure TraceRunError(S: TScript; const Where, Msg: string);
+begin
+  TraceScriptRec(S, 'script.error', ['kind', 'runtime', 'where', Where, 'text', Msg]);
+end;
+
+procedure TraceInputAnswer(S: TScript; V: TVarParam; const Text: string);
+var
+  Shown: string;
+  Hit: Boolean;
+begin
+  Shown := TraceMaskSecret(Text, Hit);
+  TraceScriptRec(S, 'script.input_answer', ['var', V.Name, 'text', Shown, 'redacted', Hit]);
+end;
+
+// which of the script's trigger lists this is
+function TraceTriggerType(S: TScript; L: TList): string;
+var
+  T: TTriggerType;
+begin
+  Result := '?';
+  for T := Low(TTriggerType) to High(TTriggerType) do
+    if (L = S.FTriggers[T]) then
+      Result := TriggerTypeNames[T];
+end;
 
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
@@ -396,7 +463,11 @@ begin
   I := 0;
   while (I < TWXInterpreter.Count) do
     if (TWXInterpreter.Scripts[I].Cmp.ScriptFile = Filename) then
+    begin
+      if TraceOn then
+        TWXInterpreter.Scripts[I].StopWhy := 'loaded again';
       TWXInterpreter.Stop(I)
+    end
     else
       Inc(I);
 
@@ -430,6 +501,12 @@ begin
       on E : Exception do
       begin
         TWXServer.Broadcast(endl + ANSI_15 + 'Error loading script "' + Filename + '": ' + ANSI_7 + E.Message + endl);
+        if TraceOn then
+        begin
+          Trace.Rec('script.error', ['kind', 'load', 'script', Filename, 'resolved', ResolvePath(Filename),
+            'text', E.Message, 'class', E.ClassName]);
+          Script.StopWhy := 'load error';
+        end;
         Stop(Count - 1);
       end;
     end;
@@ -448,6 +525,12 @@ begin
       on E : Exception do
       begin
         TWXServer.Broadcast(endl + ANSI_15 + 'Script compilation error: ' + ANSI_7 + E.Message + endl + endl);
+        if TraceOn then
+        begin
+          Trace.Rec('script.error', ['kind', 'compile', 'script', Filename, 'resolved', ResolvePath(Filename),
+            'text', E.Message, 'class', E.ClassName]);
+          Script.StopWhy := 'compile error';
+        end;
         Stop(Count - 1);
       end
     end;
@@ -457,6 +540,10 @@ begin
   begin
     // MB - Setting 'exclusive' = True requires
     //      an exact match. changing to False
+    if TraceOn then
+      TraceScriptRec(Script, 'script.load', ['file', Filename, 'resolved', ResolvePath(Filename),
+        'compiled_from_source', not ((UpperCase(ExtractFileExt(Filename)) = '.CTS') or (UpperCase(ExtractFileExt(Filename)) = '.TWX')),
+        'silent', Silent, 'running', Count]);
     ProgramEvent('SCRIPT LOADED', Filename, FALSE);
     TWXServer.NotifyScriptLoad;
 
@@ -478,6 +565,12 @@ begin
 
   Script := Scripts[Index];
   ScriptName := Script.Cmp.ScriptFile;
+  if TraceOn then
+  begin
+    if (Script.StopWhy = '') then
+      Script.StopWhy := 'stopped from outside the script (menu, shutdown, or another script)';
+    TraceScriptRec(Script, 'script.stop', ['reason', Script.StopWhy]);
+  end;
 
   // remove stop menu option from interface
   TWXGUI.RemoveScriptMenu(Script);
@@ -529,7 +622,11 @@ begin
   begin
     if (StopSysScripts) or not (TScript(ScriptList.Items[I]).System)
     then
+    begin
+      if TraceOn then
+        TScript(ScriptList.Items[I]).StopWhy := 'stop all';
       Stop(I)
+    end
     else
       Inc(I);
   end;
@@ -1077,6 +1174,11 @@ begin
 
     if (Pos(TTrigger(TriggerList[I]^).Value, Text) > 0) or (TTrigger(TriggerList[I]^).Value = '') then
     begin
+      if TraceOn then
+        TraceScriptRec(Self, 'trigger.fire', ['name', TTrigger(TriggerList[I]^).Name,
+          'type', TraceTriggerType(Self, TriggerList),
+          'label', TTrigger(TriggerList[I]^).LabelName, 'value', TTrigger(TriggerList[I]^).Value,
+          'response', TTrigger(TriggerList[I]^).Response, 'line', Text]);
     if (TTrigger(TriggerList[I]^).Name = '09') then
 Response  := TTrigger(TriggerList[I]^).Response;
 
@@ -1126,11 +1228,21 @@ Response  := TTrigger(TriggerList[I]^).Response;
           on E : EScriptError do
           begin
             TWXServer.Broadcast(ANSI_15 + 'Script run-time error (trigger activation): ' + ANSI_7 + E.Message + endl);
+            if TraceOn then
+            begin
+              TraceRunError(Self, 'trigger activation', E.Message);
+              FStopWhy := 'run-time error';
+            end;
             SelfTerminate;
             Result := TRUE;
           end;
         else
           TWXServer.Broadcast(ANSI_15 + 'Unknown script run-time error (trigger activation)' + ANSI_7 + endl);
+          if TraceOn then
+          begin
+            TraceRunError(Self, 'trigger activation', 'Unknown script run-time error');
+            FStopWhy := 'run-time error';
+          end;
           SelfTerminate;
           Result := TRUE;
         end;
@@ -1250,6 +1362,9 @@ begin
     begin
       // remove this trigger and enact it
       LabelName := E.LabelName;
+      if TraceOn then
+        TraceScriptRec(Self, 'trigger.fire', ['name', E.Name, 'type', 'event', 'label', E.LabelName,
+          'value', E.Value, 'param', E.Param, 'event', EventName, 'line', MatchText]);
       FreeTrigger(FTriggers[ttEvent][I]);
       FTriggers[ttEvent].Delete(I);
 
@@ -1260,11 +1375,21 @@ begin
         on E : EScriptError do
         begin
           TWXServer.Broadcast(ANSI_15 + 'Script run-time error (trigger activation): ' + ANSI_7 + E.Message + endl);
+          if TraceOn then
+          begin
+            TraceRunError(Self, 'event trigger activation', E.Message);
+            FStopWhy := 'run-time error';
+          end;
           SelfTerminate;
           Result := TRUE;
         end;
       else
         TWXServer.Broadcast(ANSI_15 + 'Unknown script run-time error (trigger activation): ' + ANSI_7 + endl);
+        if TraceOn then
+        begin
+          TraceRunError(Self, 'event trigger activation', 'Unknown script run-time error');
+          FStopWhy := 'run-time error';
+        end;
         SelfTerminate;
         Result := TRUE;
       end;
@@ -1308,6 +1433,9 @@ var
 begin
   LabelName := TDelayTimer(Sender).DelayTrigger.LabelName;
   Term := FALSE;
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.fire', ['name', TDelayTimer(Sender).DelayTrigger.Name, 'type', 'delay',
+      'label', LabelName]);
 
   // remove the trigger and its timer
   FTriggers[ttDelay].Remove(TDelayTimer(Sender).DelayTrigger);
@@ -1327,11 +1455,21 @@ begin
     on E : EScriptError do
     begin
       TWXServer.Broadcast(ANSI_15 + 'Script run-time error (delay trigger activation): ' + ANSI_7 + E.Message + endl);
+      if TraceOn then
+      begin
+        TraceRunError(Self, 'delay trigger activation', E.Message);
+        FStopWhy := 'run-time error';
+      end;
       SelfTerminate;
       Term := TRUE;
     end;
   else
     TWXServer.Broadcast(ANSI_15 + 'Unknown script run-time error (delay trigger activation)' + ANSI_7 + endl);
+    if TraceOn then
+    begin
+      TraceRunError(Self, 'delay trigger activation', 'Unknown script run-time error');
+      FStopWhy := 'run-time error';
+    end;
     SelfTerminate;
     Term := TRUE;
   end;
@@ -1397,21 +1535,30 @@ begin
   Trigger.LifeCycle := LifeCycle;
 
   FTriggers[ttTextAuto].Add(Trigger);
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'auto', 'name', Name, 'value', Value, 'response', Response,
+      'lifecycle', LifeCycle]);
 end;
 
 procedure TScript.SetTextLineTrigger(Name, LabelName, Value : String);
 begin
   FTriggers[ttTextLine].Add(CreateTrigger(Name, LabelName, Value));
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'textline', 'name', Name, 'label', LabelName, 'value', Value]);
 end;
 
 procedure TScript.SetTextOutTrigger(Name, LabelName, Value : String);
 begin
   FTriggers[ttTextOut].Add(CreateTrigger(Name, LabelName, Value));
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'textout', 'name', Name, 'label', LabelName, 'value', Value]);
 end;
 
 procedure TScript.SetTextTrigger(Name, LabelName, Value : String);
 begin
   FTriggers[ttText].Add(CreateTrigger(Name, LabelName, Value));
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'text', 'name', Name, 'label', LabelName, 'value', Value]);
 end;
 
 procedure TScript.SetEventTrigger(Name, LabelName, Value, Param : string);
@@ -1437,6 +1584,9 @@ begin
     Controller.CountTimerEvent;
 
   FTriggers[ttEvent].Add(Trigger);
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'event', 'name', Name, 'label', LabelName, 'value', Trigger.Value,
+      'param', Param]);
 end;
 
 procedure TScript.SetDelayTrigger(Name, LabelName : string; Value : Integer);
@@ -1459,6 +1609,8 @@ begin
   Trigger.Timer.Enabled := TRUE;
 
   FTriggers[ttDelay].Add(Trigger);
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'delay', 'name', Name, 'label', LabelName, 'ms', Value]);
 end;
 
 procedure TScript.SetSleepTrigger(Value : Integer);
@@ -1486,6 +1638,8 @@ begin
   Trigger.Timer.Enabled := TRUE;
 
   FTriggers[ttDelay].Add(Trigger);
+  if TraceOn then
+    TraceScriptRec(Self, 'trigger.set', ['type', 'sleep', 'name', Name, 'ms', Value]);
 end;
 
 
@@ -1512,6 +1666,8 @@ begin
           if (TriggerType = ttEvent) and (TTrigger(TriggerList[I]^).Value = 'TIME HIT') then
             Controller.UnCountTimerEvent;
 
+          if TraceOn then
+            TraceScriptRec(Self, 'trigger.kill', ['type', TriggerTypeNames[TriggerType], 'name', Name]);
           FreeTrigger(TriggerList[I]);
           TriggerList.Delete(I);
           Found := True;
@@ -1521,6 +1677,8 @@ begin
     if Found then
       Break;
   end;
+  if TraceOn and not Found then
+    TraceScriptRec(Self, 'trigger.kill', ['type', 'none', 'name', Name, 'found', FALSE]);
 end;
 
 procedure TScript.KillAllTriggers;
@@ -1531,6 +1689,8 @@ begin
   for TriggerType := Low(TTriggerType) to High(TTriggerType) do
   begin
     TriggerList := FTriggers[TriggerType];
+    if TraceOn and (TriggerList.Count > 0) then
+      TraceScriptRec(Self, 'trigger.kill_all', ['type', TriggerTypeNames[TriggerType], 'count', TriggerList.Count]);
 
     while (TriggerList.Count > 0) do
     begin
@@ -1546,6 +1706,8 @@ end;
 procedure TScript.InputCompleted(InputText : string; VarParam : TVarParam);
 begin
   // input has just been completed into a menu this script called for
+  if TraceOn then
+    TraceInputAnswer(Self, VarParam, InputText);
   VarParam.Value := InputText;
 
   // unlock script and resume execution
@@ -1911,15 +2073,29 @@ begin
     on E : EScriptError do
     begin
       TWXServer.Broadcast(ANSI_15 + 'Script run-time error in ''' + Cmp.IncludeScripts[ExecScriptID] + ''': ' + ANSI_7 + E.Message + ', line ' + IntToStr(Line) + ', cmd ' + IntToStr(Cmd) + endl);
+      if TraceOn then
+      begin
+        TraceScriptRec(Self, 'script.error', ['kind', 'runtime', 'where', 'execute', 'include', Cmp.IncludeScripts[ExecScriptID],
+          'text', E.Message, 'line', Line, 'cmd', Cmp.ScriptRef.Cmds[Cmd].Name]);
+        FStopWhy := 'run-time error';
+      end;
       CmdAction := caStop;
     end;
   else
     TWXServer.Broadcast(ANSI_15 + 'Unknown script run-time error ''' + Cmp.IncludeScripts[ExecScriptID] + ''': ' + ANSI_7 + ', line ' + IntToStr(Line) + endl);
+    if TraceOn then
+    begin
+      TraceScriptRec(Self, 'script.error', ['kind', 'runtime', 'where', 'execute', 'include', Cmp.IncludeScripts[ExecScriptID],
+        'text', 'Unknown script run-time error', 'line', Line]);
+      FStopWhy := 'run-time error';
+    end;
     CmdAction := caStop;
   end;
   Result := FALSE;
   if (CmdAction = caStop) then
   begin
+    if TraceOn and (FStopWhy = '') then
+      FStopWhy := 'halt or stop command, or the end of the script';
     SelfTerminate;
     Result := TRUE;
   end;
