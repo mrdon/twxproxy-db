@@ -19,7 +19,7 @@ for i in 1 2 3 4 5; do
 done
 echo "$SHA  $RUNNER_TEMP/fpc.dmg" | shasum -a 256 -c -
 hdiutil attach "$RUNNER_TEMP/fpc.dmg" -nobrowse -readonly -noverify -noautoopen -mountpoint /Volumes/fpcdmg
-mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg /Volumes/fpcdmg/*.pkg 2>/dev/null | head -1)
+mpkg=$(ls -d /Volumes/fpcdmg/*.mpkg /Volumes/fpcdmg/*.pkg 2>/dev/null | head -1 || true)
 sudo installer -pkg "$mpkg" -target / || sudo installer -verbose -pkg "$mpkg"/Contents/Packages/*.pkg -target /
 hdiutil detach /Volumes/fpcdmg
 command -v fpc; echo "fpc -iV: $(fpc -iV)  fpc -iW: $(fpc -iW)"
