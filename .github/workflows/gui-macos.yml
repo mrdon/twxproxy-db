@@ -1,0 +1,76 @@
+name: gui-macos
+# First macOS (Cocoa) build of the GUI program (apps/twxproxy) and what can be proven with it on a
+# GitHub-hosted macOS runner. FPC as ci.yml; the LCL is built from the official Lazarus 4.8 source.
+on:
+  push:
+    branches: [ci/gui-macos]
+  workflow_dispatch:
+    inputs:
+      archs:
+        description: 'JSON list: ["arm64"], ["x86_64"] or both'
+        default: '["arm64"]'
+      stage:
+        description: 'build | session (what to run after the build)'
+        default: 'session'
+concurrency:
+  group: gui-macos-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+env:
+  # official Lazarus 4.8 source (SourceForge, project lazarus: "Lazarus Zip _ GZip/Lazarus 4.8");
+  # same release as the Linux/Windows toolchain image (docker/toolchain/Dockerfile). The git tag
+  # lazarus_4_8 is commit 62c14a4d18c81f222127d42ce9b89b922c63fcbf (tag object d0eb26a6a6615ec9d5db1490226174f7b57230d5).
+  LAZ_URL: https://downloads.sourceforge.net/project/lazarus/Lazarus%20Zip%20_%20GZip/Lazarus%204.8/lazarus-4.8-0.tar.gz
+  LAZ_SHA256: 6b4c9ec94fe79fe4e58027dd7bf10d9b6c35c9cb2f91db5930b7580b4a201a99   # md5 d0b3083cae4f185052698824fc457220
+
+jobs:
+  mac:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-latest' || 'macos-15-intel' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event.inputs.archs || '["arm64"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FPC (ci.yml's pins)
+        run: ci/gui-mac/install-fpc.sh ${{ matrix.arch }}
+      - name: Probe the runner's GUI session
+        continue-on-error: true
+        run: ci/gui-mac/probe.sh out/probe
+      - name: Lazarus source (sha256 pinned)
+        run: |
+          curl -fL --connect-timeout 20 --max-time 600 -o "$RUNNER_TEMP/lazarus.tar.gz" "$LAZ_URL"
+          echo "$LAZ_SHA256  $RUNNER_TEMP/lazarus.tar.gz" | shasum -a 256 -c -
+      - name: LCL cache
+        id: lcl
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/laz
+          key: lcl-cocoa-${{ matrix.arch }}-fpc-${{ hashFiles('ci/gui-mac/install-fpc.sh') }}-laz-${{ env.LAZ_SHA256 }}-${{ hashFiles('ci/gui-mac/build-lcl.sh') }}
+      - name: Build LazUtils + LCL (cocoa)
+        if: steps.lcl.outputs.cache-hit != 'true'
+        run: ci/gui-mac/build-lcl.sh "$RUNNER_TEMP/lazarus.tar.gz" "$RUNNER_TEMP/laz" 2>&1 | tee out-lcl.log
+      - name: Build twxp (cocoa)
+        run: |
+          mkdir -p out
+          make -f build-gui.mk macos LAZ="$RUNNER_TEMP/laz/lazarus" 2>&1 | tee out/build-macos.log
+          ls -l out/bin/darwin-*/
+          file out/bin/darwin-*/twxp
+          otool -L out/bin/darwin-*/twxp | head -20
+      - name: Build layout check binary and .app
+        run: |
+          make -f build-gui.mk macos-layoutcheck macos-app LAZ="$RUNNER_TEMP/laz/lazarus" 2>&1 | tee out/build-macos-2.log
+          ls -lR out/bin/darwin-*/ | head -30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.arch }}
+          path: |
+            out/*.log
+            out/probe
+            out-lcl.log
+          if-no-files-found: warn
