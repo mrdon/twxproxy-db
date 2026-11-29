@@ -507,6 +507,7 @@ var
   FileName,
   dbFile     : string;
 begin
+  HandleResolverMode; // --resolve NAME: TWXNet's host lookup helper; exits here (before any UI)
 //{$IFNDEF RELEASE}
 //  MemChk;
 //{$ENDIF}
