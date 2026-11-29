@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Host-side entry point of the replay tests (stdlib + docker CLI; used by the Makefile).
 
-  replay_tests.py oracle   [--n 2] [--fixtures DIR] [--keep] [SESSION...]   T3/T5/T6 through the pinned oracle
+  replay_tests.py oracle   [--n 2] [--jobs J] [--fixtures DIR] [--keep] [SESSION...]   T3/T5/T6 through the pinned oracle
   replay_tests.py validate [--n 5] [--rec-dir DIR] [SESSION...]            soundness check of fresh recordings
   replay_tests.py goldens  [--rec-dir DIR] [--n 5]                          write fixtures/golden/replay (OWNER APPROVAL)
   replay_tests.py regen    [--n 10] SESSION                                 re-capture ONE session's expected/ (OWNER_APPROVED=yes)
   replay_tests.py manifest-check [--fixtures DIR]                          every file equals MANIFEST.tsv
   replay_tests.py port     ...                                             not implemented until Phase 2
 
-Everything runs in the private compose project `twxreplay` (never `twx`); it is torn down at the end.
+`oracle` runs every replay in its own throwaway container (oracle_par.py, objects named twxpar-<id>-*, no network), JOBS
+at once. validate/goldens/regen still use the private compose project `twxreplay` (never `twx`), torn down at the end.
 Exit status 0 only when every session replays byte-identical to the committed expected files in every run.
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ import lab  # noqa: E402
 import sessions  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
+sys.path.insert(0, str(REPO_ROOT / 'tests' / 'harness'))
 EXPECTED_FILES = list(sessions.EXPECTED)   # names under <session>/expected/
 
 
@@ -71,6 +74,11 @@ def run_session(tag, srv, term, inject, scripts, n, runs_root, hold=None):
 
 
 def cmd_oracle(a):
+    """Every committed session, a.n runs each, every run in its OWN throwaway container (oracle_par.py), JOBS at once.
+
+    JOBS=1 is serial (one container at a time); the byte comparisons are the same either way."""
+    import oracle_par
+    import par
     fx = Path(a.fixtures).resolve()
     if not a.skip_manifest:
         rc = manifest_check(fx, quiet=True)
@@ -78,29 +86,42 @@ def cmd_oracle(a):
             return rc
     names = pick(sorted(p.name for p in fx.iterdir() if p.is_dir()), a.sessions)
     pin = json.loads((fx / 'replay.json').read_text())['clock']
-    runs_root = lab.OUT / 'runs' / 'oracle'
-    results = {}
+    njobs = par.jobs(a.jobs)
+    run = par.Run('replay-oracle')
+    root = REPO_ROOT / 'out' / 'par' / 'replay-oracle' / run.id
+    units = []
+    for name in names:
+        d = fx / name
+        inj = d / 'inject.json'
+        for i in range(a.n):
+            units.append(dict(name=name, idx=i, srv=d / 'server.srv.jsonl', term=d / 'terminal.term.jsonl',
+                              inject=json.loads(inj.read_text()) if inj.exists() else None,
+                              scripts=sessions.read_scripts(d), hold=sessions.reply_hold(name, fx), policy=sessions.POLICY))
+    def weight(n):       # the session with the biggest terminal stream is the slowest: start it first
+        f = fx / n / 'expected' / 'term.recv.raw'
+        return -(f.stat().st_size if f.exists() else 0)
+    units.sort(key=lambda u: (weight(u['name']), u['idx'], names.index(u['name'])))
     t0 = time.time()
-    lab.down()
+    print('replay oracle: %d sessions x %d runs = %d containers, JOBS=%d, run id %s, output %s'
+          % (len(names), a.n, len(units), njobs, run.id, root), flush=True)
     try:
-        lab.up('replay', env={'REPLAY_FAKETIME': pin})
-        for name in names:
-            d = fx / name
-            inj = d / 'inject.json'
-            base, dt = run_session(name, d / 'server.srv.jsonl', d / 'terminal.term.jsonl',
-                                   json.loads(inj.read_text()) if inj.exists() else None,
-                                   sessions.read_scripts(d), a.n, runs_root, hold=sessions.reply_hold(name, fx))
-            rc, out = compare(base, d / 'expected')
-            results[name] = (rc, dt, out)
-            print('%s %s (%d runs, %.0fs)' % ('PASS' if rc == 0 else 'FAIL', name, a.n, dt), flush=True)
-            if rc:
-                print(out, flush=True)
+        results = oracle_par.replay_all(run, units, njobs, root, pin)
     finally:
         if not a.keep:
-            lab.down()
-    bad = [n for n, (rc, _, _) in results.items() if rc]
-    print('\nreplay oracle: %d/%d sessions pass, %d run(s) each, clock pinned at %s, %.0fs total'
-          % (len(results) - len(bad), len(results), a.n, pin, time.time() - t0))
+            run.cleanup()
+    bad = []
+    for name in names:           # deterministic report order
+        for i, r in enumerate(results.get(name, [])):
+            print('  %s run %d/%d: fake=%s drive=%s recv=%s (%.0fs%s)' % (name, i + 1, a.n, r['fake'].get('status'),
+                  r['drive'].get('status'), r['drive'].get('recv_bytes'), r.get('total_s', 0),
+                  ', %d start attempts' % r['attempts'] if r.get('attempts', 1) > 1 else ''))
+        rc, out = compare(root / name, fx / name / 'expected')
+        print('%s %s (%d runs)' % ('PASS' if rc == 0 else 'FAIL', name, a.n), flush=True)
+        if rc:
+            bad.append(name)
+            print(out, flush=True)
+    print('\nreplay oracle: %d/%d sessions pass, %d run(s) each, clock pinned at %s, JOBS=%d, %.0fs total'
+          % (len(names) - len(bad), len(names), a.n, pin, njobs, time.time() - t0))
     if bad:
         print('FAILED: ' + ', '.join(bad))
         return 1
@@ -260,7 +281,8 @@ def main():
     p = sub.add_parser('oracle')
     p.add_argument('--n', type=int, default=2)
     p.add_argument('--fixtures', default=str(sessions.FIXTURES))
-    p.add_argument('--keep', action='store_true')
+    p.add_argument('--keep', action='store_true', help='keep the containers after the run (default: always removed)')
+    p.add_argument('--jobs', type=int, default=None, help='containers at once (default: $JOBS, else a quarter of the cores up to 8; 1 = serial)')
     p.add_argument('--skip-manifest', action='store_true', help='only for experiments on a COPY of the fixtures (e.g. proving the test can fail)')
     p.add_argument('sessions', nargs='*')
     p = sub.add_parser('validate')
