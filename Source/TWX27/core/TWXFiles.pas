@@ -714,52 +714,68 @@ begin
   Result := SysUtils.FileExists(ResolvePath(FileName));
 end;
 
+// FindFirstFile's mask rules as the oracle (Wine) applies them (out/probes dots d05 and masks2, 36 masks,
+// 2026-11-29): trailing dots and blanks go, except a final '.' after anything but a blank or a dot; the
+// mask is translated to the DOS wildcards ('?' -> '>', a '*' just before that final '.' -> '<', '.'
+// before '?', '*' or the end -> '"') and matched as FsRtlIsNameInExpression does: '*' any run; '>' one
+// character, or none at a '.' or the end of the name; '"' a '.', or none at the end; '<' any run that
+// does not reach the name's last '.'. A script may write '<', '>' and '"' itself. So 'a.' matches 'a',
+// '*.' and 'a*.' only names without a dot, '*.*' and '*.?' every name.
 function MatchesMask(const Name, Mask: string): Boolean;
 var
   UName, UMask: string;
+  LastDot, I: Integer;
 
   function Match(N, M: Integer): Boolean;
+  var
+    P, Lim: Integer;
   begin
     while (M <= Length(UMask)) do
     begin
-      if (UMask[M] = '*') then
-      begin
-        while (M <= Length(UMask)) and (UMask[M] = '*') do
-          Inc(M);
-        if (M > Length(UMask)) then
-        begin
-          Result := TRUE;
-          Exit;
-        end;
-        while (N <= Length(UName) + 1) do
-        begin
-          if Match(N, M) then
+      case UMask[M] of
+        '*', '<':
           begin
-            Result := TRUE;
-            Exit;
+            if (UMask[M] = '*') then
+              Lim := Length(UName) + 1
+            else if (LastDot >= N) then
+              Lim := LastDot
+            else
+              Lim := Length(UName) + 1;
+            for P := N to Lim do
+              if Match(P, M + 1) then
+                Exit(TRUE);
+            Exit(FALSE);
           end;
-          Inc(N);
-        end;
-        Result := FALSE;
-        Exit;
-      end
-      else if (N > Length(UName)) then
-      begin
-        // FindFirstFile: a trailing '.' or '?' run may match nothing ('*.*' matches 'abc')
-        Result := (UMask[M] = '.') and (Copy(UMask, M, 2) = '.*') and (M + 1 = Length(UMask));
-        if not Result then
-          Result := (UMask[M] = '?') and (Match(N, M + 1));
-        Exit;
-      end
-      else if (UMask[M] = '?') or (UMask[M] = UName[N]) then
-      begin
-        Inc(M);
-        Inc(N);
-      end
+        '>':
+          begin
+            if (N > Length(UName)) or (UName[N] = '.') then
+              Inc(M) // matches nothing here
+            else
+            begin
+              Inc(M);
+              Inc(N);
+            end;
+          end;
+        '"':
+          begin
+            if (N > Length(UName)) then
+              Inc(M)
+            else if (UName[N] = '.') then
+            begin
+              Inc(M);
+              Inc(N);
+            end
+            else
+              Exit(FALSE);
+          end;
       else
-      begin
-        Result := FALSE;
-        Exit;
+        if (N <= Length(UName)) and (UMask[M] = UName[N]) then
+        begin
+          Inc(M);
+          Inc(N);
+        end
+        else
+          Exit(FALSE);
       end;
     end;
     Result := (N > Length(UName));
@@ -768,6 +784,26 @@ var
 begin
   UName := TWXCollate.AnsiUpperCase(Name);
   UMask := TWXCollate.AnsiUpperCase(Mask);
+  // a final '.' after anything but a blank or a dot stays ('*.', 'a*.', 'abc.'); else trailing dots and
+  // blanks go ('ab .', 'ab. ', '*. ' is '*')
+  I := Length(UMask);
+  if not ((I > 1) and (UMask[I] = '.') and (UMask[I - 1] <> ' ') and (UMask[I - 1] <> '.')) then
+    while (UMask <> '') and ((UMask[Length(UMask)] = ' ') or (UMask[Length(UMask)] = '.')) do
+      SetLength(UMask, Length(UMask) - 1);
+  for I := 1 to Length(UMask) do
+    if (UMask[I] = '?') then
+      UMask[I] := '>'
+    else if (UMask[I] = '*') and (I + 1 = Length(UMask)) and (UMask[I + 1] = '.') then
+      UMask[I] := '<'
+    else if (UMask[I] = '.') and ((I = Length(UMask)) or (UMask[I + 1] = '?') or (UMask[I + 1] = '*')) then
+      UMask[I] := '"';
+  LastDot := 0;
+  for I := Length(UName) downto 1 do
+    if (UName[I] = '.') then
+    begin
+      LastDot := I;
+      Break;
+    end;
   Result := Match(1, 1);
 end;
 

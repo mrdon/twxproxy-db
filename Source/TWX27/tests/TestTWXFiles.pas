@@ -53,6 +53,7 @@ type
     procedure TestIniLoneCREndsLine;
     procedure TestRefusedNames;
     procedure TestDosPathNormalization;
+    procedure TestMasksAsFindFirstFile;
   end;
 
 implementation
@@ -908,6 +909,41 @@ begin
   // "w\..." is the directory w itself
   AssertTrue(DirectoryExists(ResolvePath(Win(FRoot) + '\w\...')));
   AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\...'));
+end;
+
+// getFileList masks against 'in3.txt' as the oracle matched them (out/probes dots d05, 2026-11-29)
+procedure TTestTWXFiles.TestMasksAsFindFirstFile;
+const
+  Masks: array[0..14] of string = ('in3.txt.', '*.', 'in3.txt ', 'in<', 'in3>txt', 'in3"txt', 'in3.<', '<.txt',
+    'i>3.txt', 'in3.t>', 'in3.txt>', '<', '*.*', 'in3.???', 'in3.t??x');
+  Oracle: array[0..14] of Boolean = (TRUE, FALSE, TRUE, FALSE, FALSE, TRUE, TRUE, TRUE,
+    TRUE, FALSE, TRUE, FALSE, TRUE, TRUE, FALSE);
+var
+  I: Integer;
+begin
+  for I := Low(Masks) to High(Masks) do
+    AssertEquals(Masks[I], Oracle[I], MatchesMask('in3.txt', Masks[I]));
+  // names without a dot
+  AssertTrue(MatchesMask('abc', '*.'));
+  AssertTrue(MatchesMask('abc', '*.*'));
+  AssertTrue(MatchesMask('abc', '<'));
+  AssertTrue(MatchesMask('abc', 'abc.'));
+  AssertTrue(MatchesMask('ab', 'ab?'));
+  AssertFalse(MatchesMask('ab', 'a?b'));
+  AssertTrue(MatchesMask('a.b.txt', '*.txt'));
+  // out/probes masks2: names noext, ab, a.b.txt
+  AssertFalse(MatchesMask('a.b.txt', '*.'));
+  AssertFalse(MatchesMask('a.b.txt', 'a*.'));
+  AssertTrue(MatchesMask('ab', 'a*.'));
+  AssertTrue(MatchesMask('a.b.txt', '*.?'));
+  AssertTrue(MatchesMask('noext', '*.?'));
+  AssertTrue(MatchesMask('ab', '???'));
+  AssertTrue(MatchesMask('ab', 'ab.?'));
+  AssertTrue(MatchesMask('ab', 'ab .'));
+  AssertTrue(MatchesMask('ab', 'ab. '));
+  AssertTrue(MatchesMask('a.b.txt', '*. '));
+  AssertTrue(MatchesMask('a.b.txt', '*.b.*'));
+  AssertFalse(MatchesMask('ab', 'a.*'));
 end;
 
 initialization
