@@ -80,12 +80,42 @@ script's file name.
 | `io.op` | a Pascal file routine (open, create, append, erase, close) of the Delphi compatibility layer: `op`, `file` (real path), `ok`, `error` (the routine's own error code), `pending_before` (an unread error carried in), `pending_after` (what stays pending). A script's `delete` of a missing file, a failed settings read and the like show here. | `{"ev":"io.op","op":"Reset","file":"TWX2401.dat","ok":false,"error":2,"pending_before":0,"pending_after":2}` |
 | `log.open`, `log.open_failed`, `log.close`, `capture.play_start`, `capture.play_failed`, `capture.play_end` | the log (capture) file and capture playback: `file`, `resolved` | `{"ev":"log.open","file":"logs\\11-29-2026 trace.log"}` |
 | `export.start`, `import.start` | `file`, `resolved` | |
+| `note` | the player's own words, see "Adding a note" below: `source` (`terminal`, `gui`, `cmdline`), `conn` (the terminal's id, `null` otherwise), `text`, `len`, `redacted`, and context: `last_server_seq` (the `seq` of the last `net.recv` from the server), `last_line` (the last complete line of server text, as the proxy's parser saw it, ANSI removed), `prompt` (the partial line on screen), `sector`, `scripts` (running scripts, comma separated), `connected` | `{"ev":"note","source":"terminal","conn":2,"text":"my note text","len":12,"redacted":false,"last_server_seq":107,"last_line":"ECHO:other","prompt":"","sector":0,"scripts":"","connected":true}` |
 | `notported` | `name`: a call of `NotPorted(...)`, as on stderr | `{"ev":"notported","name":"GUI form (main): no forms in headless"}` |
 | `loop.exception`, `loop.unhandled_exception`, `startup.exception` | the exception an event handler (or the start-up) raised: `class`, `message` | `{"ev":"loop.exception","class":"ESocketError","message":"ESocketError: ..."}` |
 | `shutdown`, `exit` | `shutdown`: the event loop ended (clean path). `exit`: `code`, `clean` (code 0, no run-time error), `runtime_error` | `{"ev":"exit","code":0,"clean":true,"runtime_error":false}` |
 
 A trace with no final `exit` record ended without the program running its exit code (killed, power loss,
 a crash the run-time could not report).
+
+## Adding a note
+
+While a trace is on, the player can leave a comment at the exact point something looked wrong.
+
+* **In any terminal** (works the same for `twxpd` and the GUI, because the terminal goes through the proxy):
+  press **Ctrl-T** (byte 0x14). The proxy does not forward the key. It shows `Trace note> ` on that terminal
+  only, you type the note (Backspace edits, **Esc** cancels, **Enter** saves) and it answers `Note saved (seq N)`.
+  Nothing you type is sent to the server or seen by scripts' text triggers, and the event loop is not blocked:
+  server data keeps arriving on the screen and in scripts meanwhile, so the screen may scroll under the prompt.
+  Only one note is typed at a time; another terminal's Ctrl-T is passed on as it is while one is open. (Arrow
+  keys send Esc first and so cancel the note.) A pasted line works.
+  Change the key with `--trace-note-key N` or `TWXP_TRACE_NOTE_KEY=N` (a byte value 1..31; `0` turns the
+  note key off, and then every byte is passed on as before). The default is 20 (Ctrl-T). With tracing off the
+  key is an ordinary byte and nothing is intercepted.
+* **In the GUI**: the tray / status-item popup menu has **Add trace note...** (only while tracing; without a
+  trace the menu is the original's). It opens a small input box and writes the same record with
+  `"source":"gui"`. There is no global keyboard shortcut (the LCL has none that works on all three widget
+  sets without the window focused).
+* **At start**: `--trace-note "text"` (`twxpd` and the GUI) writes a `note` with `"source":"cmdline"` once
+  start-up is done, as a session label ("testing the port script").
+
+The note is written as one `note` record (see the table). With `--trace-redact`, the stored password inside a
+note is replaced like everywhere else.
+
+**For readers (people and LLM agents):** a `note` record is the player's own words about what looked wrong,
+or what they were testing, at that point of the session. Read the records just before it (`seq` order,
+especially `net.recv` up to `last_server_seq`, and the `script.*`, `trigger.*` and `menu.*` records) first, and
+treat the note as the question to answer.
 
 ## What it is not
 
