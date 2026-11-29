@@ -49,6 +49,7 @@ type
     procedure TestResolvePathIsIdentityOnWindows;
     procedure TestIniReadsAsProfileApi;
     procedure TestIniNulEndsNamesAndValues;
+    procedure TestIniSectionNamesTrimmed;
   end;
 
 implementation
@@ -752,6 +753,30 @@ begin
     AssertEquals('a', Ini.ReadString('Variables', '$W', '0'));
     AssertEquals('', Ini.ReadString('Variables', '$W2', '0'));
   finally
+    Ini.Free;
+  end;
+end;
+
+// Blanks inside the brackets are not part of a section name (oracle probe ini_special, 2026-11-29: a
+// later write saved '[ Variables ]' as '[Variables]', and its keys were then the second such section's)
+procedure TTestTWXFiles.TestIniSectionNamesTrimmed;
+var
+  Ini: TIniFile;
+  L: TStringList;
+begin
+  MakeFile('s.cfg', '[ Bots ]'#13#10'$A=1'#13#10'[Variables]'#13#10'$X=1'#13#10'[ Variables ]'#13#10'$S3=x'#13#10);
+  Ini := TIniFile.Create(FRoot + '/s.cfg');
+  L := TStringList.Create;
+  try
+    AssertEquals('1', Ini.ReadString('Bots', '$A', '0'));
+    AssertEquals('0', Ini.ReadString('Variables', '$S3', '0'));
+    Ini.ReadSections(L);
+    AssertEquals('Bots|Variables|Variables|', StringReplace(L.Text, LineEnding, '|', [rfReplaceAll]));
+    Ini.WriteString('Bots', '$B', '2');
+    AssertEquals('[Bots]'#13#10'$A=1'#13#10'$B=2'#13#10'[Variables]'#13#10'$X=1'#13#10'[Variables]'#13#10'$S3=x'#13#10,
+      FileBytes(FRoot + '/s.cfg'));
+  finally
+    L.Free;
     Ini.Free;
   end;
 end;

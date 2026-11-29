@@ -1118,7 +1118,7 @@ begin
       begin
         Inc(N);
         SetLength(Result, N + 1);
-        Result[N].Name := ProfCStr(Copy(Line, 2, J - 2));
+        Result[N].Name := ProfTrim(ProfCStr(Copy(Line, 2, J - 2)));
         Continue;
       end;
       // no ']': a key line, as in Wine
