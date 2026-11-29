@@ -45,6 +45,11 @@ interface
 
 procedure NotPorted(const Name: string);
 
+// One line of the port's own diagnostics on stderr. Written even while an I/O error is pending
+// (built with $I-: FPC's WriteLn does nothing while InOutRes <> 0), and that error stays pending
+// for the file code that left it: the original had no such output that could read it away.
+procedure WriteStdErr(const Line: string);
+
 procedure ZeroMemory(Destination: Pointer; Length: PtrUInt);
 procedure CopyMemory(Destination: Pointer; Source: Pointer; Length: PtrUInt);
 function QueryPerformanceCounter(var Count: Int64): Boolean;
@@ -108,12 +113,7 @@ begin
   else
     N := IntToStr(CtrlType);
   end;
-  try
-    WriteLn(StdErr, CtrlPrefix + ': console control event ' + N + ': the process ends');
-    Flush(StdErr);
-    IOResult;
-  except
-  end;
+  WriteStdErr(CtrlPrefix + ': console control event ' + N + ': the process ends');
   Result := FALSE; // the default handler ends the process
 end;
 
@@ -128,15 +128,24 @@ begin
 end;
 {$ENDIF}
 
-procedure NotPorted(const Name: string);
+procedure WriteStdErr(const Line: string);
+var
+  Pending: Word;
 begin
+  Pending := IOResult;
   try
-    WriteLn(StdErr, '*** NOT PORTED: ' + Name + ' (see docs/not-ported.md)');
+    WriteLn(StdErr, Line);
     Flush(StdErr);
-    IOResult; // built with $I-: never leave an I/O error pending for the caller
   except
     // never let logging itself break the caller
   end;
+  IOResult; // its own error (stderr closed) is dropped
+  InOutRes := Pending;
+end;
+
+procedure NotPorted(const Name: string);
+begin
+  WriteStdErr('*** NOT PORTED: ' + Name + ' (see docs/not-ported.md)');
 end;
 
 procedure ZeroMemory(Destination: Pointer; Length: PtrUInt);
@@ -201,11 +210,7 @@ begin
   Windows.OutputDebugStringA(Text);
 {$ELSE}
   if (GetEnvironmentVariable('TWX_DEBUGLOG') <> '') then
-  try
-    WriteLn(StdErr, '[debug] ' + StrPas(Text));
-    IOResult;
-  except
-  end;
+    WriteStdErr('[debug] ' + StrPas(Text));
 {$ENDIF}
 end;
 
@@ -331,11 +336,7 @@ begin
   if FakeNowSet then
     FakeNowText := GetEnvironmentVariable('TWXP_FAKE_NOW');
   if (Notice <> '') then
-    try
-      WriteLn(StdErr, Notice);
-      IOResult;
-    except
-    end;
+    WriteStdErr(Notice);
 end;
 
 function TWXNow: TDateTime;

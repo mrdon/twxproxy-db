@@ -70,6 +70,8 @@ uses
   TWXExtended, // port: script decimals are the original's x87 Extended, in software
   TWXCollate; // port: Windows collation and Delphi string RTL (AnsiSameStr, StringReplace)
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 const
   SCSectorParameterError = 'Sector parameter name cannot be longer than 10 characters';
   SCSectorParameterValueError = 'Sector parameter value cannot be longer than 40 characters';

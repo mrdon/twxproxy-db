@@ -213,12 +213,7 @@ begin
     Msg := Exception(E).Message
   else
     Msg := E.ClassName;
-  try
-    WriteLn(StdErr, '*** Exception (' + E.ClassName + '): ' + Msg);
-    Flush(StdErr);
-    IOResult;
-  except
-  end;
+  WriteStdErr('*** Exception (' + E.ClassName + '): ' + Msg);
 end;
 
 function ProcessPostedEvents: Integer;

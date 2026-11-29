@@ -1,0 +1,17 @@
+C0 no error: lines=3
+C1 failed delete: lines=1
+C2 delete existing while pending: exists=0 lines=1
+C3 fileExists while pending: e=1 lines=1
+C4 read while pending: v=[2] lines=1
+C5 readToArray while pending: n=2 lines=1
+C6 getDirList while pending: n=0 lines=1
+C7 rename while pending: new=1 lines=1
+C8 saveVar/loadVar while pending: v=saved lines=1
+C9 makeDir/removeDir while pending: lines=1
+C10 load .ts while pending: ran=1 lines=1
+C11 load .ts with a missing .inc include: ran=0 lines=1
+C12 getScriptVersion after a failed delete: ran=2 lines=3
+C13 getScriptVersion after a missing .inc: ran=2 lines=3
+C14 getScriptVersion after a missing .cts: ran=2 lines=3
+C15 getScriptVersion, no error: ran=2 lines=3
+done

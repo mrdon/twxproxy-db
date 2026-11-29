@@ -396,13 +396,8 @@ begin
   if SyncFallbackNoticed then
     Exit;
   SyncFallbackNoticed := TRUE;
-  try
-    WriteLn(StdErr, '*** resolver helper unavailable (' + Reason + '): host names are looked up ' +
-      'synchronously, the event loop waits while the resolver answers');
-    Flush(StdErr);
-    IOResult;
-  except
-  end;
+  WriteStdErr('*** resolver helper unavailable (' + Reason + '): host names are looked up ' +
+    'synchronously, the event loop waits while the resolver answers');
 end;
 
 function HandleResolverMode: Boolean;
@@ -449,11 +444,7 @@ begin
     if (GetEnvironmentVariable('TWXP_TEST_MODE') = '1') then
       EnvHelper := GetEnvironmentVariable('TWXP_RESOLVER_HELPER');
     if (EnvHelper <> '') then
-      try
-        WriteLn(StdErr, '*** TEST: resolver helper TWXP_RESOLVER_HELPER=' + EnvHelper);
-        IOResult;
-      except
-      end;
+      WriteStdErr('*** TEST: resolver helper TWXP_RESOLVER_HELPER=' + EnvHelper);
   end;
   if (HelperExe <> '') then
   begin

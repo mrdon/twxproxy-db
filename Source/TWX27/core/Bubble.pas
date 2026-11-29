@@ -75,6 +75,8 @@ uses
   TCP,
   TWXFiles;
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 type
   TBubble = record
     Gate,

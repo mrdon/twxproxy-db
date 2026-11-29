@@ -79,6 +79,9 @@ begin
   if (TWXGUI <> nil) then
     FreeModules;
   DeleteTree(FDir);
+  // an I/O error a test leaves pending (TestRoundTripPortOnly's autorun of missing .cts files)
+  // stays pending, as in the original: the next test's LoadStateValues would see it as its own
+  IOResult;
 end;
 
 procedure TTestPersistence.StartProgram;

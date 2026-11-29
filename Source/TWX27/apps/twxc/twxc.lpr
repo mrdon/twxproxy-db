@@ -96,6 +96,7 @@ begin
   except
     on E : Exception do
     begin
+      IOResult; // port: a failed include leaves an I/O error pending; Delphi's WriteLn prints anyway
       WriteLn(E.Message);
     end;
   end;
@@ -103,6 +104,7 @@ begin
   if (CompileOK) then
   begin
     ScptCmp.WriteToFile(Fileout + '.cts');
+    IOResult; // port: as above, after a failed write of the .cts
     WriteLn('Compilation successful.');
     WriteLn;
     WriteLn('Code Size: ' + IntToStr(ScptCmp.CodeSize));

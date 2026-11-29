@@ -118,6 +118,8 @@ uses
   TWXFiles,
   TWXExtended;
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
 type
   PLayoutTLogEntry = ^TLogEntry;

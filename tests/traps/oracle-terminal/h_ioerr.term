@@ -1,0 +1,18 @@
+###C11###
+
+[37;1mScript compilation error: [0m[37mUnable to include pack2 subroutine 'h_ioerr-nothere.inc', line 5 (BAD_H_IOERR.TS)
+
+###C12###
+[37;1mUnknown script run-time error 'X_H_IOERR.TS': [0m[37m, line 11
+###C13###
+
+[37;1mScript compilation error: [0m[37mUnable to include pack2 subroutine 'h_ioerr-nothere.inc', line 5 (BAD_H_IOERR.TS)
+
+[37;1mUnknown script run-time error 'X_H_IOERR.TS': [0m[37m, line 11
+###C14###
+
+[37;1mError loading script "scripts\h_ioerr-nothere.cts": [0m[37mFile is not a compiled TWX script
+[37;1mUnknown script run-time error 'X_H_IOERR.TS': [0m[37m, line 11
+[37;1mScript run-time error in 'X_H_IOERR.TS': [0m[37mFile is not a compiled TWX script, line 11, cmd 98
+
+###TERMINAL-IDLE-45s###

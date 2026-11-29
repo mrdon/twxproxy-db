@@ -62,6 +62,8 @@ type
 
 implementation
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 constructor TPersistenceManager.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);

@@ -376,6 +376,7 @@ begin
       FinaliseModules;
     end;
     // raw bytes, one line
+    IOResult; // an I/O error left pending ($I-) would make FPC's Rewrite/Write skip the output
     Assign(F, ''); // lint:file-ok standard output, not a file
     Rewrite(F);
     SetTextCodePage(F, DefaultSystemCodePage);

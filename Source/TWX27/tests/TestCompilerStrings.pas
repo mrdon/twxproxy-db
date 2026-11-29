@@ -40,6 +40,7 @@ type
     procedure TestHighBitIncludeText;
     procedure TestIncludeNameWithoutDir;
     procedure TestLoadAfterMissingCts;
+    procedure TestMissingIncInclude;
   end;
 
 implementation
@@ -324,6 +325,28 @@ begin
     Res := IOResult; // never leave it pending for the next test
   end;
   AssertTrue('the failed load''s I/O error is still pending', Res <> 0);
+end;
+
+procedure TTestCompilerStrings.TestMissingIncInclude;
+var
+  Cmp: TScriptCmp;
+  Msg: string;
+  Res: Integer;
+begin
+  // The original's TWXC.exe (twxc wrapper, twx/twx-original) on this script prints
+  // "Unable to include pack2 subroutine 'nothere.inc', line 2 (INCMISS.TS)" and writes no .cts;
+  // loading such a .ts in TWXP fails the same way and leaves an I/O error pending (h_ioerr C11).
+  // (The port's twxc printed nothing at all: that error made FPC's WriteLn skip, apps/twxc.)
+  WriteBytes('scripts/incmiss.ts', 'echo "a"'#13#10'include "nothere.inc"'#13#10'echo "b"'#13#10);
+  try
+    Msg := Compile('incmiss', Cmp);
+    Cmp.Free;
+  finally
+    Res := IOResult; // never leave it pending for the next test
+  end;
+  AssertEquals('Unable to include pack2 subroutine ''nothere.inc'', line 2 (INCMISS.TS)', Msg);
+  AssertFalse('no .cts', FileExists(FRoot + '/scripts/incmiss.cts'));
+  AssertTrue('the failed include''s I/O error is pending', Res <> 0);
 end;
 
 initialization

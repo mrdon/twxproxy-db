@@ -199,6 +199,8 @@ uses
   TWXFiles,
   TWXExtended;
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
   // ---- persisted layout asserts (docs/file-formats.md): compile fails on any drift ----
 type
   PLayoutTScriptFileHeader = ^TScriptFileHeader;
@@ -2036,18 +2038,9 @@ var
   Val       : PChar;
   ValStr    : string;
   Lab       : TScriptLabel;
-  Pending   : Word;
 begin
   // load script data from file
   FScriptFile := Filename;
-
-  // Port: an I/O error still pending ({$I-}, IOResult not read yet, e.g. from loading a missing
-  // .cts) does not stop Delphi's Reset/BlockRead, but FPC's do nothing while InOutRes <> 0. Run
-  // the reads with it cleared and leave it pending afterwards unless a newer error replaced it,
-  // as the original does (oracle: a missing load, then a good one loads; a later {$I+} getScriptVersion
-  // still fails).
-  Pending := IOResult;
-  try
 
   if (FCodeSize > 0) then
     raise EScriptError.Create('Code already exists - cannot load from file');
@@ -2152,10 +2145,6 @@ begin
   end;
 
   CloseFile(F);
-  finally
-  if (InOutRes = 0) then
-    InOutRes := Pending;
-  end;
 end;
 
 end.

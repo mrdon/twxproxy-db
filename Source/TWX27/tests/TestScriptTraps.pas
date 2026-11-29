@@ -206,7 +206,8 @@ begin
       finally
         FreeMem(Head);
       end;
-      TWXDatabase.OpenDataBase(Dir + '/data/probe.xdb', 0);
+      // by its logical name, as the original's `twxp probe.xdb` (saveVar's INI is then data\probe.cfg)
+      TWXDatabase.OpenDataBase('data\probe.xdb', 0);
     end;
     TWXInterpreter.Load(Dir + '\scripts\' + Name + '.ts', TRUE);
   finally
@@ -438,8 +439,8 @@ begin
   // the next file operation does nothing. In arith.ts a failed `delete` makes the following
   // getScriptVersion fail in the original too (oracle output stops at inoutres_start=1, while the
   // same getScriptVersion before the delete prints 6): there it is the {$I+} check that raises,
-  // Delphi's routines do not skip ({$I-} code that must run anyway clears it first, see
-  // TScriptCmp.LoadFromFile and TTestCompilerStrings.TestLoadAfterMissingCts).
+  // Delphi's routines do not skip: core units get Delphi's semantics from core/TWXDelphiIO.inc
+  // (TTestDelphiIO; this test uses FPC's System routines).
   Dir := MakeTempDir('twxio');
   WriteFileBytes(Dir + '/exists.bin', 'TWX');
   AssignFile(F, Dir + '/missing.bin');

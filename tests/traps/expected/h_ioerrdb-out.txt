@@ -1,0 +1,4 @@
+after reopening: C0=[clean] C1=[pending] C2=[pending too]
+C3 openDatabase while pending, then a sector parameter: []
+C4 openDatabase again, no error: [clean]
+done

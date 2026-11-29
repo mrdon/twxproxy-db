@@ -250,6 +250,8 @@ uses
   TWXExtended,
   TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos)
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 const
   MENU_DARK = ANSI_2;
   MENU_MID = ANSI_10;

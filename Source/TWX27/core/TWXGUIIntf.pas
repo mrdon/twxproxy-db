@@ -249,12 +249,7 @@ const
 begin
   // Headless: the dialog text goes to stderr. Every MessageDlg in core offers only an OK button,
   // so the answer is the one the user had: OK. A question dialog would need a real decision.
-  try
-    WriteLn(StdErr, '*** ' + Kinds[DlgType] + ': ' + Msg);
-    Flush(StdErr);
-    IOResult;
-  except
-  end;
+  WriteStdErr('*** ' + Kinds[DlgType] + ': ' + Msg);
   if (Buttons = [mbOK]) then
     Result := mrOk
   else

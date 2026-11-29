@@ -292,6 +292,8 @@ uses
   TWXExtended,
   TWXCollate; // port: Windows collation and Delphi string RTL (StringReplace, AnsiPos)
 
+{$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
+
 const
   TriggerNameMap: array[TTriggerType] of string = ('Text', 'Text-Line', 'Text-Out', 'Delay', 'Event', 'Text-Auto');
 
