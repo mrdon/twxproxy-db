@@ -47,16 +47,20 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         run: ci/gui-mac/probe.sh out/probe
-      - name: Lazarus source (sha256 pinned)
-        run: |
-          curl -fL --connect-timeout 20 --max-time 600 -o "$RUNNER_TEMP/lazarus.tar.gz" "$LAZ_URL"
-          echo "$LAZ_SHA256  $RUNNER_TEMP/lazarus.tar.gz" | shasum -a 256 -c -
       - name: LCL cache
         id: lcl
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/laz
           key: lcl-cocoa-${{ matrix.arch }}-fpc-${{ hashFiles('ci/gui-mac/install-fpc.sh') }}-laz-${{ env.LAZ_SHA256 }}-${{ hashFiles('ci/gui-mac/build-lcl.sh') }}
+      - name: Lazarus source (sha256 pinned; only on a cache miss)
+        if: steps.lcl.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            curl -fL --connect-timeout 20 --max-time 900 -o "$RUNNER_TEMP/lazarus.tar.gz" "$LAZ_URL" && break
+            echo "download attempt $i failed"; sleep 5
+          done
+          echo "$LAZ_SHA256  $RUNNER_TEMP/lazarus.tar.gz" | shasum -a 256 -c -
       - name: Build LazUtils + LCL (cocoa)
         if: steps.lcl.outputs.cache-hit != 'true'
         run: ci/gui-mac/build-lcl.sh "$RUNNER_TEMP/lazarus.tar.gz" "$RUNNER_TEMP/laz" 2>&1 | tee out-lcl.log
