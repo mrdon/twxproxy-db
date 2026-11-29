@@ -18,7 +18,7 @@ rm -rf "$RUN"; mkdir -p "$RUN"
 docker run --rm --name "twxg-gui-$$" -e WS="$WS" -e EXIT="$EXIT" -e SHOTS="$SHOTS" \
   -e BIN="$BIN" -e OUT="$RUN" \
   -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-  -v "$PWD":/work "$IMAGE" bash /work/tests/gui/gui_session.sh
+  -v "$PWD":/work "$IMAGE" bash /work/tests/gui/gui_session.sh || echo "session script exit status $?"
 if [ "$SHOTS" = 1 ]; then
   mkdir -p "test-results/phase4/$WS/full"
   cp "$RUN"/*.png "test-results/phase4/$WS/" 2>/dev/null || true

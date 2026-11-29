@@ -35,7 +35,7 @@ GUI_PATHS  := -Fu$(SRC)/gui -Fi$(SRC)/gui
 lcl_paths = -Fu$(LAZ)/lcl/units/$(1) -Fu$(LAZ)/lcl/units/$(1)/$(2) \
             -Fu$(LAZ)/components/lazutils/lib/$(1) -dLCL -dLCL$(2)
 
-.PHONY: all gtk2 qt6 win64 clean docker-all FORCE
+.PHONY: all gtk2 qt6 win64 layoutcheck clean docker-all FORCE
 all: gtk2 qt6 win64
 
 gtk2: $(OUT)/bin/linux-x86_64/twxproxy-gtk2
@@ -47,12 +47,12 @@ else
 qt6: $(OUT)/bin/linux-x86_64/twxproxy
 endif
 
-# gui_rule(output, os, cpu, fpc-target-dir, widgetset, extra flags)
+# gui_rule(output, os, cpu, fpc-target-dir, widgetset, extra flags[, unit dir tag (default: widgetset)])
 define gui_rule
 $(1): FORCE
-	@mkdir -p $$(@D) $(OUT)/lib/$(4)-$(5)/twxproxy
+	@mkdir -p $$(@D) $(OUT)/lib/$(4)-$(or $(7),$(5))/twxproxy
 	$(FPC) $(FPCCFG) -T$(2) -P$(3) $(6) $(FPCOPT) \
-	  -FU$(OUT)/lib/$(4)-$(5)/twxproxy $(CORE_PATHS) $(GUI_PATHS) \
+	  -FU$(OUT)/lib/$(4)-$(or $(7),$(5))/twxproxy $(CORE_PATHS) $(GUI_PATHS) \
 	  $(call lcl_paths,$(4),$(5)) \
 	  -o$$@ $(SRC)/apps/twxproxy/twxproxy.lpr
 endef
@@ -61,11 +61,16 @@ $(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-gtk2,linux,x86_64,x86_64
 $(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-qt6,linux,x86_64,x86_64-linux,qt6,))
 $(eval $(call gui_rule,$(OUT)/bin/win64/twxproxy.exe,win64,x86_64,x86_64-win64,win32,-WG))
 
+# test build only: measures every caption and exits (gui/LayoutCheck.pas, tests/gui/check_clipping.py)
+layoutcheck: $(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck
+$(eval $(call gui_rule,$(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck,linux,x86_64,x86_64-linux,qt6,-dTWXP_LAYOUTCHECK,qt6-layoutcheck))
+
 $(OUT)/bin/linux-x86_64/twxproxy: $(OUT)/bin/linux-x86_64/twxproxy-$(LINUX_WS)
 	cp -f $< $@
 
 clean:
 	rm -rf $(OUT)/lib/*-gtk2/twxproxy $(OUT)/lib/*-qt6/twxproxy $(OUT)/lib/*-win32/twxproxy \
+	  $(OUT)/lib/*-qt6-layoutcheck/twxproxy $(OUT)/bin/linux-x86_64/twxproxy-qt6-layoutcheck \
 	  $(OUT)/bin/linux-x86_64/twxproxy $(OUT)/bin/linux-x86_64/twxproxy-gtk2 \
 	  $(OUT)/bin/linux-x86_64/twxproxy-qt6 $(OUT)/bin/win64/twxproxy.exe
 

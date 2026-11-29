@@ -71,7 +71,12 @@ uses
   TWXPlat,
   TWXFiles,
   LclEventLoop,
-  LclGUI;
+  LclGUI
+{$IFDEF TWXP_LAYOUTCHECK}
+  // test builds only (build-gui.mk layoutcheck, tests/gui/check_clipping.py)
+  , LayoutCheck
+{$ENDIF}
+  ;
 
 {$IFDEF WINDOWS}
 {$R ..\..\TWXP.res}
@@ -503,6 +508,11 @@ begin
   SetTWXGUIBackend(LclGUIBackend);
 
   InitProgram;
+
+{$IFDEF TWXP_LAYOUTCHECK}
+  if RunLayoutCheck then
+    Halt(0);
+{$ENDIF}
 
   if TWXGUI.DatabaseName <> '' then
     TWXDatabase.OpenDataBase( 'data\' + TWXGUI.DatabaseName + '.xdb', TWXGUI.ListenPort)
