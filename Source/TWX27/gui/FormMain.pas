@@ -237,8 +237,9 @@ begin
     trayIcon.Icon.Assign(Application.Icon)
   else
     trayIcon.Icon.Assign(Self.Icon);
-  // Port: off Windows the program carries no icon of its own, and a tray icon without an image
-  // cannot be seen or clicked; show the default one of twxp.dll, as after opening a database
+  // Port: a tray icon without an image cannot be seen or clicked; should the program's own icon
+  // (TWXP.res, linked on every OS) not load, show the default one of twxp.dll, as after opening
+  // a database
   if trayIcon.Icon.Empty then
     LoadTrayIcon('');
 

@@ -81,9 +81,9 @@ uses
 {$ENDIF}
   ;
 
-{$IFDEF WINDOWS}
+// Port: the program's icon (MAINICON) on every OS, not only Windows: Application.Icon, which the
+// tray shows until a database is opened, also when twxp.dll is missing
 {$R ..\..\TWXP.res}
-{$ENDIF}
 
 type
   TModuleClass = class of TTWXModule;
