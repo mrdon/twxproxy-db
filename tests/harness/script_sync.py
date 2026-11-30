@@ -372,6 +372,20 @@ def terminal_end(s: Stream, transcript: str, end: int):
         if ln == x:
             seen += 1
             if seen == m:
-                return pos + len(ln) + 1
+                return _extend_to_byte(s, transcript, pos + len(ln) + 1, back, end)
         pos += len(ln) + 1
     return None
+
+
+def _extend_to_byte(s: Stream, transcript: str, tpos: int, back: int, end: int) -> int:
+    """The anchor line only fixes the terminal position at a line end. The sync end is a server BYTE position: what the
+    server sent after the anchor line up to `end` (the shared lines in front of the first differing byte, even when
+    they arrived in the same packet as it) was shown by the terminal as well, so the cut moves forward over it. Which
+    line a side's anchor is differs per side (an anchor must occur as often in the terminal as in the server text), so
+    cutting at the anchor alone would drop a shared line from one side only. The terminal must show that text exactly;
+    if it does not, the anchor position is kept (the comparison then reports whatever differs)."""
+    st, ln = s.lines[back]
+    rest = s.text[st + len(ln) + 1:end]
+    if rest and transcript.startswith(rest, tpos):
+        return tpos + len(rest)
+    return tpos
