@@ -850,6 +850,10 @@ begin
   FillChar(Act, SizeOf(Act), 0);
   Act.sa_handler := SigActionHandler(SIG_IGN);
   fpSigAction(SIGPIPE, @Act, nil);
+  // their default action ends the process with nothing saved; twxpd gives them no meaning
+  fpSigAction(SIGUSR1, @Act, nil);
+  fpSigAction(SIGUSR2, @Act, nil);
+  fpSigAction(SIGALRM, @Act, nil);
 end;
 {$ELSE}
 procedure InstallSignals;

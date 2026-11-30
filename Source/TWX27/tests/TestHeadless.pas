@@ -26,6 +26,7 @@ type
     procedure TestScriptWindowTextGoesToTheLog;
     procedure TestGarbageStartupScriptsSettingIsSkipped;
     procedure TestStopSignalsShutDownCleanly;
+    procedure TestOtherSignalsAreIgnored;
     procedure TestSectorsOutOfRangeRefused;
     procedure TestIgnoredCreateOptionsWarn;
     procedure TestVersionAndHelpWithOtherOptions;
@@ -208,13 +209,15 @@ end;
 
 {$IFDEF UNIX}
 // Runs twxpd in an empty program directory, waits until it is up (it says "no database to open" after
-// the signal handlers are installed), sends Sig, and returns the exit code and what it wrote.
-function RunAndSignal(const Sig: Integer; out Err: string; out SavedSettings: Boolean): Integer;
+// the signal handlers are installed), sends the signals of Before and then Sig, and returns the exit
+// code and what it wrote.
+function RunAndSignal(const Before: array of Integer; const Sig: Integer; out Err: string;
+  out SavedSettings: Boolean): Integer;
 var
   Exe, Dir: string;
   P: TProcess;
   Buf: array[0..4095] of Char;
-  N: Integer;
+  N, I: Integer;
   Sent: Boolean;
 begin
   Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
@@ -235,6 +238,8 @@ begin
         Err := Err + Copy(Buf, 0, N);
       if not Sent and (Pos('no database to open', Err) > 0) then
       begin
+        for I := Low(Before) to High(Before) do
+          fpKill(P.ProcessID, Before[I]);
         fpKill(P.ProcessID, Sig);
         Sent := TRUE;
       end;
@@ -275,7 +280,7 @@ begin
   end;
   for I := Low(Sigs) to High(Sigs) do
   begin
-    Rc := RunAndSignal(Sigs[I], Err, Saved);
+    Rc := RunAndSignal([], Sigs[I], Err, Saved);
     AssertEquals('exit code after signal ' + IntToStr(Sigs[I]) + '; output: ' + Err, 0, Rc);
     AssertTrue('settings saved after signal ' + IntToStr(Sigs[I]), Saved);
   end;
@@ -283,6 +288,36 @@ end;
 {$ELSE}
 begin
   WriteLn('  SKIPPED: TestHeadless TestStopSignalsShutDownCleanly: Unix signals only');
+end;
+{$ENDIF}
+
+// SIGUSR1, SIGUSR2 and SIGALRM ended twxpd at once (their default action), nothing saved. They are
+// ignored: twxpd goes on, and the SIGTERM after them is the usual clean stop.
+procedure TTestHeadless.TestOtherSignalsAreIgnored;
+{$IFDEF UNIX}
+const
+  Sigs: array[0..2] of Integer = (SIGUSR1, SIGUSR2, SIGALRM);
+var
+  Exe, Err: string;
+  I, Rc: Integer;
+  Saved: Boolean;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestOtherSignalsAreIgnored: no up-to-date ', Exe);
+    Exit;
+  end;
+  for I := Low(Sigs) to High(Sigs) do
+  begin
+    Rc := RunAndSignal([Sigs[I], Sigs[I]], SIGTERM, Err, Saved);
+    AssertEquals('exit code after signal ' + IntToStr(Sigs[I]) + ' and SIGTERM; output: ' + Err, 0, Rc);
+    AssertTrue('settings saved after signal ' + IntToStr(Sigs[I]) + ' and SIGTERM', Saved);
+  end;
+end;
+{$ELSE}
+begin
+  WriteLn('  SKIPPED: TestHeadless TestOtherSignalsAreIgnored: Unix signals only');
 end;
 {$ENDIF}
 
