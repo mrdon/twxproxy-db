@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | - | automated gates pass (220 of 220, 26 of 26); verifier run 2 FAILED on `1e0aa8b`; fixes in progress |
+| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | 2026-11-29 run 2: FAILED on `1e0aa8b`; run 3 pending | run 2 findings fixed or decided (see "Since verifier run 2"); automated gates: 230 of 230 headless, 230 of 230 GUI, 27 script cases |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -154,6 +154,33 @@ Still weak after finding 4: roaming and dice-driven cases (1_Scout, 1_Trade, 2_W
 | Open timing difference | under investigation | the port sends a 527-key burst in about 1.5 s, the original in 0.9 s; tolerated in the z-login case as `LONE_ESC_POS` |
 
 Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both proxies against this TWGS), EP Haggle (ends at once on both), a real kill or capture, the stored login script `1_Login` (waits for a banner text this TWGS does not print).
+
+### Since verifier run 2 (2026-11-29)
+
+| Item | State | Evidence |
+|---|---|---|
+| Run 2 finding 1 (database not compared) | fixed | `database-own`, `xdb-own-server` checks and a Python model of the database (`tests/harness/xdbmodel.py`); `make verify-headless` now has 230 checks |
+| Run 2 finding 2 (Mombot) | case added | `bot-base/mombot_running`: the test had given TWGS no login name |
+| Run 2 finding 3 (`$ T D D` after edit) | kept as is | owner's bug-compatibility rule (`docs/decisions.md`): a leaked file handle is not replicated |
+| Run 2 finding 5 (live blind spots) | fixed | `files-log-own-server`, `upstream-whole-session`, settings and config files after the session |
+| Run 2 finding 8 (log to file) | fixed (`326b750`) | `twxpd --log-file FILE` / `TWXP_LOG_FILE`; tests in `TestHeadless.pas` |
+| Bad startup-script settings, missing auto-run script | tolerated (owner; `a2633de`, `cc4f888`) | `twxpd` and the GUI start, skip the item and say so; `TestPersistence.pas`, `TestHeadless.pas`, `tests/gui/t4_gui.py` |
+| Reload of a running script | fixed | termination notice by ID; `TestScriptReload.pas` |
+| Trace mode and notes | added | `--trace`, Ctrl-T notes, GUI tray item; `docs/trace.md`, `TestTrace.pas`. The GUI note dialog has not been opened by a test |
+| Test tiers and slot limit | added | `make check` / `check-full` / `check-live`; `tests/lib/slots.py` (`make slots`) |
+| Scenario replays in tier 1 | 16 cases exact | `fixtures/golden/replay/scenario/` (owner-approved additions); `make check`: port replay 46 of 46 units |
+| Fuzzer | 4 findings fixed | see "Fuzzer findings fixed" |
+| Tray icon blank before a database is open (Qt) | fixed (`d89b6e5`) | screenshot under Xvfb with stalonetray: 1 colour in the tray slot before, 87 after; no automated test yet |
+| Tier 2 on the merged tree | green | `make check-full` on `d89b6e5` (`test-results/merge/check-full-trayicon.log`) |
+| Tier 3 on `09a1413` | headless 230 of 230, GUI 230 of 230, scripts 24 of 27 | `test-results/merge/check-live-09a1413.log`, `verify-gui-09a1413.log`, `test-results/phase3/scripts-09a1413` |
+| The 3 script cases that failed | test artifacts, comparison fixed (`402ada8`) | `1_ZTM`: server split its last reply differently per run (packet seq 12557-12560 vs 12569); `2_MassUpgrade`: ANSI sequences split across packets, side flips per run; `1_Trade`: key totals follow the random number of ports met. Named normalisations `LATE_PROMPT_SPLIT`, `ANSI_SPLIT`, `ROAM_ALIENS`, `TRADES_AT_RANDOM`; self-test 27 cases, 0 mutations missed; stored captures pass on recompare; live re-runs pass (`test-results/phase3/flake-fix/`). `LATE_PROMPT_SPLIT` is verified on the stored capture only |
+
+Backlog (test weaknesses and known gaps; these do not fail the phase):
+- Paths over 255 bytes: the port truncates the file name on `write`; the original fails the write. Port bug, not fixed.
+- `NUL` as a file name and the `a:` directory side effect are not emulated (`docs/decisions.md`).
+- Fuzz: 14 single scripts differed once and did not reproduce; put down to the original restarting after a hang; two were not individually confirmed.
+- Truncated `.xdb` (run 2 finding 9): undefined in both programs.
+- No automated test for the tray icon image or the GUI trace-note dialog.
 
 ## Phase 4 evidence (2026-11-28)
 
