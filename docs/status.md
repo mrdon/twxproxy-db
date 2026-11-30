@@ -6,7 +6,7 @@
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
 | 3 Headless twxpd | done (gate + verifier) | T7 vs TWGS (`make verify-headless`) | 2026-11-29 run 3: PASS on a clean clone of `9a75ee1` (`test-results/verifier-3/`, `COMMANDS.txt`) | backlog below; not checked: native Windows/macOS live sessions, `.TWX` export/import, `.cap` recording, soak |
-| 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
+| 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | verifier run 1 pending | automated gates pass on Linux Qt6 (see Phase 4 evidence); nothing run on macOS or native Windows |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
 ## Test targets and how long they take (2026-11-29)
@@ -218,7 +218,9 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | GUI trace-note dialog | tray menu item opens the box; a confirmed note is one `note` record, cancelled and empty ones write nothing | same target, case `trace-note`; it found the item missing on Qt (fixed, `148e421`) |
 | Tier 2 after these changes | green | `make check` (46 of 46 replay units), then `make check-full JOBS=2` (win64 unit tests under Wine, Qt6, GTK2 and win64 GUI builds, GUI replays 7 of 7, T4 GUI 10 of 10, tray tests 5 of 5), worker run on `43855df` |
 | Tray menu state | Connect becomes Disconnect when connected and back, its mnemonic disconnects, Stop rows appear with a script and go after Stop All | `make -f build-gui.mk test-tray-gui` case `menu-state`; fails on Qt6 before `d5fcecf` (`test-results/phase4/tray-gui-menu-before-qt6/`), GTK2 passes before and after (`tray-gui-gtk2/`) |
-| Phase 4 verifier | not started | |
+| All gates on the final tree (2026-11-29) | pass | tier 2 on `f5da9cc` (`test-results/merge/check-full-f5da9cc.log`); after two test fixes (`verify_headless.sh` cleared no old state: a log of an earlier date was compared; steal outcome cut before its last character): `make check-live` 230 of 230 and 27 of 27 script cases (`check-live-2.log`), `make verify-gui` 230 of 230 (`verify-gui-2.log`) |
+| Scenario scripts through the GUI | 26 of 27 live, 27 of 27 on recompare | `make verify-gui-scripts` (`test-results/merge/verify-gui-scripts-f5da9cc.log`, `test-results/phase4/gui-scripts`); the one failure was the steal outcome cut, fixed in `4c9b58c`; not re-run live after that fix |
+| Phase 4 verifier | run 1 pending | |
 
 ## Fuzzer findings fixed (2026-11-29)
 
