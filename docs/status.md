@@ -183,7 +183,7 @@ Backlog (test weaknesses and known gaps; these do not fail the phase):
 - Fuzz: 14 single scripts differed once and did not reproduce; put down to the original restarting after a hang; two were not individually confirmed.
 - Truncated `.xdb` (run 2 finding 9): undefined in both programs.
 - Tray icon image and GUI trace-note dialog: tested since 2026-11-29 on Qt6 only (`make -f build-gui.mk test-tray-gui`, in `make check-full`); not on win64 under Wine, GTK2 or macOS.
-- With Qt the tray menu never runs `OnPopup` (`FormMain.popupShown`): by code reading, Connect does not change to Disconnect and "Update Now!" never shows there. Not tested, not fixed.
+- Tray menu state on Qt (Connect stayed while connected, because Qt never runs `OnPopup`): fixed in `d5fcecf`, tested on Qt6 and GTK2 (`tray_gui.py` case `menu-state`; GTK2 by hand with `--bin`, not in `check-full`). Not tested: macOS, and "Update Now!" (nothing in the port sets it).
 - `twxpd` does not read `TWXP_USER_DATA` (the GUI does); a package's stock scripts are not copied into the per-user data directory.
 
 Verifier run 3 (2026-11-29, `9a75ee1`): PASS, no port defect and no unmet gate item. Its gate runs: `make check` green; `make verify-headless` 228 of 230 then 230 of 230; `make verify-scripts` 26 of 27, the failed case passing alone. Both failures were traced to the comparison, added to the backlog:
@@ -217,6 +217,7 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | Per-user data directory (GUI) | `--user-data` and `TWXP_USER_DATA=1`: data in `$XDG_DATA_HOME/twxproxy`, install directory untouched, `twxp.dll` read from beside the executable | same target, cases `user-data`, `user-env`; Linux only: the macOS path and the Windows refusal are not run |
 | GUI trace-note dialog | tray menu item opens the box; a confirmed note is one `note` record, cancelled and empty ones write nothing | same target, case `trace-note`; it found the item missing on Qt (fixed, `148e421`) |
 | Tier 2 after these changes | green | `make check` (46 of 46 replay units), then `make check-full JOBS=2` (win64 unit tests under Wine, Qt6, GTK2 and win64 GUI builds, GUI replays 7 of 7, T4 GUI 10 of 10, tray tests 5 of 5), worker run on `43855df` |
+| Tray menu state | Connect becomes Disconnect when connected and back, its mnemonic disconnects, Stop rows appear with a script and go after Stop All | `make -f build-gui.mk test-tray-gui` case `menu-state`; fails on Qt6 before `d5fcecf` (`test-results/phase4/tray-gui-menu-before-qt6/`), GTK2 passes before and after (`tray-gui-gtk2/`) |
 | Phase 4 verifier | not started | |
 
 ## Fuzzer findings fixed (2026-11-29)
