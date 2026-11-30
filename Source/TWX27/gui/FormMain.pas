@@ -190,6 +190,7 @@ uses
   TWXFiles,
   TWXPlat,
   PEIcons,
+  ProgramFiles,
   UILook,
   TWXBrand,
   Types;
@@ -488,7 +489,7 @@ begin
 
   // Port: ExtractIconEx(FileName, Index, LargeIcon, SmallIcon, 1) -> PEIcons, which reads the
   // same icon resource of the same file on every OS; the small (16x16) image goes to the tray
-  If LoadPEIcon(ResolvePath(FileName), Index, Icon) Then
+  If LoadPEIcon(ProgramFilePath(FileName), Index, Icon) Then
   Begin;
     Icon.Current := Icon.GetBestIndexForSize(Types.Size(16, 16));
     trayIcon.Icon := Icon;
@@ -1011,12 +1012,12 @@ end;
 
 procedure TfrmMain.miHelpScriptClick(Sender: TObject);
 begin
-  OpenDocument(ResolvePath('script.html')); // ShellExecute(0, nil, 'script.html', ...)
+  OpenDocument(ProgramFilePath('script.html')); // ShellExecute(0, nil, 'script.html', ...)
 end;
 
 procedure TfrmMain.miHelpPack2Click(Sender: TObject);
 begin
-  OpenDocument(ResolvePath('pack2.html')); // ShellExecute(0, nil, 'pack2.html', ...)
+  OpenDocument(ProgramFilePath('pack2.html')); // ShellExecute(0, nil, 'pack2.html', ...)
 end;
 
 procedure TfrmMain.miUpdateCheckClick(Sender: TObject);

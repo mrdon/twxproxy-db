@@ -32,12 +32,35 @@ Fonts are optional (`UILook.pas`): with Wine's fonts installed (`fonts-wine`; th
 clone of the original's MS Sans Serif; otherwise FreeSans, Liberation Sans, Arimo, Nimbus Sans or
 DejaVu Sans Condensed, in that order. `tests/gui/check_clipping.py` measures every caption.
 
+## Program directory, and the per-user data directory
+
+By default the program directory (settings, `data/`, `logs/`, `scripts/`, `twxp.cfg`) is the
+executable's, as the original's, so a folder copied from Windows works as it is.
+
+`twxp --user-data`, or `TWXP_USER_DATA=1` in the environment (any value but empty and `0`), uses the
+per-user data directory instead, the same one as `twxpd --user-data` (`plat/TWXPlat.pas`): Linux
+`$XDG_DATA_HOME/twxproxy` (default `~/.local/share/twxproxy`), macOS
+`~/Library/Application Support/TWX Proxy`. It is made when missing (mode 0700). This is for an
+install that cannot be written to (a package under `/usr`, a signed `.app`). Windows has no such
+directory: there the option shows an error and the program ends with status 2.
+
+The read-only files that come with the program are then looked for beside the executable when the
+data directory has none (`ProgramFiles.pas`): `twxp.dll` (the icons) and the Help menu's
+`script.html` and `pack2.html`; on macOS also in the bundle's `Contents/Resources`, where
+`make-app.sh` puts `twxp.dll`. Scripts are not looked for there: scripts are read, compiled and
+written in `scripts/` of the program directory only. A package that ships stock scripts must copy
+them into the data directory's `scripts/` (for example from a start wrapper on first run).
+
+Without `twxp.dll` anywhere the program still shows its own icon (`TWXP.res`, linked on every OS)
+in the tray; only the per-database icons and the icon box in Setup are missing.
+
 ## Units
 
 | unit | what |
 |---|---|
 | `FormMain`, `FormSetup`, `FormHistory`, `FormAbout`, `FormLicense`, `FormScript` | the original forms (`.lfm` converted from the `.dfm`, checked by `tests/gui/check_forms.py`) |
 | `LclGUI` | the core's GUI backend (`TWXGUIIntf.ITWXGUI`) |
+| `ProgramFiles` | finds `twxp.dll` and the help files beside the executable when the program directory has none |
 | `LclEventLoop` | the core's event loop on the LCL main loop |
 | `UILook` | run-time font choice, Qt check box metrics, bold default menu items |
 | `PEIcons` | reads icons from `twxp.dll` on every OS |

@@ -191,10 +191,11 @@ begin
     //WriteLn(Switch + endl);
 
     // port: --trace FILE and --trace-redact belong to the trace file (StartTrace, docs/trace.md): skipped here
+    // (--user-data: the main block's EnterUserDataDir)
     if (Switch = '--TRACE') or (Switch = '--TRACE-REDACT') or (Switch = '--TRACE-NOTE') or
-       (Switch = '--TRACE-NOTE-KEY') then
+       (Switch = '--TRACE-NOTE-KEY') or (Switch = '--USER-DATA') then
     begin
-      if (Switch <> '--TRACE-REDACT') then
+      if (Switch <> '--TRACE-REDACT') and (Switch <> '--USER-DATA') then
         Inc(I);
     end
 
@@ -579,6 +580,42 @@ begin
 end;
 {$ENDIF}
 
+// Port: the per-user data directory as the program directory (opt-in: --user-data or
+// TWXP_USER_DATA=1), for an install that cannot be written to (a package under /usr, a signed
+// .app). Same directory and rules as twxpd --user-data (plat/TWXPlat.pas UserDataDir); the icons
+// of twxp.dll are then read from beside the executable (gui/ProgramFiles.pas). Without
+// the option nothing changes: the program directory is the executable's, as the original's.
+function UserDataWanted: Boolean;
+var
+  I: Integer;
+  V: string;
+begin
+  V := GetEnvironmentVariable('TWXP_USER_DATA');
+  Result := (V <> '') and (V <> '0');
+  for I := 1 to ParamCount do
+    if (ParamStr(I) = '--user-data') then
+      Result := TRUE;
+end;
+
+procedure EnterUserDataDir;
+var
+  Dir, Err: string;
+begin
+  Dir := UserDataDir;
+  Err := '';
+  if (Dir = '') then
+    Err := 'no per-user data directory on this system (HOME unset, or Windows)'
+  else if not CreateUserDataDir(Dir) then
+    Err := 'cannot create the data directory ' + Dir
+  else if not SetCurrentDir(Dir) then // lint:file-ok a native path (UserDataDir)
+    Err := 'cannot enter the data directory ' + Dir;
+  if (Err = '') then
+    Exit;
+  WriteLn(StdErr, 'twxp: --user-data: ' + Err);
+  MessageDlg(ProductName + ': --user-data: ' + Err, mtError, [mbOk], 0);
+  Halt(2);
+end;
+
 var
   I          : Integer;
   S          : TSearchRec;
@@ -599,6 +636,9 @@ begin
   // Port: fonts and dialog look where the widgetset is not Windows (gui/UILook.pas)
   InitUILook;
   //Application.CreateForm(TfrmChangeIcon, FormChangeIcon);
+  if UserDataWanted then
+    EnterUserDataDir
+  else
 {$IFDEF DARWIN}
   SetCurrentDir(ProgramHomeDir); // lint:file-ok the executable's (or its .app's) directory
 {$ELSE}

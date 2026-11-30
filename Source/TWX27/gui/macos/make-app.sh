@@ -16,6 +16,8 @@ LETTER=$(printf "\\$(printf '%03o' $((REL + 96)))")
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/twxp"
+# the icons' file, read from the bundle when the program directory has none (gui/ProgramFiles.pas)
+cp "$SRC/TWXP.dll" "$APP/Contents/Resources/twxp.dll"
 ICON=""
 TMP=$(mktemp -d)
 if sips -s format png "$SRC/TWXProxy_Icon.ico" --out "$TMP/base.png" >/dev/null 2>&1; then

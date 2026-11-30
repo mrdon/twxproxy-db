@@ -174,6 +174,7 @@ uses
   TWXFiles,
   TWXPlat,
   PEIcons,
+  ProgramFiles,
   Types;
 
 {$I TWXDelphiIO.inc} // port: Delphi's file routines run while an I/O error is pending
@@ -778,7 +779,7 @@ begin
   // (32x32) image drawn the same way
   LargeIcon := TIcon.Create;
   try
-  If LoadPEIcon(ResolvePath(FileName), Index, LargeIcon) Then
+  If LoadPEIcon(ProgramFilePath(FileName), Index, LargeIcon) Then
   Begin;
     LargeIcon.Current := LargeIcon.GetBestIndexForSize(Types.Size(32, 32));
     TrayImage.Canvas.Pen.Color := clBtnFace;
