@@ -288,7 +288,7 @@ begin
   cbGames.Clear;
   Found := -1;
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
   if (FindFirst('data\*.xdb', faAnyfile, S) = 0) then
   begin
@@ -693,7 +693,7 @@ begin
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Reszing database: ' + ANSI_7 + S);
-    SetCurrentDir(FProgramDir);
+    SetCurrentDir(ResolvePath(FProgramDir));
     DeleteFile(ResolvePath(S));
 
       // create new database
@@ -726,7 +726,7 @@ begin
   begin
     // create new database
 
-    SetCurrentDir(FProgramDir);
+    SetCurrentDir(ResolvePath(FProgramDir));
     S := 'data\' + tbDescription.Text + '.xdb';
     DoCreate := TRUE;
 
@@ -932,7 +932,7 @@ begin
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Reseting database: ' + ANSI_7 + S);
-    SetCurrentDir(FProgramDir);
+    SetCurrentDir(ResolvePath(FProgramDir));
     DeleteFile(ResolvePath(S));
 
     try
@@ -988,7 +988,7 @@ begin
 
     // delete selected database and refresh headers held in memory
     TWXServer.ClientMessage('Deleting database: ' + ANSI_7 + S);
-    SetCurrentDir(FProgramDir);
+    SetCurrentDir(ResolvePath(FProgramDir));
     DeleteFile(ResolvePath(S));
 
     try
@@ -1103,7 +1103,7 @@ begin
     lbAutoRun.Items.Append(OpenDialog.Filename);  
   end;
 
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 end;
 
 procedure TfrmSetup.btnRemoveAutoRunClick(Sender: TObject);

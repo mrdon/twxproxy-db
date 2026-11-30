@@ -606,7 +606,7 @@ begin
    end;
 
   // Reset current directory
-  SetCurrentDir(FProgramDir);
+  SetCurrentDir(ResolvePath(FProgramDir));
 
   LoadingScript := FALSE;
 end;
@@ -633,7 +633,7 @@ begin
   SaveDialog.Title := 'Select export file';
   SaveDialog.FileName := 'warpspec.txt';
   SaveDialog.Filter := 'Text file (*.txt)|*.txt';
-  SaveDialog.InitialDir := FProgramDir;
+  SaveDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (SaveDialog.Execute) then
   begin
@@ -755,7 +755,7 @@ begin
   OpenDialog.Title := 'Select export file';
   OpenDialog.FileName := 'warpspec.txt';
   OpenDialog.Filter := 'Text file (*.txt)|*.txt';
-  OpenDialog.InitialDir := FProgramDir;
+  OpenDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (OpenDialog.Execute) then
   begin
@@ -855,7 +855,7 @@ begin
   SaveDialog.Title := 'Select export file';
   SaveDialog.FileName := 'bubbles.txt';
   SaveDialog.Filter := 'Text file (*.txt)|*.txt';
-  SaveDialog.InitialDir := FProgramDir;
+  SaveDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (SaveDialog.Execute) then
   begin
@@ -909,7 +909,7 @@ begin
   SaveDialog.Title := 'Select export file';
   SaveDialog.FileName := 'deadends.txt';
   SaveDialog.Filter := 'Text file (*.txt)|*.txt';
-  SaveDialog.InitialDir := FProgramDir;
+  SaveDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (SaveDialog.Execute) then
   begin
@@ -970,7 +970,7 @@ begin
   SaveDialog.Title := 'Select export file';
   SaveDialog.FileName := TWXDatabase.DatabaseName + '.twx';
   SaveDialog.Filter := 'Trade wars export file (*.twx)|*.twx';
-  SaveDialog.InitialDir := FProgramDir;
+  SaveDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (SaveDialog.Execute) then
   begin
@@ -1006,7 +1006,7 @@ begin
   OpenDialog.Title := 'Select import file';
   OpenDialog.FileName := TWXDatabase.DatabaseName + '.twx';
   OpenDialog.Filter := 'Trade wars export file (*.twx)|*.twx';
-  OpenDialog.InitialDir := FProgramDir;
+  OpenDialog.InitialDir := ResolvePath(FProgramDir);
 
   if (OpenDialog.Execute) then
   begin
