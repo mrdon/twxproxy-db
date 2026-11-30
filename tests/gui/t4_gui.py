@@ -13,6 +13,10 @@ Per file, in one twxg/gui-test container (Xvfb, openbox, stalonetray), the Qt6 b
   menu's Exit (the original's save point); the saved TWX2401.dat is compared with the golden.
 The 2.6.21a files (TWX27.dat) are not used: the 2.7 program never reads that name
 (docs/decisions.md). The headless round trip of the same files is TestPersistence (make test).
+
+One more file, not a golden: tests/traps/settings-garbage/TWX2401-garbage.dat, which the original
+wrote itself and then refused at every start. The GUI program must start with it, name the skipped
+property on stderr, and save a file without it on exit (docs/decisions.md 2026-11-29, owner).
 """
 import argparse
 import json
@@ -27,6 +31,8 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tests' / 'lib'))
 import slots  # noqa: E402  (host-wide limit on Xvfb containers)
 T4 = REPO / 'fixtures' / 'golden' / 't4'
+GARBAGE = 'tests/traps/settings-garbage/TWX2401-garbage.dat'
+SKIPPED_LINE = '*** settings file TWX2401.dat: skipped TModGUI.StartupScripts.Strings'
 BIN = 'out/bin/linux-x86_64/twxp-qt6'
 
 
@@ -62,8 +68,9 @@ def inner(out):
         rel = line.split('\t')[0]
         if rel.endswith('TWX2401.dat') and '/readback-' not in rel and '/gen2-' not in rel:
             files.append(rel)
+    files.append(GARBAGE)
     for rel in files:
-        gold = (T4 / rel).read_bytes()
+        gold = (REPO / rel if rel == GARBAGE else T4 / rel).read_bytes()
         name = rel.replace('/', '_')
         prog = Path('/tmp/prog')
         shutil.rmtree(prog, ignore_errors=True)
@@ -80,8 +87,10 @@ def inner(out):
         logf = open(out / (name + '.log'), 'w')
         p = subprocess.Popen(['./twxp'] + args, cwd=str(prog), env=env, stdout=logf, stderr=subprocess.STDOUT)
         # the Setup form shows (no database): the program is up
+        up = False
         for _ in range(100):
             if sh('xdotool', 'search', '--onlyvisible', '--name', '^Setup$').strip():
+                up = True
                 break
             time.sleep(0.2)
         time.sleep(1)
@@ -103,6 +112,10 @@ def inner(out):
         if got != gold:
             k = next((i for i in range(min(len(got), len(gold))) if got[i] != gold[i]), min(len(got), len(gold)))
             diff = 'first difference at byte %d (golden %d bytes, saved %d)' % (k, len(gold), len(got))
+        if rel == GARBAGE:
+            said = SKIPPED_LINE in (out / (name + '.log')).read_text(errors='replace')
+            same = up and said and written and rc == 0 and b'StartupScripts' not in got and b'TModGUI' in got
+            diff = 'garbage list: started=%s said=%s saved without it=%s' % (up, said, written and b'StartupScripts' not in got)
         rows[rel] = {'args': args, 'rc': rc, 'written': written, 'identical': same, 'detail': diff}
         print('%s %-55s args=%s rc=%s written=%s %s' % ('PASS' if same else 'FAIL', rel, args, rc, written, diff),
               flush=True)
