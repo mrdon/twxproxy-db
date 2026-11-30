@@ -8,7 +8,7 @@ TWX Proxy was originally written by Remco Mulder and Elder Prophit, and later ma
 
 ## Status
 
-Preview. The first release is [2.7.00a-db.0.1](https://github.com/mrdon/twxproxy-db/releases): the original's version it is compatible with, followed by this fork's own number.
+Preview. The current release is [2.7.00a-db.0.1.1](https://github.com/mrdon/twxproxy-db/releases): the original's version it is compatible with, followed by this fork's own number.
 
 | Platform | State |
 |---|---|
