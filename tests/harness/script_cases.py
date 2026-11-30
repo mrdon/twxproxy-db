@@ -183,7 +183,7 @@ ZANNOUNCE = [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^(<MOTTO>|Computer command 
 # z-login is not a roam case: the same event there, plus Zedbot's scratch variable $TEMP, which holds the motto after an announcement
 ZANNOUNCE_LOGIN = ZANNOUNCE + [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^"\$TEMP" = "(<MOTTO>|#:#)"$')]
 
-STEAL = [('STEAL_OUTCOME', r"(?:Success!|Suddenly you're Busted!)\x07*", '<STEAL_RESULT>')]    # the game decides a steal at random
+STEAL = [('STEAL_OUTCOME', r"(?:Success!?|Suddenly you're Busted!?)\x07*", '<STEAL_RESULT>')]    # the game decides a steal at random
 MOVE = r'Warping to Sector'
 
 
