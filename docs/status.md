@@ -174,6 +174,7 @@ Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both p
 | Tier 2 on the merged tree | green | `make check-full` on `d89b6e5` (`test-results/merge/check-full-trayicon.log`) |
 | Tier 3 on `09a1413` | headless 230 of 230, GUI 230 of 230, scripts 24 of 27 | `test-results/merge/check-live-09a1413.log`, `verify-gui-09a1413.log`, `test-results/phase3/scripts-09a1413` |
 | The 3 script cases that failed | test artifacts, comparison fixed (`402ada8`) | `1_ZTM`: server split its last reply differently per run (packet seq 12557-12560 vs 12569); `2_MassUpgrade`: ANSI sequences split across packets, side flips per run; `1_Trade`: key totals follow the random number of ports met. Named normalisations `LATE_PROMPT_SPLIT`, `ANSI_SPLIT`, `ROAM_ALIENS`, `TRADES_AT_RANDOM`; self-test 27 cases, 0 mutations missed; stored captures pass on recompare; live re-runs pass (`test-results/phase3/flake-fix/`). `LATE_PROMPT_SPLIT` is verified on the stored capture only |
+| Unopenable database at start (verifier run 3) | one stderr line | `TestHeadless.pas` `TestDatabaseNotOpenedAtStartIsReported` |
 | SIGUSR1, SIGUSR2, SIGALRM (verifier run 3) | ignored | `TestHeadless.pas` `TestOtherSignalsAreIgnored` |
 | Long file names (backlog) | fixed | no name is cut at 255 bytes; names over 260 characters refused as the oracle (`docs/decisions.md`); `TestLongPaths.pas`, `TestDelphiIO.pas` `TestLongNamesAreNotCut`, `tests/fuzz/regressions/long_names.ts` same on both sides |
 
@@ -190,7 +191,6 @@ Verifier run 3 (2026-11-29, `9a75ee1`): PASS, no port defect and no unmet gate i
 - The script sync cut breaks when one server packet holds both shared and diverging text (`trader/2_WorldTrade`, tap seq 94); `LATE_PROMPT_SPLIT` does not cover it.
 - `verify_headless.sh` mishandles an absolute `LIVE_RESULTS` path.
 - Headless `$ D T` "Memory heap status" shows 0 where the original shows real numbers (menu only).
-- A corrupt `.xdb` at start says nothing on stderr (as the original; a daemon user gets no hint).
 - One unexplained, unreproduced difference: a deaf terminal running `pro_ZTM4` once got a `Script> ` prompt from the port only (`test-results/verifier-3/hand-live/`).
 
 ## Phase 4 evidence (2026-11-28)

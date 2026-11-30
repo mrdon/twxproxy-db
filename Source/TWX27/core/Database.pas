@@ -184,6 +184,7 @@ type
     EmptyRecordGroups : array of TEmptyRecordGroup;
     FDBHeader         : TDataHeader;
     FProgramDir       : string;
+    FOpenFailure      : string;
     EPWarpCache,
     Que,
     ReverseArray,
@@ -268,6 +269,8 @@ type
 
     property Sectors[Index : Integer] : TSector read LoadSector;
     property DataBaseOpen : Boolean read FDataBaseOpen;
+    // port: why the last OpenDataBase left no database open ('' when it opened one)
+    property OpenFailure : string read FOpenFailure;
     property DBHeader: TDataHeader read FDBHeader write FDBHeader;
     property LastPortCIM: TDateTime read GetLastPortCIM write SetLastPortCIM;
 
@@ -518,6 +521,7 @@ procedure TModDatabase.OpenDataBase(Filename : string; ListenPort : Integer);
 var
   I,
   X,
+  IOError,
   Index     : Integer;
   S         : TSector;
   MyClass: TComponent;
@@ -529,6 +533,7 @@ begin
     Trace.Rec('db.open', ['file', Filename, 'resolved', ResolvePath(Filename), 'listen_port_arg', ListenPort]);
   TWXServer.Broadcast(endl + ANSI_15 + 'Loading database: ' + ANSI_7 + Filename + endl);
   FDataFilename := Filename;
+  FOpenFailure := '';
   SetCurrentDir(ResolvePath(FProgramDir));
 
   // Open database
@@ -537,8 +542,13 @@ begin
 {$I-}
   Reset(DataFile, 1);
 
-  if (IOResult <> 0) then
+  IOError := IOResult;
+  if (IOError <> 0) then
   begin
+    if (IOError = 2) then
+      FOpenFailure := 'the file does not exist'
+    else
+      FOpenFailure := 'the file cannot be opened (I/O error ' + IntToStr(IOError) + ')';
     if TraceOn then
       Trace.Rec('db.open_failed', ['file', Filename, 'why', 'does not exist (or cannot be opened)']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Warning: This database does not exist.  No data will be saved/retrieved' + ANSI_7 + endl);
@@ -553,6 +563,7 @@ begin
     BlockRead(DataFile, FDBHeader, SizeOf(TDataHeader));
   except
     // MB - added trap to catch an attempt to open a database without a header
+    FOpenFailure := 'the file is too short to hold a database header';
     if TraceOn then
       Trace.Rec('db.open_failed', ['file', Filename, 'why', 'unable to load the database header']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Error: Unable yo load database header.' + ANSI_7 + endl);
@@ -562,6 +573,7 @@ begin
 
   if (DBHeader.ProgramName <> 'TWX DATABASE') then
   begin
+    FOpenFailure := 'not a TWX Proxy database (its header does not start with "TWX DATABASE")';
     if TraceOn then
       Trace.Rec('db.open_failed', ['file', Filename, 'why', 'corrupted: wrong program name in the header']);
     TWXServer.Broadcast(endl + ANSI_12 + 'Warning: This database has been corrupted, no data will be saved/retrieved' + ANSI_7 + endl);
@@ -573,6 +585,7 @@ begin
   begin
     // MB - Broadcast is not visible. Need pop-up.
     //TWXServer.Broadcast(endl + ANSI_12 + 'Warning: Database version ' + IntToStr(DBHeader.Version) + ', expected version ' + IntToStr(DATABASE_VERSION) + ', no data will be saved/retrieved' + ANSI_7 + endl);
+    FOpenFailure := 'database version ' + IntToStr(DBHeader.Version) + ', expected version ' + IntToStr(DATABASE_VERSION);
     if TraceOn then
       Trace.Rec('db.open_failed', ['file', Filename, 'why', 'version', 'version', DBHeader.Version, 'expected', DATABASE_VERSION]);
     ShowMessage('Warning: Database version ' + IntToStr(DBHeader.Version) + ', expected version ' + IntToStr(DATABASE_VERSION) + ', no data will be saved/retrieved');

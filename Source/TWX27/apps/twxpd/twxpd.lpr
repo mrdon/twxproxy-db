@@ -891,6 +891,17 @@ begin
   CloseLogFile;
 end;
 
+// The database named at start. When it cannot be opened the original only tells the connected
+// terminals (there are none yet) and goes on without a database and without listening; twxpd does
+// the same and says on stderr which file and why.
+procedure OpenStartDatabase(const FileName: string);
+begin
+  TWXDatabase.OpenDataBase(FileName, TWXGUI.ListenPort);
+  if not TWXDatabase.DataBaseOpen then
+    WriteStdErr('twxpd: database ' + FileName + ' (' + ExpandFileName(ResolvePath(FileName)) +
+      ') was not opened: ' + TWXDatabase.OpenFailure + '; running without a database, not listening');
+end;
+
 // An exception that escapes the start-up (before the event loop). TWXP.dpr has no handler there:
 // the Delphi RTL's top-level handler shows "Exception <class> in module twxp.exe at <address>.
 // <message>" and ends the program with exit code 1, nothing saved. twxpd says the same on stderr
@@ -1041,7 +1052,7 @@ begin
       TWXGUI.DatabaseName := OptDB;
 
   if TWXGUI.DatabaseName <> '' then
-    TWXDatabase.OpenDataBase( 'data\' + TWXGUI.DatabaseName + '.xdb', TWXGUI.ListenPort)
+    OpenStartDatabase('data\' + TWXGUI.DatabaseName + '.xdb')
   else
   begin
     dbFile := '';
@@ -1069,7 +1080,7 @@ begin
       // the Setup form, filled in from the command line, "clicked" from the event loop
       PostEvent(HeadlessSetup.Run, nil)
     else if dbFile <> '' then
-      TWXDatabase.OpenDataBase(dbFile, TWXGUI.ListenPort)
+      OpenStartDatabase(dbFile)
     else
     begin
       // the original shows its Setup form and waits there, with no database and no listener

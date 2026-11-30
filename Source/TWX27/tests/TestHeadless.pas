@@ -32,6 +32,7 @@ type
     procedure TestVersionAndHelpWithOtherOptions;
     procedure TestLogFileGetsEveryStderrLine;
     procedure TestLogFileThatCannotBeOpenedStopsTheStart;
+    procedure TestDatabaseNotOpenedAtStartIsReported;
   end;
 
 implementation
@@ -518,10 +519,10 @@ begin
 end;
 
 // Runs twxpd in Dir with the test clock pinned, Args and (when LogEnv <> '') TWXP_LOG_FILE; stops it
-// once it said "no database to open" (SIGTERM on Unix: a clean exit; elsewhere the process is ended).
+// once it said UpText (SIGTERM on Unix: a clean exit; elsewhere the process is ended).
 // Wait = FALSE: just waits for it to exit.
 function RunWithLog(const Dir: string; Args: array of string; const LogEnv: string; Wait: Boolean;
-  out Err: string): Integer;
+  out Err: string; const UpText: string = 'no database to open'): Integer;
 var
   P: TProcess;
   Buf: array[0..4095] of Char;
@@ -550,7 +551,7 @@ begin
       N := P.Output.Read(Buf, SizeOf(Buf));
       if (N > 0) then
         Err := Err + Copy(Buf, 0, N);
-      if not Sent and (Pos('no database to open', Err) > 0) then
+      if not Sent and (Pos(UpText, Err) > 0) then
       begin
 {$IFDEF UNIX}
         fpKill(P.ProcessID, SIGTERM);
@@ -659,6 +660,80 @@ begin
     AssertTrue(Err, Pos('twxpd: cannot open log file ', Err) = 1);
     AssertFalse('nothing created (environment)', DirectoryExists(Dir + PathDelim + 'data'));
   finally
+    RemoveDir(Dir);
+  end;
+end;
+
+// A database named at start that cannot be opened: the original tells only the terminals (none is
+// connected yet) and runs on without a database. twxpd also says which file and why on stderr, and
+// so in the log file. Before, nothing was written.
+procedure TTestHeadless.TestDatabaseNotOpenedAtStartIsReported;
+const
+  Names: array[0..2] of string = ('garbage', 'short', 'nothere');
+  Why: array[0..2] of string = (
+    'not a TWX Proxy database (its header does not start with "TWX DATABASE")',
+    'the file is too short to hold a database header',
+    'the file does not exist');
+var
+  Exe, Dir, LogName, Err, Line, Tail, Log, Bytes: string;
+  I, Rc, P: Integer;
+  F: TFileStream;
+begin
+  Exe := ExtractFilePath(ParamStr(0)) + 'twxpd' + ExtractFileExt(ParamStr(0));
+  if not FileExists(Exe) or (FileAge(Exe) < FileAge(ParamStr(0))) then
+  begin
+    WriteLn('  SKIPPED: TestHeadless TestDatabaseNotOpenedAtStartIsReported: no up-to-date ', Exe);
+    Exit;
+  end;
+  Dir := IncludeTrailingPathDelimiter(GetTempDir(FALSE)) + 'twxbaddb-' + IntToStr(GetProcessID);
+  ForceDirectories(Dir + PathDelim + 'data');
+  LogName := Dir + PathDelim + 'own.log';
+  try
+    SetLength(Bytes, 5000);
+    for I := 1 to Length(Bytes) do
+      Bytes[I] := Chr((I * 7) mod 251);
+    F := TFileStream.Create(Dir + PathDelim + 'data' + PathDelim + 'garbage.xdb', fmCreate);
+    try
+      F.WriteBuffer(Bytes[1], Length(Bytes));
+    finally
+      F.Free;
+    end;
+    F := TFileStream.Create(Dir + PathDelim + 'data' + PathDelim + 'short.xdb', fmCreate);
+    try
+      F.WriteBuffer(Bytes[1], 5);
+    finally
+      F.Free;
+    end;
+    for I := Low(Names) to High(Names) do
+    begin
+      DeleteFile(LogName);
+      Rc := RunWithLog(Dir, ['--db', Names[I], '--log-file', 'own.log'], '', TRUE, Err, 'was not opened');
+      AssertTrue(Names[I] + ': said so and went on running; output: ' + Err, Rc <> -1000);
+{$IFDEF UNIX}
+      AssertEquals(Names[I] + ': exit code; output: ' + Err, 0, Rc);
+{$ENDIF}
+      // one line: the logical name, the full path, the reason
+      P := Pos('twxpd: database data\' + Names[I] + '.xdb (', Err);
+      AssertTrue(Names[I] + ': the file is named; output: ' + Err, P > 0);
+      Line := Copy(Err, P, MaxInt);
+      Line := Copy(Line, 1, Pos(LineEnding, Line) - 1);
+      Tail := PathDelim + 'data' + PathDelim + Names[I] + '.xdb) was not opened: ' + Why[I] +
+        '; running without a database, not listening';
+      AssertEquals(Names[I] + ': the full path and the reason: ' + Line, Tail, Copy(Line, Length(Line) - Length(Tail) + 1, MaxInt));
+      AssertEquals(Names[I] + ': only one such line', 0, Pos('was not opened', Copy(Err, P + Length(Line), MaxInt)));
+      Log := ReadAll(LogName);
+      AssertTrue(Names[I] + ': the line is in the log file: ' + Log,
+        Pos('2026-03-14 12:00:00 ' + Line + LineEnding, Log) > 0);
+    end;
+  finally
+    DeleteFile(LogName);
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 'garbage.xdb');
+    DeleteFile(Dir + PathDelim + 'data' + PathDelim + 'short.xdb');
+    DeleteFile(Dir + PathDelim + 'TWX2401.dat');
+    DeleteFile(Dir + PathDelim + 'twxp.cfg');
+    RemoveDir(Dir + PathDelim + 'data');
+    RemoveDir(Dir + PathDelim + 'scripts');
+    RemoveDir(Dir + PathDelim + 'logs');
     RemoveDir(Dir);
   end;
 end;
