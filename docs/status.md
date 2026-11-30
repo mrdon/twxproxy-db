@@ -6,7 +6,7 @@
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
 | 3 Headless twxpd | done (gate + verifier) | T7 vs TWGS (`make verify-headless`) | 2026-11-29 run 3: PASS on a clean clone of `9a75ee1` (`test-results/verifier-3/`, `COMMANDS.txt`) | backlog below; not checked: native Windows/macOS live sessions, `.TWX` export/import, `.cap` recording, soak |
-| 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | verifier run 1 pending | automated gates pass on Linux Qt6 (see Phase 4 evidence); nothing run on macOS or native Windows |
+| 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | verifier run 1 pending | automated gates pass on Linux Qt6 (see Phase 4 evidence); macOS and native Windows are built and run only in CI (replays, settings goldens, scripted sessions, screenshots), no GUI session driven by hand on either |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
 ## Test targets and how long they take (2026-11-29)
@@ -212,7 +212,7 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | Not ported | sound, update check, tray-icon picker off Windows | `docs/not-ported.md` |
 | macOS (Cocoa) | builds and runs on arm64 and x86_64 | CI run 46254924558 on branch `ci/gui-macos`: replay goldens 7 of 7, settings goldens 9 of 9, scripted session through the real Setup form and the status-item menu, median added latency about 2 ms; screenshots in `test-results/phase4/macos-*` (License window shot missing). Replays were provisioned with `twxpd --create`, not the Setup form |
 | macOS open items | open | font choice (Arial Narrow is the only face with 0 clipped captions), where the `.app` keeps its data, signing and notarisation, no Alt mnemonics on Cocoa |
-| T7 with the GUI | 220 of 220 through the Qt6 GUI under Xvfb, provisioned through the real Setup form | `make verify-gui` (orchestrator run on `4189ae1`; worker runs `test-results/phase4/gui-live-2`, `-3`); `make verify-gui-scripts` trader, explorer and hostile 15 of 15 (worker run `gui-live-scripts-3`); bot, planet and steal scenarios not yet run through the GUI |
+| T7 with the GUI | 230 of 230 through the Qt6 GUI under Xvfb, provisioned through the real Setup form | `make verify-gui` (orchestrator run on `4189ae1`; worker runs `test-results/phase4/gui-live-2`, `-3`); `make verify-gui-scripts` trader, explorer and hostile 15 of 15 (worker run `gui-live-scripts-3`); bot, planet and steal scenarios not yet run through the GUI |
 | Tray icon | shown on a fresh program directory, and without `twxp.dll` (the program's own icon, linked on every OS) | `make -f build-gui.mk test-tray-gui` cases `fresh`, `no-dll` (worker run, `test-results/phase4/tray-gui/`); `fresh` fails on the parent of `d89b6e5` (tray slot one flat colour) |
 | Per-user data directory (GUI) | `--user-data` and `TWXP_USER_DATA=1`: data in `$XDG_DATA_HOME/twxproxy`, install directory untouched, `twxp.dll` read from beside the executable | same target, cases `user-data`, `user-env`; Linux only: the macOS path and the Windows refusal are not run |
 | GUI trace-note dialog | tray menu item opens the box; a confirmed note is one `note` record, cancelled and empty ones write nothing | same target, case `trace-note`; it found the item missing on Qt (fixed, `148e421`) |
@@ -220,7 +220,8 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | Tray menu state | Connect becomes Disconnect when connected and back, its mnemonic disconnects, Stop rows appear with a script and go after Stop All | `make -f build-gui.mk test-tray-gui` case `menu-state`; fails on Qt6 before `d5fcecf` (`test-results/phase4/tray-gui-menu-before-qt6/`), GTK2 passes before and after (`tray-gui-gtk2/`) |
 | All gates on the final tree (2026-11-29) | pass | tier 2 on `f5da9cc` (`test-results/merge/check-full-f5da9cc.log`); after two test fixes (`verify_headless.sh` cleared no old state: a log of an earlier date was compared; steal outcome cut before its last character): `make check-live` 230 of 230 and 27 of 27 script cases (`check-live-2.log`), `make verify-gui` 230 of 230 (`verify-gui-2.log`) |
 | Scenario scripts through the GUI | 26 of 27 live, 27 of 27 on recompare | `make verify-gui-scripts` (`test-results/merge/verify-gui-scripts-f5da9cc.log`, `test-results/phase4/gui-scripts`); the one failure was the steal outcome cut, fixed in `4c9b58c`; not re-run live after that fix |
-| Phase 4 verifier | run 1 pending | |
+| Phase 4 verifier | run 1 done, backlog in work | `test-results/verifier-p4-1/` |
+| Verifier run 1 backlog: signals, program directory, `--user-data` box, License, test fixes | fixed (2026-11-29), see `docs/decisions.md` | `tray_gui.py` cases `signals`, `ro-dir`, `user-data-fail`, `license` (Qt6; GTK2 passes all four by hand with `--bin`); `gui_session.sh` fails on identical History shots and on a failing exit, `run_reference.sh` leaves nothing owned by root; not run: macOS, native Windows, win64 under Wine |
 
 ## Fuzzer findings fixed (2026-11-29)
 

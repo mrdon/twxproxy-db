@@ -137,7 +137,7 @@ verify-scripts: build ## scenario script tests, oracle vs port, one private stac
 GUI_IMAGE ?= twxg/gui-test
 GUI_BUILD = $(RUN_TC) make -f build-gui.mk qt6
 GUI_PREP = @docker image inspect $(GUI_IMAGE) >/dev/null 2>&1 || docker build -t $(GUI_IMAGE) tests/gui/docker
-verify-gui: build ## T7 with the Lazarus GUI (Qt6, Xvfb) as the port: the verify-headless session and 220 checks
+verify-gui: build ## T7 with the Lazarus GUI (Qt6, Xvfb) as the port: the verify-headless session and 230 checks
 	$(GUI_BUILD)
 	$(GUI_PREP)
 	@for i in $(TWGS_IMAGE) $(GUI_IMAGE) $(TWX_ORIG_IMAGE); do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
