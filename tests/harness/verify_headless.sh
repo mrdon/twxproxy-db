@@ -46,6 +46,7 @@ collect() {   # collect CONTAINER PROGDIR TMP DEST: the session ends with `$ x` 
   for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)" = true ] || break; sleep 0.5; done
   echo "proxy container running after the session: $(docker inspect -f '{{.State.Running}} exit={{.State.ExitCode}}' "$id" 2>/dev/null)"
   rm -rf "$tmp"; mkdir -p "$tmp" "$dst"
+  rm -rf "$dst/data" "$dst/logs"   # an earlier run's state: a log of another date would be compared instead of this run's
   docker cp "$id:$src/." "$tmp" >/dev/null 2>&1 || echo "docker cp from $id failed"
   (cd "$tmp" && tar cf - data logs twxp.cfg *.txt *.cfg *.dat 2>/dev/null) | tar xf - -C "$dst" 2>/dev/null
   rm -rf "$tmp"
