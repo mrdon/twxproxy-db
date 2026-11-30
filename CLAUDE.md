@@ -56,3 +56,4 @@ Phase 0 fills these in. Keep this list accurate.
 - `make test-oracle`: oracle end-to-end smoke test
 - `make verify-headless` / `make verify-gui`: scripted live sessions
 - `make verify-gui-scripts`: scenario script tests with the Lazarus GUI (Qt6, Xvfb) as the port
+- `make package`: preview release packages in `out/release` (`packaging/package.sh`)

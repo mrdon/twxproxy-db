@@ -27,7 +27,7 @@ RUN_TC   := $(SLOTS) 1 --label toolchain-make -- docker run --rm --user $(UIDGID
 
 PHONY_TIERS := check check-full check-live
 .PHONY: $(PHONY_TIERS) slots help images image-toolchain image-wine-base image-twx-original image-twx-original-pinned image-twgs image-twx-port \
-        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell \
+        build test up down reset-twgs verify-twgs-scenario test-oracle test-t4-original verify-headless verify-scripts verify-gui verify-gui-scripts golden shell package \
         replay-record replay-goldens replay-scn-record replay-scn-study replay-scn-goldens test-replay-oracle test-replay-port test-t1-wine test-replay-gui
 
 help:
@@ -217,3 +217,7 @@ fuzz: ## script-engine fuzzer, oracle vs port offline (FUZZ_SEED, FUZZ_COUNT, JO
 	@test -x out/bin/linux-x86_64/twxpd || { echo "out/bin/linux-x86_64/twxpd missing: make build"; exit 1; }
 	@for i in $(TWX_ORIG_IMAGE) twx/toolchain; do docker image inspect $$i >/dev/null 2>&1 || { echo "image $$i missing: make images"; exit 1; }; done
 	python3 tests/fuzz/fuzz.py --seed $(FUZZ_SEED) --count $(FUZZ_COUNT) $(if $(JOBS),--jobs $(JOBS)) $(FUZZ_ARGS)
+
+package: build ## preview release packages in out/release (.deb, .run, headless tarball, win64 zip)
+	$(RUN_TC) make -f build-gui.mk all
+	packaging/package.sh
