@@ -208,6 +208,8 @@ type
 
 
 constructor TfrmMain.Create(AOwner : TComponent);
+var
+  At: Integer;
 begin
   inherited Create(AOwner);
 
@@ -249,6 +251,21 @@ begin
 
   // Port: the .lfm's default item (Connect) bold where the widgetset ignores Default
   ShowMenuDefault(miConnect);
+
+  // Port: the trace note item exists only while tracing is on (docs/trace.md; tracing starts
+  // before the forms are made): without a trace the menu is the original's. Made here, not when
+  // the menu pops up: the Qt tray shows its menu without OnPopup (tests/gui/tray_gui.py)
+  if TraceOn then
+  begin
+    FTraceNoteItem := TMenuItem.Create(Self);
+    FTraceNoteItem.Caption := 'Add trace &note...';
+    FTraceNoteItem.OnClick := miTraceNoteClick;
+    At := mnuPopup.Items.IndexOf(miExit);
+    if (At < 0) then
+      mnuPopup.Items.Add(FTraceNoteItem)
+    else
+      mnuPopup.Items.Insert(At, FTraceNoteItem);
+  end;
 end;
 
 destructor TfrmMain.Destroy;
@@ -1249,21 +1266,7 @@ end;
 procedure TfrmMain.popupShown(Sender: TObject);
 var
   IniFile   : TIniFile;
-  At        : Integer;
 begin
-  // the trace note item exists only while tracing is on: without a trace the menu is the original's
-  if TraceOn and (FTraceNoteItem = nil) then
-  begin
-    FTraceNoteItem := TMenuItem.Create(Self);
-    FTraceNoteItem.Caption := 'Add trace &note...';
-    FTraceNoteItem.OnClick := miTraceNoteClick;
-    At := mnuPopup.Items.IndexOf(miExit);
-    if (At < 0) then
-      mnuPopup.Items.Add(FTraceNoteItem)
-    else
-      mnuPopup.Items.Insert(At, FTraceNoteItem);
-  end;
-
   IniFile := TIniFile.Create(ResolvePath(FProgramDir + '\twxp.cfg'));
 
   try
