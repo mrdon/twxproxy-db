@@ -33,6 +33,17 @@ to tahomabd.ttf, Qt 6.4 draws bold requests with the regular file.)
 Default menu items (TMenuItem.Default: the tray menu's Connect or Load Script) are bold on Windows;
 the Qt widgetset ignores Default, so ShowMenuDefault makes the item its menu's Qt default action
 (QMenu::setDefaultAction), which the Qt styles draw bold.
+
+File dialogs (ApplyUIDialogs; Qt only, the other widgetsets are left alone). The original's Open
+dialogs come up with the given name in the file name box whether such a file exists or not (Load
+Script: 'script.ts'); the Qt widgetset selects the name of an Open dialog only when that file
+exists in the current directory, so the box stayed empty. And a filter's text, 'TW script (*.ts,
+*.cts)', showed boxes for its parentheses: Qt reads '(...)' in a filter as the pattern list and
+always appends the patterns itself, so the LCL (TQtWSFileDialog.GetQtFilterString) replaces the
+parentheses of the text by U+FF08 and U+FF09, full-width forms the UI fonts have no glyph for. The
+dialog's OnShow, which runs when its Qt dialog exists and before the LCL hands over the
+properties, cuts the '(...)' off each filter text (Qt then shows 'TW script (*.ts *.cts)') and
+puts the name in the box (QFileDialog::selectFile).
 }
 unit UILook;
 
@@ -59,6 +70,11 @@ procedure ApplyUIFont(Root: TComponent);
 function UIFontSource: string;
 // show Item.Default as Windows does (bold), where the widgetset does not (Qt)
 procedure ShowMenuDefault(Item: TMenuItem);
+// the file dialogs Root (a form) owns come up as the original's do, where the widgetset differs (Qt)
+procedure ApplyUIDialogs(Root: TComponent);
+// a file dialog filter without the '(...)' at the end of each text: 'TW script (*.ts, *.cts)|*.ts;*.cts'
+// is 'TW script|*.ts;*.cts' (what the Qt widgetset needs; a text that is all parentheses stays)
+function PlainFilter(const Filter: string): string;
 // once, right after Application.Initialize (before the first dialog): picks the face, and off
 // Windows sets what the original got from Windows for everything that is not a form of its own
 // (menus, message boxes, hints): no glyphs on dialog buttons, and on Qt the application font
@@ -70,7 +86,8 @@ uses
   SysUtils,
   Controls,
   Graphics,
-  Forms
+  Forms,
+  Dialogs
 {$IFDEF LCLqt6}
   , qt6
   , qtwidgets
@@ -259,6 +276,81 @@ begin
       FixFont(TControlAccess(C).Font, Face);
   end;
 end;
+
+function PlainFilter(const Filter: string): string;
+var
+  Parts: TStringList;
+  I, P: Integer;
+  S: string;
+begin
+  Parts := TStringList.Create;
+  try
+    Parts.StrictDelimiter := TRUE;
+    Parts.Delimiter := '|';
+    Parts.DelimitedText := Filter;
+    I := 0;
+    while (I < Parts.Count) do
+    begin
+      S := TrimRight(Parts[I]);
+      P := LastDelimiter('(', S);
+      if (P > 1) and (S[Length(S)] = ')') and (Trim(Copy(S, 1, P - 1)) <> '') then
+        Parts[I] := TrimRight(Copy(S, 1, P - 1));
+      Inc(I, 2); // text, pattern, text, pattern...
+    end;
+    Result := '';
+    for I := 0 to Parts.Count - 1 do
+    begin
+      if (I > 0) then
+        Result := Result + '|';
+      Result := Result + Parts[I];
+    end;
+  finally
+    Parts.Free;
+  end;
+end;
+
+{$IFDEF LCLqt6}
+type
+  TFileDialogLook = class
+    procedure DialogShow(Sender: TObject);
+  end;
+
+var
+  FileDialogLook: TFileDialogLook;
+
+procedure TFileDialogLook.DialogShow(Sender: TObject);
+var
+  D: TFileDialog;
+  W: WideString;
+begin
+  D := Sender as TFileDialog;
+  D.Filter := PlainFilter(D.Filter);
+  // a Save dialog gets its name from the LCL
+  if (D is TSaveDialog) or (D.FileName = '') or not D.HandleAllocated then
+    Exit;
+  if (D.InitialDir <> '') then
+    W := UTF8Decode(IncludeTrailingPathDelimiter(D.InitialDir) + ExtractFileName(D.FileName))
+  else
+    W := UTF8Decode(D.FileName);
+  QFileDialog_selectFile(QFileDialogH(TQtFileDialog(D.Handle).Widget), @W);
+end;
+{$ENDIF}
+
+procedure ApplyUIDialogs(Root: TComponent);
+{$IFDEF LCLqt6}
+var
+  I: Integer;
+begin
+  if (FileDialogLook = nil) then
+    FileDialogLook := TFileDialogLook.Create;
+  for I := 0 to Root.ComponentCount - 1 do
+    if (Root.Components[I] is TFileDialog) then
+      TFileDialog(Root.Components[I]).OnShow := FileDialogLook.DialogShow;
+end;
+{$ELSE}
+begin
+end;
+{$ENDIF}
 
 procedure ShowMenuDefault(Item: TMenuItem);
 {$IFDEF LCLqt6}

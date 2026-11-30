@@ -148,6 +148,7 @@ begin
     FForms[FormType] := TGUIForms[FormType].Create(TWXGUI);
     // Port: the design font (MS Sans Serif) where the widgetset lacks it (gui/UILook.pas)
     ApplyUIFont(FForms[FormType]);
+    ApplyUIDialogs(FForms[FormType]);
     if (Watcher = nil) then
       Watcher := TFormWatcher.Create(nil);
     FForms[FormType].FreeNotification(Watcher);
