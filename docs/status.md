@@ -223,6 +223,17 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | Phase 4 verifier | run 1 done, backlog in work | `test-results/verifier-p4-1/` |
 | Verifier run 1 backlog: signals, program directory, `--user-data` box, License, test fixes | fixed (2026-11-29), see `docs/decisions.md` | `tray_gui.py` cases `signals`, `ro-dir`, `user-data-fail`, `license` (Qt6; GTK2 passes all four by hand with `--bin`); `gui_session.sh` fails on identical History shots and on a failing exit, `run_reference.sh` leaves nothing owned by root; not run: macOS, native Windows, win64 under Wine |
 
+### Phase 4 verifier run 1 (2026-11-29)
+
+Failed. Evidence of the run: `test-results/verifier-p4-1/` (`COMMANDS.txt`, `hand/orig/`, `hand/port/`).
+
+| Finding | State | Evidence |
+|---|---|---|
+| Native paths reached core (Linux, macOS). The tray's Load Script dialog gave core `/tmp/prog/scripts/x.ts`, where the original gives `C:\TWX27\Scripts\x.ts`: `listActiveScripts`, the Stop Script submenu and error texts showed the full path instead of `x.ts`, a script with "bot" in its name did not load (`Cannot open file "/tmp/prog/scripts/tmp/prog/scripts/mybot.ts"`), and names built from the program directory mixed separators (`/tmp/prog\scripts\gui_window.ts`) | fixed (`fb2ff06`, after `e4ea1b1`) | `TWXFiles.LogicalPath` at the edge: the program directory and every dialog result handed to core (Load Script, Play Capture, export and import `.twx`, Setup's auto-run picker) are logical names, `\tmp\prog\scripts\x.ts` (`docs/decisions.md` 2026-11-29 "Native paths"). Original: `Loading and compiling script: C:\TWX27\Scripts\mybot.ts`, `[mybot.ts]`, `Script run-time error in 'RTERR.TS'` (`hand/orig/t6-list.txt`, `t14-*.txt`, `t16-bot.txt`, `11-crop.png`). Port now: `\tmp\prog\scripts\mybot.ts`, `[mybot.ts]`, `'SCRIPT.TS'`, Stop Script shows `mybot.ts`. Tests: `TestTWXFiles` `TestLogicalPath*`, `TestScriptPaths`; `make -f build-gui.mk test-tray-gui` case `load-script` (fails on `eec0cd9`: `test-results/phase4/tray-gui-before/`) |
+| Load Script dialog on Qt6: file name box empty (original: `script.ts`), filter text with boxes for its parentheses | fixed (`cfdf659`) | the LCL selects an Open dialog's name only when the file exists in the current directory, and replaces the parentheses of a filter text by full-width ones (U+FF08, U+FF09) that the UI fonts lack; `gui/UILook.pas` `ApplyUIDialogs`. Shows `script.ts` and `TW script (*.ts *.cts)` (original: `TW script (*.ts, *.cts)`; Qt writes the pattern list itself). Case `load-script` loads `script.ts` with Enter alone |
+| Tier 2 after the fix | green | `make check` (46 of 46 replay units), then `make check-full JOBS=2` on `b5d6a39`: win64 unit tests under Wine, GUI builds, GUI replays 7 of 7, T4 GUI 10 of 10, tray tests 7 of 7 (worker run, `test-results/phase4/check-full-b5d6a39.log`); a fresh verifier run is still due |
+| Not covered by tests | open | macOS (Cocoa) and GTK2 dialogs (their name box and filter text are untouched), native Windows (code path unchanged: `LogicalPath` returns its argument; win64 unit tests under Wine pass), Play Capture, `.twx` export and import and the auto-run picker through their dialogs (same helper, not driven), tier 3 (not run; `tests/harness/livecmp.py` `PROGDIR` now also knows `\port\prog`) |
+
 ## Fuzzer findings fixed (2026-11-29)
 
 | Item | Result | Evidence |
