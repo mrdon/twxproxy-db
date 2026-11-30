@@ -180,7 +180,9 @@ Backlog (test weaknesses and known gaps; these do not fail the phase):
 - `NUL` as a file name and the `a:` directory side effect are not emulated (`docs/decisions.md`).
 - Fuzz: 14 single scripts differed once and did not reproduce; put down to the original restarting after a hang; two were not individually confirmed.
 - Truncated `.xdb` (run 2 finding 9): undefined in both programs.
-- No automated test for the tray icon image or the GUI trace-note dialog.
+- Tray icon image and GUI trace-note dialog: tested since 2026-11-29 on Qt6 only (`make -f build-gui.mk test-tray-gui`, in `make check-full`); not on win64 under Wine, GTK2 or macOS.
+- With Qt the tray menu never runs `OnPopup` (`FormMain.popupShown`): by code reading, Connect does not change to Disconnect and "Update Now!" never shows there. Not tested, not fixed.
+- `twxpd` does not read `TWXP_USER_DATA` (the GUI does); a package's stock scripts are not copied into the per-user data directory.
 
 Verifier run 3 (2026-11-29, `9a75ee1`): PASS, no port defect and no unmet gate item. Its gate runs: `make check` green; `make verify-headless` 228 of 230 then 230 of 230; `make verify-scripts` 26 of 27, the failed case passing alone. Both failures were traced to the comparison, added to the backlog:
 - The live comparison masks TWGS's "Interval Lag" but not "Event Lag: N ms" (failed `bots:zbot_settle` and `files-log-whole` once).
@@ -211,6 +213,10 @@ Not done: no verifier run, owner sign-off on screenshots pending.
 | macOS (Cocoa) | builds and runs on arm64 and x86_64 | CI run 46254924558 on branch `ci/gui-macos`: replay goldens 7 of 7, settings goldens 9 of 9, scripted session through the real Setup form and the status-item menu, median added latency about 2 ms; screenshots in `test-results/phase4/macos-*` (License window shot missing). Replays were provisioned with `twxpd --create`, not the Setup form |
 | macOS open items | open | font choice (Arial Narrow is the only face with 0 clipped captions), where the `.app` keeps its data, signing and notarisation, no Alt mnemonics on Cocoa |
 | T7 with the GUI | 220 of 220 through the Qt6 GUI under Xvfb, provisioned through the real Setup form | `make verify-gui` (orchestrator run on `4189ae1`; worker runs `test-results/phase4/gui-live-2`, `-3`); `make verify-gui-scripts` trader, explorer and hostile 15 of 15 (worker run `gui-live-scripts-3`); bot, planet and steal scenarios not yet run through the GUI |
+| Tray icon | shown on a fresh program directory, and without `twxp.dll` (the program's own icon, linked on every OS) | `make -f build-gui.mk test-tray-gui` cases `fresh`, `no-dll` (worker run, `test-results/phase4/tray-gui/`); `fresh` fails on the parent of `d89b6e5` (tray slot one flat colour) |
+| Per-user data directory (GUI) | `--user-data` and `TWXP_USER_DATA=1`: data in `$XDG_DATA_HOME/twxproxy`, install directory untouched, `twxp.dll` read from beside the executable | same target, cases `user-data`, `user-env`; Linux only: the macOS path and the Windows refusal are not run |
+| GUI trace-note dialog | tray menu item opens the box; a confirmed note is one `note` record, cancelled and empty ones write nothing | same target, case `trace-note`; it found the item missing on Qt (fixed, `148e421`) |
+| Tier 2 after these changes | green | `make check` (46 of 46 replay units), then `make check-full JOBS=2` (win64 unit tests under Wine, Qt6, GTK2 and win64 GUI builds, GUI replays 7 of 7, T4 GUI 10 of 10, tray tests 5 of 5), worker run on `43855df` |
 | Phase 4 verifier | not started | |
 
 ## Fuzzer findings fixed (2026-11-29)
