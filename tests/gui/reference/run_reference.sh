@@ -13,6 +13,9 @@ slots_hold 1 "gui reference" "$@"      # host-wide limit on heavy containers (te
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 IMAGE="${IMAGE:-twx/twx-original}"
 NAME="twxg-ref-$$"
+# made here, as the calling user: a directory the container's root makes first stays root's and
+# breaks the next test that writes there (test-t4-gui)
+mkdir -p "$REPO/out/gui/reference/full" "$REPO/test-results/phase4/reference/full"
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
 
 docker run --rm --name "$NAME" \
@@ -28,5 +31,5 @@ docker run --rm --name "$NAME" \
       cp /repo/out/gui/reference/*.png /repo/out/gui/reference/manifest.json "$dst/"
       cp /repo/out/gui/reference/full/*.png "$dst/full/"
     fi
-    chown -R 1000:1000 /repo/out/gui /repo/test-results/phase4/reference 2>/dev/null
+    chown -R '"$(id -u):$(id -g)"' /repo/out/gui /repo/test-results/phase4 2>/dev/null
     exit "$rc"'

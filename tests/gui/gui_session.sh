@@ -16,6 +16,7 @@ export DISPLAY=:99 TWXP_FAKE_NOW='2026-03-14 12:00:00' TWXP_TEST_MODE=1 NO_AT_BR
 OUTD=/work/$OUT
 mkdir -p "$OUTD/full" "$OUTD/term"
 P=/tmp/prog
+FAILURES=0
 EXE=./twxp
 if [ "$WS" = win32 ]; then
   P=/wine/drive_c/twxport; EXE="wine ./twxp.exe"; export WINEPREFIX=/wine WINEDEBUG=-all
@@ -116,6 +117,12 @@ client_click() { # client_click WID X Y : click at client coordinates of a windo
 }
 client_click_bottom() { # client_click_bottom WID X DY_FROM_BOTTOM
   eval "$(xdotool getwindowgeometry --shell "$1")"
+  if [ "$WS" != win32 ]; then
+    # xdotool reports a wrong position for windows under openbox (Qt, and GTK2 for this window):
+    # the corner is xwininfo's
+    X=$(xwininfo -id "$1" | sed -n 's/.*Absolute upper-left X: *//p')
+    Y=$(xwininfo -id "$1" | sed -n 's/.*Absolute upper-left Y: *//p')
+  fi
   xdotool mousemove $((X + $2)) $((Y + HEIGHT - $3)) click 1; sleep 0.5
 }
 listening() { python3 - "$1" <<'PY'
@@ -185,7 +192,10 @@ exit_gui() { # exit_gui tray|menu STATUSFILE
   else
     wait $GUI_PID; rc=$?; log "exited rc=$rc"; echo "$rc" >"$OUTD/exit-status-$2"
   fi
-  [ -e "$P/twxp-console.log" ] && cp "$P/twxp-console.log" "$OUTD/twxp-console-$2.log"
+  # (an `[ -e ] && cp` as the last command made the function, and the whole script, exit 1
+  # whenever there was no console log: every non-Windows run)
+  if [ -e "$P/twxp-console.log" ]; then cp "$P/twxp-console.log" "$OUTD/twxp-console-$2.log"; fi
+  return 0
 }
 exit_gui "$EXIT" phase1
 cp "$P/TWX2401.dat" "$OUTD/TWX2401.dat" 2>/dev/null || log "no TWX2401.dat written"
@@ -223,6 +233,13 @@ if hw=$(wait_win History 10); then
   client_click_bottom "$hw" 140 16; winshot history-fighters History
   client_click_bottom "$hw" 230 16; winshot history-computer History
   client_click_bottom "$hw" 30 16
+  # the three views must be three different pictures (a click that missed its tab shows the same one)
+  for pair in "history-messages history-fighters" "history-messages history-computer" "history-fighters history-computer"; do
+    set -- $pair
+    if [ -e "$OUTD/$1.png" ] && cmp -s "$OUTD/$1.png" "$OUTD/$2.png"; then
+      log "FAILED: $1 and $2 are the same picture: a History tab click missed"; FAILURES=$((FAILURES + 1))
+    fi
+  done
   activate "$hw"; base; key alt+v; menushot history-menu-view; key Escape
   activate "$hw"; key alt+c       # &Close
   wait_win History 1 >/dev/null && { log "History still open, Alt+F4"; key alt+F4; }
@@ -268,3 +285,4 @@ if aw=$(wait_win About 10); then
 fi
 wait $TERM_PID
 exit_gui tray phase2
+[ "$FAILURES" = 0 ] || exit 1
