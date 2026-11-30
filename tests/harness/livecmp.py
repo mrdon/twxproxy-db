@@ -32,6 +32,7 @@ NORMS = {
     'VISITCOUNT': 'sector counts in the data-menu total depend on how many sectors the random start walk visited (checked against the run\'s own visit count instead)',
     'READ_BOUNDARY': 'text that moved across a step boundary (the terminal read ends at the expected prompt, later bytes land in the next step): tolerated only when the merged text of the neighbouring steps is identical',
     'LAG': 'the game prints its own timing statistics (interval lag) on every login',
+    'EVENT_LAG': 'the game server prints "Event Lag: N ms", a timing it measures itself (0 vs 1 ms between two runs, like the interval lag); N is replaced by <N>',
     'TIP': 'the game rotates a promotional paragraph (EIS website / classictw forum) shown at login',
     'INTRO': 'the TWGS intro animation after "Use ANSI graphics?" is cursor-drawn and timing dependent',
     'RELOGIN': 'after a bot logs the player out, the existing player re-enters at a (random) sector: replaced by <RELOGIN> in bot steps; in xdb-visit-dependent-common-sectors the planets of a side\'s re-login sector (the new character\'s home planet) are not compared across sides (checked per side in xdb-own-server)',
@@ -113,6 +114,8 @@ def norm_common(t: str) -> str:
     hit('TURNS', n)
     t, n = re.subn(r'((?:Average|Maximum) Interval Lag:\s+)\d+ ms \(\d+%\)', r'\1<N> ms (<P>%)', t)
     hit('LAG', n)
+    t, n = re.subn(r'(Event Lag:\s+)\d+( ms)', r'\1<N>\2', t)
+    hit('EVENT_LAG', n)
     t, n = re.subn(r'(This copy of TW2002 is Registered to [^\n]*\n)(?:.*?\n)*?(\[Pause\])', r'\1<TIP>\n\2', t)
     hit('TIP', n)
     t, n = re.subn(r'(Use ANSI graphics\? Yes\n)(?:.*?\n)*?(\[Pause\])', r'\1<INTRO>\n\2', t)
