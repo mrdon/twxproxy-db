@@ -5,7 +5,7 @@
 | 0 Environment, oracle, TWGS | done (gate + verifier) | `make up && make test-oracle` | 2026-11-28 run 3: PASS on a clean clone of `5027c4e` (`test-results/verify-phase0c-20261128-183425/`) | plan bullets not met as written: no Pack1 script in the oracle test, `.TWX` export not automated (see below) |
 | 1 Core under FPC | done (gate + verifier) | T1 100%, T2/T4 pass, 3 OSes | 2026-11-28 run 2: gate met on `87192d5` (`test-results/verify-phase1b-20261128-220720/`) | 2026-11-29: a regression on Windows and macOS from overnight core changes (CI run 46244018023) was fixed; CI run 46249726612 on `e7e7b54` is green on all five jobs |
 | 2 Event loop + networking | done (gate + verifier) | T3, T5, T6 (`make test-replay-port`) | 2026-11-28 run 1: gate met on a clean clone of `5744d0c` (`test-results/verify-phase2-20261128-195246/`) | port mishandles server data split into small TCP segments; coverage gaps (see below) |
-| 3 Headless twxpd | in progress | T7 vs TWGS (`make verify-headless`) | 2026-11-29 run 2: FAILED on `1e0aa8b`; run 3 pending | run 2 findings fixed or decided (see "Since verifier run 2"); automated gates: 230 of 230 headless, 230 of 230 GUI, 27 script cases |
+| 3 Headless twxpd | done (gate + verifier) | T7 vs TWGS (`make verify-headless`) | 2026-11-29 run 3: PASS on a clean clone of `9a75ee1` (`test-results/verifier-3/`, `COMMANDS.txt`) | backlog below; not checked: native Windows/macOS live sessions, `.TWX` export/import, `.cap` recording, soak |
 | 4 Lazarus GUI | in progress | T1-T7 + T8 screenshots | - | first Linux (Qt6, GTK2) and win64 builds run; see Phase 4 evidence |
 | 5 Packaging | not started | fresh installs, soak | - | - |
 
@@ -181,6 +181,15 @@ Backlog (test weaknesses and known gaps; these do not fail the phase):
 - Fuzz: 14 single scripts differed once and did not reproduce; put down to the original restarting after a hang; two were not individually confirmed.
 - Truncated `.xdb` (run 2 finding 9): undefined in both programs.
 - No automated test for the tray icon image or the GUI trace-note dialog.
+
+Verifier run 3 (2026-11-29, `9a75ee1`): PASS, no port defect and no unmet gate item. Its gate runs: `make check` green; `make verify-headless` 228 of 230 then 230 of 230; `make verify-scripts` 26 of 27, the failed case passing alone. Both failures were traced to the comparison, added to the backlog:
+- The live comparison masks TWGS's "Interval Lag" but not "Event Lag: N ms" (failed `bots:zbot_settle` and `files-log-whole` once).
+- The script sync cut breaks when one server packet holds both shared and diverging text (`trader/2_WorldTrade`, tap seq 94); `LATE_PROMPT_SPLIT` does not cover it.
+- `verify_headless.sh` mishandles an absolute `LIVE_RESULTS` path.
+- Headless `$ D T` "Memory heap status" shows 0 where the original shows real numbers (menu only).
+- SIGUSR1, SIGUSR2 and SIGALRM end `twxpd` without saving.
+- A corrupt `.xdb` at start says nothing on stderr (as the original; a daemon user gets no hint).
+- One unexplained, unreproduced difference: a deaf terminal running `pro_ZTM4` once got a `Script> ` prompt from the port only (`test-results/verifier-3/hand-live/`).
 
 ## Phase 4 evidence (2026-11-28)
 
