@@ -92,7 +92,12 @@ def A(rx, reply, times=1, note=''):
 ZTM_END = rb'Kill script with kill prowarpspec on SS'
 
 
-@case('explorer', 'pro_ZTM4', mode='exact', db_exact=True, timeout=1800, cut=(ZTM_END.decode(), 1),
+CLOCK_VARS = [('CLOCK_VAR', r'(?m)^("\$(?:TIMECHECKHOUR|TIMECHECKMINS)" = ")\d+"', r'\1<CLOCK>"'),
+              ('CLOCK_VAR', r'(<<<=\[)\d\d:\d\d(\]=>>>)', r'\1<CLOCK>\2'),
+              ('CLOCK_VAR', r'(?m)^("\$STTIME" = "Start time:\s+)[\d:]+"', r'\1<CLOCK>"')]
+
+
+@case('explorer', 'pro_ZTM4', mode='exact', db_exact=True, timeout=1800, norms=CLOCK_VARS, cut=(ZTM_END.decode(), 1),
       title='pro_ZTM4 with its defaults (the 10 second timeout) to completion on the 1000-sector universe')
 def explorer_ztm4(x: Ctx):
     x.login()
@@ -386,6 +391,7 @@ ZMOTTO = [('RANDOM_BOT_CODE', r'\d{3,}(?=\[Z\])|(?<=\[Z\])\d{3,}|(?<=\[Z\]RESETA
 ZMOTTO.append(('CLOCK_HHMM', r'(<DATE>\s+)\d{1,2}:\d{2}\b', r'\1<HHMM>'))
 # the occasional universal announcement of the motto (keys "c a <motto>\r y q", see ONE_SIDED_DOC) is removed from the key stream
 ZMOTTO.append(('RANDOM_MOTTO_ANNOUNCE', r'c a <MOTTO>\r y q', ''))
+ZMOTTO += CLOCK_VARS
 ZMOTTO.append(('RANDOM_BOT_VARS', r'(?m)^("\$(?:RND|Z_CODE)" = ")\d+"', r'\1#"'))
 
 ZESC = [('LONE_ESC_POS', r'([^\x1b\r])\x1b([^\x1b\r]*\r)', r'\1\2<ESC1>')]

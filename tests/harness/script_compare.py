@@ -41,6 +41,8 @@ SNORMS = {
     'RANDOM_BOT_CODE': 'Zedbot picks a random numeric authentication code per start (it appears in its trigger texts, e.g. 847073[Z]ATTENTION[Z]847073): digits next to [Z] replaced by #',
     'RANDOM_MOTTO': 'Zedbot announces a random motto from its list: replaced by <MOTTO>',
     'CLOCK_HHMM': 'Zedbot writes the wall-clock minute after the date into its log lines and variables ("<DATE>  13:31"): replaced by <HHMM>',
+    'CLOCK_VAR': 'script variables that hold a wall-clock value the script read when it started or checked (Zedbot $TIMECHECKHOUR/$TIMECHECKMINS and the [hh:mm] of $TIMECHECKDD, pro_ZTM4 $STTIME "Start time: h:mm:ss"): the two sides run at different moments, so the values are replaced by <CLOCK>',
+    'CONSISTENCY_BOTH_SENT': 'check consistency: a number that both proxies sent as a reply is not reported as one-sided when only one side\'s own game server showed it elsewhere in the session (key digits run together such as "st3" + "49" = 349); counted',
     'RANDOM_BOT_VARS': 'Zedbot keeps random numbers in the variables $RND and $Z_CODE (its authentication code): their values in a variable dump are replaced by #',
     'ROAM_ABSTRACT': 'roaming scripts (random next sector): sector/port/planet descriptions, port tables and density rows are replaced by fixed tokens before the shape is taken',
     'RARE_SHAPES': 'roaming/random scripts take random branches: a line shape or key token seen in BOTH runs but fewer than 3 times in each is not compared by count; one that recurs (>= 3) in one run must occur at least once in the other; one seen in ONE run only must be a named random event of the case (case.one_sided, counted by name); the order of a random walk is not compared',
@@ -476,18 +478,46 @@ _ROAM = [(re.compile(r'^Sector\s*:.*'), 'Sector : <D>'), (re.compile(r'^Ports\s*
          (re.compile(r'^Command \[TL=[^\]]*\]:\[#\] \(\?=Help\)\? : .+'), 'Command prompt + typed'), (re.compile(r'^Docking Log.*|^-=-=-.*|.* just left\.$|.* docked .* ago\.$|^No current ship docking log on file\.|^For finding this unused port.*'), 'Docking log')]
 
 
+SNORMS['DENSITY_ROW_SPLIT'] = ('a density-scan row is cut by the game server\'s 1024-byte packets right after the density value ("Sector 840 ==> 0" | "  Warps : 1 NavHaz ..."); '
+                               'when a script menu is open the proxy prints its own "Script> " prompt between the pieces, so the rest of the row stands on a line of its own '
+                               'in the terminal text. That line ("Warps : N NavHaz ...") is dropped from the line shapes ONLY as often as the side\'s OWN recording tap shows a '
+                               'packet that ends right after a density value and is followed by a packet starting with "Warps" (a budget); the server\'s packetisation, not the '
+                               'proxy\'s; counted per side (DENSITY_ROW_SPLIT@oracle, DENSITY_ROW_SPLIT@port). Seen in planet-builder/2_MassUpgrade with the GUI (4 such packets on the port, 2 on the oracle)')
+SNORMS['DENSITY_ROW_SPLIT@oracle'] = 'DENSITY_ROW_SPLIT drops on the oracle side'
+SNORMS['DENSITY_ROW_SPLIT@port'] = 'DENSITY_ROW_SPLIT drops on the port side'
+
+
+def density_row_splits(sd: Side) -> int:
+    """Server packets of the side's tap that end right after the density value of a density row and are followed by a
+    packet that starts with the rest of the row (DENSITY_ROW_SPLIT evidence)."""
+    ev = _s2p_events(sd.dir)
+    ansi = re.compile(rb'\x1b\[[0-9;]*[A-Za-z]')
+    n = 0
+    for i in range(len(ev) - 1):
+        if re.search(rb'==>\s+\d+\s*$', ansi.sub(b'', ev[i])) and re.match(rb'\s*Warps\b', ansi.sub(b'', ev[i + 1])):
+            n += 1
+    return n
+
+
 def shape_tokens(t: str, roam=False, side: Side | None = None) -> list[str]:
     """Structural view of a text: lines with digits -> #, runs of blanks collapsed, repeats collapsed (RANDOM_GAME).
     `side`: the side the text is from (SCRIPT_ECHO_SPLIT evidence)."""
     lines = []
     after_offer = False
     in_aliens = False
+    split_budget = density_row_splits(side) if side is not None else 0
     for ln in case_norm(C.normalise(wire_repairs(t, side))).split('\n'):
         raw_ln = ln
         ln = re.sub(r'\d+(?:,\d{3})*', '#', ln.strip())
         ln = re.sub(r'\s+', ' ', ln)
         if not ln:
             in_aliens = False
+            continue
+        if split_budget and re.match(r'Warps : \d+\s+NavHaz', raw_ln.strip()) and not raw_ln.strip().startswith('Sector'):
+            # the rest of a density row whose first piece ended a server packet right after the density value
+            split_budget -= 1
+            shit('DENSITY_ROW_SPLIT')
+            shit('DENSITY_ROW_SPLIT@' + side.name)
             continue
         if roam and re.match(r'Aliens\s*:', raw_ln):
             # the sector display's alien list (names, fighters, ship types are generated per game and sit in fixed sectors; the walks visit others)
@@ -857,7 +887,7 @@ def _nums(txt: str) -> set:
     return {m.replace(',', '').lstrip('0') or '0' for m in _NUM.findall(txt)}
 
 
-def unseen_numbers(sd: Side, cut) -> set:
+def unseen_numbers(sd: Side, cut, sent_out: set | None = None) -> set:
     """Numbers the proxy sent as a reply (a number ending in CR or '.') in the compared window that its own game
     server never showed in the session and the harness never typed: values a script computed or holds as constants."""
     seen = set()
@@ -867,14 +897,24 @@ def unseen_numbers(sd: Side, cut) -> set:
     for ev in sd.upstream():
         seen |= _nums(_STRIP_S.sub(b'', b''.join(d for dr, d in ev if dr == 's2p')).decode('latin-1'))
     keys, _ = upstream_p2s(sd.upstream(), cut)
-    return {n.decode().lstrip('0') or '0' for n in re.findall(rb'(\d+)[\r.]', _IAC_B.sub(b'', keys))} - seen
+    sent = {n.decode().lstrip('0') or '0' for n in re.findall(rb'(\d+)[\r.]', _IAC_B.sub(b'', keys))}
+    if sent_out is not None:
+        sent_out |= sent
+    return sent - seen
 
 
 def check_consistency(case, o: Side, p: Side):
     """Per side: every number a proxy sends as a reply in the compared window is either shown by ITS OWN game server
     (a sector of a warp list, a quantity offered, ...) or typed by the harness; the numbers that are neither (script
     constants and computed values) must be the same set on both sides."""
-    a, b = unseen_numbers(o, case.cut), unseen_numbers(p, case.cut)
+    so, sp = set(), set()
+    a, b = unseen_numbers(o, case.cut, so), unseen_numbers(p, case.cut, sp)
+    # a number BOTH proxies sent is not a difference even when only one game server happened to show it elsewhere in
+    # the session (key digits run together, "st3" + a computed "49" read as 349, next to a sector 349 in the oracle's
+    # server text: evil-sst/2_WorldSSM); the keys themselves are compared byte for byte by `sync`
+    both = so & sp
+    shit('CONSISTENCY_BOTH_SENT', len((a ^ b) & both))
+    a, b = a - both, b - both
     if a != b:
         raise Diff('numbers sent to the game that the side\'s own server had not shown (nor the harness typed) differ:\n  oracle only: %s\n  port only:   %s' % (
             sorted(a - b, key=lambda x: (len(x), x))[:20], sorted(b - a, key=lambda x: (len(x), x))[:20]))
