@@ -165,13 +165,13 @@ from tnclient import to_text  # noqa: E402
 # ---- named random events whose shapes may occur in ONE run only (roam mode; script_compare.roam_equal) ----------------
 ONE_SIDED_DOC = {
     'BUSTS_FILE': '2_WorldSSM writes test_busts.txt when a steal is busted (random, after the cut): the file exists on one side only when only that side\'s terminal shows "Suddenly you\'re Busted!"',
-    'ROAM_SECTOR_FEATURES': 'a random walk visits different sectors: the optional "Planets :" and "Beacon :" lines of a sector display exist only where the walk went',
+    'ROAM_SECTOR_FEATURES': 'a random walk visits different sectors: the optional "Planets :", "Beacon :" and "Aliens :" (with its continuation lines, abstracted by ROAM_ALIENS) lines of a sector display exist only where the walk went',
     'ROAM_PORT_SELL': '1_Trade trades at the ports its random walk reaches: the sell dialog ("We are buying up to", "We\'ll buy them for", "How many holds ... sell") appears only when the walk reached a port that buys what is in the holds',
     'ROAM_TRADE_BONUS': 'the game server pays an experience bonus at random after a haggled deal ("For your good trading you receive # experience point(s)."): server data (it is in the upstream tap, not proxy output) that shows up in one run only, seen on either proxy',
     'RANDOM_MOTTO_ANNOUNCE': 'Zedbot now and then (at random, seen on either proxy) announces its motto universally (Computer A; it does so exactly when its own getRnd draw $RND, 1 to 10, is 3: 3 of 3 runs with the announcement, none of 80 without): the announcement dialog, its keys and its log line exist in that run only',
     'STATUS_TURNS': 'the game server once reported "Turns 250" instead of "Turns 0" in the quick-stats block on one side (server data; the keys before it were identical): the block wraps differently, so its lines have other shapes',
 }
-ROAM_FEATURES = [('ROAM_SECTOR_FEATURES', 'terminal', r'^(Planets : <P>|Beacon : <B>)$')]
+ROAM_FEATURES = [('ROAM_SECTOR_FEATURES', 'terminal', r'^(Planets : <P>|Beacon : <B>|Aliens : <A>|<ALIEN_ROW>)$')]
 ROAM_BONUS = [('ROAM_TRADE_BONUS', 'terminal', r'^For your good trading you receive # experience point\(s\)\.$')]
 ZANNOUNCE = [('RANDOM_MOTTO_ANNOUNCE', 'terminal', r'^(<MOTTO>|Computer command \[TL=#:#:#\]:\[#\] \(\?=Help\)\? A|Enter your general announcement now \[# chars\]|Is this what you want to send universally\? Yes|─+C)$'),
              ('RANDOM_MOTTO_ANNOUNCE', 'file', r'^<DATE> <HHMM> - Z-Bot: ANNOUNCED - <MOTTO>$')]
@@ -233,7 +233,7 @@ def trader_portfast(x: Ctx):
 
 
 @case('trader', '1_Trade', mode='structural', roam=True,
-      totals=dict(keys=0.40, term=0.30, anchors=['<scan+move>\r']),   # trades depend on the ports the random walk finds (pt/CR tokens 101 vs 71, text 0.85-1.09 in honest runs); the 25 moves are fixed by the cut
+      totals=dict(keys=0.40, term=0.30, cls=0.10, anchors=['<scan+move>\r'], per_unit=('pt\r', ['\r'])),   # trades depend on the ports the random walk finds (4-13 'pt' in 24 moves, text 0.85-1.09 in honest runs; a total key count differed 89/53, 59/101, 83/107 between honest runs); the 25 moves are fixed by the cut, keys per trade are not random (5 CRs per 'pt' in all six recorded runs)
       sync_random=('SCRIPT_RANDOM_WARP',), one_sided=ROAM_FEATURES + ROAM_BONUS + [('ROAM_PORT_SELL', 'terminal', r"^(How many holds <P> sell|We are buying up to #\. You have # in your holds\.|We'll buy them for # credits\.)$")], timeout=900, cut=(MOVE, 25), title='Pack1 1_Trade: its first 25 moves')
 def trader_1trade(x: Ctx):
     x.login()

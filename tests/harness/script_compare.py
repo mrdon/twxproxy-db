@@ -59,6 +59,8 @@ SNORMS = {
     'RANDOM_GAME': 'structural mode: numbers are replaced by # and repeated tokens collapsed; only the order of first appearance is compared',
     'CUT': 'both runs are cut at the Nth match of the case\'s marker in the game\'s output: a stop request arrives at different points of each proxy\'s in-flight commands',
 }
+SNORMS['TRADES_AT_RANDOM'] = 'random-walk trading (1_Trade): how many ports the walk meets, and so how many trades it starts, is chance (4-13 in 24 moves in the recorded runs); the total key count is replaced by keys per trade and per-class counts (case.totals per_unit)'
+SNORMS['ROAM_ALIENS'] = 'roam mode: the alien list of a sector display ("Aliens : NAME, w/ N ftrs," and its continuation lines up to the blank line) is abstracted to "Aliens : <A>" / <ALIEN_ROW>; the aliens (names, ships) are fixed per sector in the game and the two random walks visit different sectors'
 SNORMS['HAGGLE_REPLY'] = 'structural mode: the port\'s one-line answer after "Your offer [#] ?" (accepts, counter-offers, scolding: picked at random by the game) is replaced by <PORT_REPLY>'
 SNORMS['LONE_ESC_POS'] = ('a lone ESC byte sent upstream between two paced keys (Zedbot pages through the game\'s ship list one key per ~150 ms; one extra ESC arrives on its own clock, '
                           'about 2-2.6 s after the preceding ESC burst) lands after a different key on each run: it is moved to the end of its CR-terminated chunk as <ESC1>, so the count per chunk is still compared, the position inside the chunk is not')
@@ -110,6 +112,7 @@ class Side:
         self.by_name = {s['name']: s for s in self.steps}
         t = d / 'terminal.transcript.txt'
         self.transcript = t.read_text(encoding='utf-8', errors='replace') if t.exists() else ''
+        self.transcript = late_prompt(self.transcript, self)
         self.session_log = (d / 'session.log').read_text(errors='replace') if (d / 'session.log').exists() else ''
         r = d / 'terminal.recv.raw'
         self.terminal_raw = r.read_bytes() if r.exists() else None
@@ -289,6 +292,158 @@ def echo_split(t: str, sd: Side | None) -> str:
     return t
 
 
+SNORMS['LATE_PROMPT_SPLIT'] = ('the game\'s last line before a prompt reaches the proxy in separate packets ("...1000\\r" | "\\n" | "Clear Avoids? ", or "...\\r\\n" | '
+                               '"Clear Avoids? "), and the proxy\'s own "Script terminated: ..." message, triggered by that line, lands between the line and the prompt '
+                               '("line, Script terminated, prompt") instead of behind the prompt ("line, prompt, Script terminated") as when the same bytes arrive in one packet '
+                               '(seen in explorer/1_ZTM: the oracle\'s TWGS sent 3 packets, the port\'s one). It is moved behind the prompt ONLY on the side whose own '
+                               'recording tap shows that very prompt as the start of a packet that follows a packet ending in CR (LF) (a budget per prompt text and '
+                               'shape); server packetisation, not proxy behaviour; counted per side (LATE_PROMPT_SPLIT@oracle, LATE_PROMPT_SPLIT@port)')
+SNORMS['LATE_PROMPT_SPLIT@oracle'] = 'LATE_PROMPT_SPLIT moves on the oracle side'
+SNORMS['LATE_PROMPT_SPLIT@port'] = 'LATE_PROMPT_SPLIT moves on the port side'
+SNORMS['ANSI_SPLIT'] = ('the game sends an ANSI sequence (ESC [ 0;33 m) in two packets and the proxy prints its own output (a "Script> " menu prompt, its redraw of the '
+                        'partial line) between the pieces, so the terminal text holds the dangling start of the sequence at a line end and its rest at the start of a '
+                        'later line (seen in planet-builder/2_MassUpgrade: ~10% of the game\'s packets end inside a sequence on BOTH sides, so which line it breaks '
+                        'differs per run). Repaired ONLY for sequences that this side\'s own recording tap shows split at exactly that point: the start is removed '
+                        'from the line end, the rest from the line start (ANSI_SPLIT), the proxy lines between move behind the completed line when it was a '
+                        'prompt line (a budget per sequence), and a redraw of the same partial line between only proxy-owned lines is dropped (ANSI_SPLIT_REDRAW); '
+                        'counted per side (ANSI_SPLIT@oracle, ANSI_SPLIT@port)')
+SNORMS['ANSI_SPLIT@oracle'] = 'ANSI_SPLIT repairs on the oracle side'
+SNORMS['ANSI_SPLIT@port'] = 'ANSI_SPLIT repairs on the port side'
+SNORMS['ANSI_SPLIT_REDRAW'] = 'a redraw of an ANSI_SPLIT partial line dropped (see ANSI_SPLIT)'
+
+
+def _s2p_events(d: Path) -> list:
+    """The bytes of the server's packets (tap events s2p) of a side, all connections in order."""
+    out = []
+    for f in sorted(d.glob('upstream-*.srv.jsonl')):
+        with open(f) as fh:
+            fh.readline()
+            for ln in fh:
+                o = json.loads(ln)
+                if o.get('dir') == 's2p' and o.get('hex'):
+                    out.append(bytes.fromhex(o['hex']))
+    return out
+
+
+def late_prompt(t: str, sd: 'Side') -> str:
+    """LATE_PROMPT_SPLIT (see SNORMS)."""
+    ev = _s2p_events(sd.dir)
+    budget: dict = {}
+    for i in range(len(ev) - 1):
+        a = ev[i]
+        if a.endswith(b'\r\n'):
+            j, nl = i + 1, False
+        elif a.endswith(b'\r') and i + 2 < len(ev) and ev[i + 1] == b'\n':
+            j, nl = i + 2, True
+        else:
+            continue
+        m = re.match(rb'[^\r\n\x1b\x00]{2,80}', ev[j])
+        if m and m.group(0).endswith(b' ') and re.search(rb'[A-Za-z]', m.group(0)):
+            k = (m.group(0).decode('cp437'), nl)
+            budget[k] = budget.get(k, 0) + 1
+    for (pr, nl), n in budget.items():
+        rx = re.compile(r'(?<=\n)(\nScript terminated: [^\n]*\n\n)' + (r'\n' if nl else '') + re.escape(pr))
+
+        def rep(m, pr=pr):
+            nonlocal n
+            if n <= 0:
+                return m.group(0)
+            n -= 1
+            shit('LATE_PROMPT_SPLIT')
+            shit('LATE_PROMPT_SPLIT@' + sd.name)
+            return pr + m.group(1)
+        t = rx.sub(rep, t)
+    return t
+
+
+_ESC_FRAG = re.compile(rb'\x1b(?:\[[0-9;?]*)?$')
+_ESC_REST = re.compile(rb'[0-9;?]*[A-Za-z]')
+_PROXY_LINE = r'(?:(?:Script|Main)> ?|Stopping all non-system scripts)?'
+
+
+def ansi_splits(sd: 'Side') -> dict:
+    """{(start, rest): n}: ANSI sequences this side's server sent split in two packets, as text (ESC included in start)."""
+    if getattr(sd, '_ansi', None) is None:
+        ev = _s2p_events(sd.dir)
+        out: dict = {}
+        for a, b in zip(ev, ev[1:]):
+            f = _ESC_FRAG.search(a)
+            r = _ESC_REST.match(b)
+            if f and r:
+                k = (f.group(0).decode('latin-1'), r.group(0).decode('latin-1'))
+                out[k] = out.get(k, 0) + 1
+        sd._ansi = out
+    return sd._ansi
+
+
+def ansi_split(t: str, sd: 'Side | None') -> str:
+    """ANSI_SPLIT / ANSI_SPLIT_REDRAW (see SNORMS)."""
+    if sd is None or '\x1b' not in t:
+        return t
+    budget = dict(ansi_splits(sd))
+    if not budget:
+        return t
+    frags = {k[0] for k in budget}
+    rests: dict = {}
+    for f, r in budget:
+        rests.setdefault(f, []).append(r)
+
+    def hit():
+        shit('ANSI_SPLIT')
+        shit('ANSI_SPLIT@' + sd.name)
+    # 1. start at a line end, proxy-owned lines, rest at the start of a line followed by the rest of that line:
+    #    join (the proxy lines move behind the completed line)
+    for f in sorted(frags, key=len, reverse=True):
+        for r in rests[f]:
+            rx = re.compile(re.escape(f) + r'\n((?:' + _PROXY_LINE + r'\n)*?)' + re.escape(r) + r'([^\n]*)\n')
+
+            def rep(m, f=f, r=r):
+                if budget.get((f, r), 0) <= 0:
+                    return m.group(0)
+                budget[(f, r)] -= 1
+                hit()
+                return m.group(2) + '\n' + m.group(1)
+            t = rx.sub(rep, t)
+    # 2. dangling starts left (the rest comes much later): remove them; the same partial line redrawn between only
+    #    proxy-owned lines is dropped
+    lines = t.split('\n')
+    out, last, since_ok = [], None, False
+    drop = {}
+    for ln in lines:
+        m = re.fullmatch(r'(.*?)(' + '|'.join(re.escape(f) for f in sorted(frags, key=len, reverse=True)) + r')', ln, re.S)
+        if m:
+            if last is not None and since_ok and m.group(1) == last:
+                shit('ANSI_SPLIT_REDRAW')
+                continue
+            last, since_ok = m.group(1), True
+            hit()
+            drop[m.group(2)] = drop.get(m.group(2), 0) + 1
+            out.append(m.group(1))
+            continue
+        if not re.fullmatch(_PROXY_LINE, ln):
+            last, since_ok = None, False
+        out.append(ln)
+    t = '\n'.join(out)
+    # 3. the rest of a removed start at a line start: remove it (once per recorded split)
+    for f in drop:
+        for r in rests[f]:
+            rx = re.compile(r'(?m)^' + re.escape(r))
+
+            def rep3(m, f=f, r=r):
+                if budget.get((f, r), 0) <= 0:
+                    return m.group(0)
+                budget[(f, r)] -= 1
+                hit()
+                return ''
+            t = rx.sub(rep3, t)
+    return t
+
+
+def wire_repairs(t: str, sd: 'Side | None') -> str:
+    """The server-packetisation repairs of a side's terminal text: ANSI_SPLIT, then SCRIPT_ECHO_SPLIT."""
+    return echo_split(ansi_split(t, sd), sd)
+
+
 def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False) -> str:
     """Exact-mode normalisation. MENU_REDRAW evidence: `raw` (the bytes `t` was made from, e.g. a step's raw) or, for
     a text that starts at the side's post-login position (post_login=True), the side's whole terminal raw stream."""
@@ -300,7 +455,7 @@ def norm(t: str, side: Side, raw: bytes | None = None, post_login: bool = False)
     else:
         C.redraw_context(None)
     try:
-        return case_norm(C.normalise(echo_split(t, side)))
+        return case_norm(C.normalise(wire_repairs(t, side)))
     finally:
         C.redraw_context(None)
 
@@ -326,10 +481,23 @@ def shape_tokens(t: str, roam=False, side: Side | None = None) -> list[str]:
     `side`: the side the text is from (SCRIPT_ECHO_SPLIT evidence)."""
     lines = []
     after_offer = False
-    for ln in case_norm(C.normalise(echo_split(t, side))).split('\n'):
+    in_aliens = False
+    for ln in case_norm(C.normalise(wire_repairs(t, side))).split('\n'):
+        raw_ln = ln
         ln = re.sub(r'\d+(?:,\d{3})*', '#', ln.strip())
         ln = re.sub(r'\s+', ' ', ln)
         if not ln:
+            in_aliens = False
+            continue
+        if roam and re.match(r'Aliens\s*:', raw_ln):
+            # the sector display's alien list (names, fighters, ship types are generated per game and sit in fixed sectors; the walks visit others)
+            in_aliens = True
+            shit('ROAM_ALIENS')
+            lines.append('Aliens : <A>')
+            continue
+        if roam and in_aliens:
+            shit('ROAM_ALIENS')
+            lines.append('<ALIEN_ROW>')
             continue
         if roam and re.search(r'\(the Ferrengi\)', ln):
             shit('FERRENGI')
@@ -621,10 +789,33 @@ def check_totals(case, o: Side, p: Side):
     (a, _), (b, _) = upstream_p2s(uo, case.cut), upstream_p2s(up, case.cut)
     ka, kb = key_tokens(a, case.roam), key_tokens(b, case.roam)
     info['key_tokens'] = (len(ka), len(kb))
-    if not _ratio_ok(len(ka), len(kb), tot['keys'], tot['slack']):
+    ca, cb = Counter(ka), Counter(kb)
+    unit = tot.get('per_unit')
+    if unit:
+        # a random walk: how many ports it meets (and so how many trades it starts, the `unit` token) is chance, and almost every key
+        # of a trade is a CR for its prompts, so the total count says nothing about the port. Instead the keys per unit are compared
+        # (the `per_unit` classes: e.g. 5.0 CRs per trade on both sides in every recorded run), every other class by count, and
+        # each side must have started at least one unit. The unit counts themselves are not compared (TRADES_AT_RANDOM)
+        shit('TRADES_AT_RANDOM')
+        ut, per = unit[0], list(unit[1])
+        if ca[ut] < 1 or cb[ut] < 1:
+            msgs.append('no %r sent in the compared window: oracle %d, port %d' % (ut, ca[ut], cb[ut]))
+        else:
+            for k in per:
+                ra, rb = ca[k] / ca[ut], cb[k] / cb[ut]
+                if abs(ra - rb) > max(0.5, tot['cls'] * max(ra, rb)):
+                    msgs.append('key token %r per %r: oracle %d/%d = %.2f, port %d/%d = %.2f (tolerance %.0f%%, at least 0.5)' % (
+                        k, ut, ca[k], ca[ut], ra, cb[k], cb[ut], rb, 100 * tot['cls']))
+        rest = [k for k in set(ca) | set(cb) if k != ut and k not in per]
+        oa, ob = sum(ca[k] for k in rest if k not in tot.get('anchors', ())), sum(cb[k] for k in rest if k not in tot.get('anchors', ()))
+        info['other_key_tokens'] = (oa, ob)
+        if not _ratio_ok(oa, ob, tot['cls'], tot['slack']):
+            msgs.append('key tokens other than the per-%r classes, the %r anchors and %r: oracle %d, port %d (tolerance %.0f%%, at least %d)' % (
+                ut, ut, ut, oa, ob, 100 * tot['cls'], tot['slack']))
+        info['units'] = (ca[ut], cb[ut])
+    elif not _ratio_ok(len(ka), len(kb), tot['keys'], tot['slack']):
         msgs.append('key tokens sent to the game in the compared window: oracle %d, port %d (tolerance %.0f%%, at least %d)' % (
             len(ka), len(kb), 100 * tot['keys'], tot['slack']))
-    ca, cb = Counter(ka), Counter(kb)
     classes = set(tot.get('anchors', ())) if case.roam else set(ca) | set(cb)
     for k in sorted(classes):
         if not _ratio_ok(ca[k], cb[k], tot['cls'], tot['slack']):
