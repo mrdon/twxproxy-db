@@ -42,6 +42,10 @@ menu's Exit. Nothing is compared with the original here: these are the port's ow
               and (not on Windows) points to --user-data, the same line on stderr, exit status 2.
   user-data-fail  --user-data with an unwritable data home: the same box and line, exit status 2.
 
+  license     Help > About > License opens the text scrolled to its end, as the original does
+              (tests/gui/reference): the last text line ("END OF TERMS AND CONDITIONS") is in view
+              with black below it, not the top of the text running to the bottom edge.
+
 Screenshots of every step are kept in the output directory. --bin with the GTK2 build runs the
 cases that do not depend on Qt's window geometry (menu-state, trace-note).
 """
@@ -262,6 +266,50 @@ def case_signals(out, name):
         r[sig + '_rc'] = rc
         r[sig + '_saved'] = (prog / 'TWX2401.dat').is_file() and (prog / 'twxp.cfg').is_file()
         ok = ok and r[sig + '_ignored_ok'] and rc == 0 and r[sig + '_saved']
+    return ok, r
+
+
+def case_license(out, name):
+    r = {}
+    prog = fresh_dir(Path('/tmp/prog'))
+    (prog / 'data').mkdir()
+    p = start(out, name, prog, ['./twxp'], {})
+    w = wait_win('Setup')
+    r['setup'] = bool(w)
+    if w:
+        activate(w)
+        key('Escape')
+        activate(w)
+        key('alt+c')
+    time.sleep(1)
+    tray_menu('h')
+    key('a')
+    aw = wait_win('About', 10)
+    r['about'] = bool(aw)
+    lw = ''
+    if aw:
+        activate(aw)
+        key('alt+l')
+        lw = wait_win('License Agreement', 10)
+    r['license'] = bool(lw)
+    if lw:
+        time.sleep(1)
+        png = shot(out, name)
+        x = sh('xwininfo', '-id', lw)
+        qx = int(x.split('Absolute upper-left X:')[1].split()[0])
+        qy = int(x.split('Absolute upper-left Y:')[1].split()[0])
+        # the memo is the top 281 px of the client area: text in rows 200..250, black in its last 10
+        r['bottom_strip_colours'] = colours(png, '440x10+%d+%d' % (qx + 4, qy + 266))
+        r['top_strip_colours'] = colours(png, '440x50+%d+%d' % (qx + 4, qy + 200))
+        activate(lw)
+        key('alt+o')
+    if aw:
+        activate(aw)
+        key('alt+c')
+    tray_exit(p, out, name)
+    # at the end of the text: the last line is in view and black is below it (top strip: text)
+    ok = r['setup'] and r['about'] and r['license'] and r.get('top_strip_colours', 0) > 1 and \
+        r.get('bottom_strip_colours', 0) == 1
     return ok, r
 
 
@@ -499,6 +547,7 @@ CASES = {
     'user-env': lambda out: case_user_data(out, 'user-env', True),
     'trace-note': lambda out: case_trace_note(out, 'trace-note'),
     'menu-state': lambda out: case_menu_state(out, 'menu-state'),
+    'license': lambda out: case_license(out, 'license'),
     'signals': lambda out: case_signals(out, 'signals'),
     'ro-dir': lambda out: case_ro_dir(out, 'ro-dir'),
     'user-data-fail': lambda out: case_user_data_fail(out, 'user-data-fail'),

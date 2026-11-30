@@ -35,7 +35,9 @@ type
     btnOK: TButton;
     procedure btnOKClick(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure FormShow(Sender: TObject);
   private
+    procedure ScrollToEnd(Data: PtrInt);
     { Private declarations }
   public
     { Public declarations }
@@ -54,6 +56,22 @@ procedure TfrmLicense.FormCreate(Sender: TObject);
 begin
   Left := (Screen.Width div 2) - (Width div 2);
   Top := (Screen.Height div 2) - (Height div 2);
+  // Port: the original opens with the text scrolled to its end (the caret after the last line);
+  // the LCL opens at the top. Done on show, when the widget exists (the .lfm stays as converted).
+  OnShow := FormShow;
+end;
+
+procedure TfrmLicense.FormShow(Sender: TObject);
+begin
+  // at once (Qt), and again once the widget has its size (GTK2 scrolls a memo that has none yet back)
+  ScrollToEnd(0);
+  Application.QueueAsyncCall(ScrollToEnd, 0);
+end;
+
+procedure TfrmLicense.ScrollToEnd(Data: PtrInt);
+begin
+  memLicense.SelStart := Length(memLicense.Text);
+  memLicense.SelLength := 0;
 end;
 
 end.
