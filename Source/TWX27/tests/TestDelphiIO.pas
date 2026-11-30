@@ -29,6 +29,7 @@ type
     procedure TestDatabaseWritesWhilePending;
     procedure TestLogWritesWhilePending;
     procedure TestWriteStdErrKeepsPending;
+    procedure TestLongNamesAreNotCut;
   end;
 
 implementation
@@ -39,6 +40,7 @@ uses
   Global,
   Database,
   TWXPlat,
+  TWXFiles,
   TestModules;
 
 {$I TWXDelphiIO.inc}
@@ -276,6 +278,102 @@ begin
   Code := InOutRes;
   WriteStdErr('*** TEST: TestDelphiIO.TestWriteStdErrKeepsPending (expected)');
   AssertEquals('still pending', Code, InOutRes);
+end;
+
+// A file variable holds 255 characters of its name and System's Assign drops the rest: a script's
+// `write` to a longer path made a file with a cut name, and fileExists then said 0. The routines here
+// open the whole name. 300 bytes on Unix; on Windows 258 characters, under its limit of 259.
+procedure TTestDelphiIO.TestLongNamesAreNotCut;
+const
+  Target = {$IFDEF MSWINDOWS}258{$ELSE}300{$ENDIF};
+var
+  Dir, Long, S: string;
+  F: File;
+  T: TextFile;
+  B: array[0..2] of Char;
+  SR: TSearchRec;
+  N: Integer;
+  Code: Word;
+begin
+  Dir := FDir;
+  while (Length(Dir) + 61 < 200) do
+    Dir := Dir + PathDelim + StringOfChar('d', 60);
+  AssertTrue('directories', ForceDirectories(Dir));
+  Long := Dir + PathDelim + StringOfChar('f', Target - Length(Dir) - 5) + '.txt';
+  AssertEquals(Target, Length(Long));
+
+  // text: Rewrite, Append, Reset
+  AssignFile(T, Long);
+  Rewrite(T);
+  AssertEquals('Rewrite', 0, IOResult);
+  WriteLn(T, 'one');
+  CloseFile(T);
+  AssertEquals(0, IOResult);
+  AssertTrue('the file has its whole name', SysUtils.FileExists(Long));
+  N := 0;
+  if (SysUtils.FindFirst(Dir + PathDelim + '*', faAnyFile and not faDirectory, SR) = 0) then
+  begin
+    repeat
+      Inc(N);
+    until (SysUtils.FindNext(SR) <> 0);
+    SysUtils.FindClose(SR);
+  end;
+  AssertEquals('and no file with a cut name was made', 1, N);
+  AssignFile(T, Long);
+  Append(T);
+  AssertEquals('Append', 0, IOResult);
+  WriteLn(T, 'two');
+  CloseFile(T);
+  AssertEquals('appended', 'one' + LineEnding + 'two' + LineEnding, ReadFileBytes(Long));
+  Reset(T);
+  AssertEquals('Reset', 0, IOResult);
+  ReadLn(T, S);
+  AssertEquals('one', S);
+  ReadLn(T, S);
+  AssertEquals('two', S);
+  AssertTrue(Eof(T));
+  CloseFile(T);
+
+  // untyped: Reset, Rewrite, Erase; an open file is closed by the next open, as System's do
+  AssignFile(F, Long);
+  Reset(F, 1);
+  AssertEquals('Reset', 0, IOResult);
+  AssertEquals(Length('one' + LineEnding + 'two' + LineEnding), FileSize(F));
+  BlockRead(F, B, 3);
+  AssertEquals('one', B[0] + B[1] + B[2]);
+  Rewrite(F, 1);
+  AssertEquals('Rewrite', 0, IOResult);
+  B := 'TWX';
+  BlockWrite(F, B, 3);
+  Seek(F, 1);
+  BlockRead(F, B, 1);
+  AssertEquals('read back through the same handle', 'W', B[0]);
+  CloseFile(F);
+  AssertEquals(0, IOResult);
+  AssertEquals('TWX', ReadFileBytes(Long));
+
+  // Delphi's pending-error rule holds for long names too
+  MakePending;
+  Code := InOutRes;
+  AssignFile(F, Long);
+  Erase(F);
+  AssertFalse('Erase ran while an error was pending', SysUtils.FileExists(Long));
+  AssertEquals('still pending', Code, IOResult);
+
+  // a missing file: the errors of a short name
+  Erase(F);
+  AssertEquals('Erase of a missing file', 2, IOResult);
+  Reset(F, 1);
+  AssertEquals('Reset of a missing file', 2, IOResult);
+  AssignFile(T, Long);
+  Append(T);
+  AssertEquals('Append to a missing file', 2, IOResult);
+  Reset(T);
+  AssertEquals('text Reset of a missing file', 2, IOResult);
+  AssertFalse('nothing was made', SysUtils.FileExists(Long));
+  AssignFile(T, Dir + PathDelim + StringOfChar('m', 60) + PathDelim + StringOfChar('f', Target));
+  Rewrite(T);
+  AssertTrue('Rewrite in a missing directory', IOResult <> 0);
 end;
 
 initialization

@@ -21,7 +21,14 @@
 
   Each parameter list is exactly System's, so a call that would reach System's routine reaches this
   one instead (same signature, nearer scope); any other would lose to System's for some argument
-  types (BlockRead's Count is Int64, BlockWrite's Longint, as in System). *)
+  types (BlockRead's Count is Int64, BlockWrite's Longint, as in System).
+
+  Long names. A file variable holds 255 characters of its name and System's Assign cuts a longer one
+  off without a word: a script's `write` to a deep path made a file with a cut name. AssignFile here
+  keeps a longer name in TWXFiles (LongNameHold) and assigns a stand-in that cannot be opened; Reset,
+  Rewrite, Append and Erase open or delete the real name themselves and put the handle into the file
+  variable, after which the RTL's reads, writes and Close work on it as on any file. The unit that
+  includes this file must use TWXFiles. *)
 
 {$PUSH}{$I-}
 
@@ -36,12 +43,82 @@ begin
     InOutRes := Pending; // the routine's own error replaces the pending one
 end;
 
+procedure AssignFile(out F: File; const Name: RawByteString); overload;
+begin
+  if (Length(Name) > 255) then
+    System.Assign(F, TWXFiles.LongNameHold(Name)) // lint:file-ok wrapper: the caller resolved the file name
+  else
+    System.Assign(F, Name); // lint:file-ok wrapper: the caller resolved the file name
+end;
+
+procedure AssignFile(out T: Text; const Name: RawByteString); overload;
+begin
+  if (Length(Name) > 255) then
+    System.Assign(T, TWXFiles.LongNameHold(Name)) // lint:file-ok wrapper: the caller resolved the file name
+  else
+    System.Assign(T, Name); // lint:file-ok wrapper: the caller resolved the file name
+end;
+
+// Reset/Rewrite of an untyped file with a long name (see the header): FALSE when F has an ordinary
+// name. Like System's, it closes an open file first and leaves the error in InOutRes.
+function OpenLongFile(var F: File; L: Longint; How: Integer): Boolean;
+const
+  Modes: array[0..5] of Longint = (fmInput, fmOutput, fmInOut, fmInOut, fmOutput, fmInOut);
+var
+  Name: string;
+  H: THandle;
+begin
+  Name := TWXFiles.LongNameOf(@FileRec(F).Name);
+  Result := (Name <> '');
+  if not Result then
+    Exit;
+  if (FileRec(F).Mode = fmInput) or (FileRec(F).Mode = fmOutput) or (FileRec(F).Mode = fmInOut) then
+    System.Close(F);
+  H := TWXFiles.LongNameOpen(Name, How);
+  if (H = THandle(-1)) then
+    Exit;
+  FileRec(F).Handle := H;
+  FileRec(F).Mode := Modes[How];
+  FileRec(F).RecSize := L;
+end;
+
+// the same for a text file: System opens it on an empty name (standard input or output, which cannot
+// fail and sets the text driver up), then the handle of the real file takes that one's place
+function OpenLongText(var T: Text; How: Integer): Boolean;
+var
+  Name: string;
+  H: THandle;
+  First: TFileTextRecChar;
+begin
+  Name := TWXFiles.LongNameOf(@TextRec(T).Name);
+  Result := (Name <> '');
+  if not Result then
+    Exit;
+  if (TextRec(T).Mode = fmInput) or (TextRec(T).Mode = fmOutput) or (TextRec(T).Mode = fmInOut) then
+    System.Close(T);
+  H := TWXFiles.LongNameOpen(Name, How);
+  if (H = THandle(-1)) then
+    Exit;
+  First := TextRec(T).Name[0];
+  TextRec(T).Name[0] := #0;
+  case How of
+    lnRead: System.Reset(T); // lint:file-ok standard input, replaced by the opened file below
+    lnAppend: System.Append(T); // lint:file-ok standard output, replaced by the opened file below
+  else
+    System.Rewrite(T); // lint:file-ok standard output, replaced by the opened file below
+  end;
+  TextRec(T).Name[0] := First;
+  TextRec(T).Handle := H;
+  TextRec(T).FlushFunc := nil; // a file is not flushed after every write (standard output may be)
+end;
+
 procedure Reset(var F: File; L: Longint); overload; iocheck;
 var
   Pending: Word;
 begin
   Pending := DelphiIOBegin;
-  System.Reset(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if not OpenLongFile(F, L, System.FileMode and 3) then
+    System.Reset(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
   if TraceOn then
     TraceDelphiIO('Reset', @FileRec(F).Name, Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
@@ -52,9 +129,22 @@ var
   Pending: Word;
 begin
   Pending := DelphiIOBegin;
-  System.Rewrite(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if not OpenLongFile(F, L, lnCreate) then
+    System.Rewrite(F, L); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
   if TraceOn then
     TraceDelphiIO('Rewrite', @FileRec(F).Name, Pending, InOutRes, TRUE);
+  DelphiIOEnd(Pending);
+end;
+
+procedure Reset(var T: Text); overload; iocheck;
+var
+  Pending: Word;
+begin
+  Pending := DelphiIOBegin;
+  if not OpenLongText(T, lnRead) then
+    System.Reset(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if TraceOn then
+    TraceDelphiIO('Reset', @TextRec(T).Name, Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
 end;
 
@@ -63,7 +153,8 @@ var
   Pending: Word;
 begin
   Pending := DelphiIOBegin;
-  System.Rewrite(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if not OpenLongText(T, lnCreateWrite) then
+    System.Rewrite(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
   if TraceOn then
     TraceDelphiIO('Rewrite', @TextRec(T).Name, Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
@@ -74,7 +165,8 @@ var
   Pending: Word;
 begin
   Pending := DelphiIOBegin;
-  System.Append(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if not OpenLongText(T, lnAppend) then
+    System.Append(T); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
   if TraceOn then
     TraceDelphiIO('Append', @TextRec(T).Name, Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);
@@ -170,7 +262,10 @@ var
   Pending: Word;
 begin
   Pending := DelphiIOBegin;
-  System.Erase(F); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
+  if (TWXFiles.LongNameOf(@FileRec(F).Name) <> '') then
+    TWXFiles.LongNameErase(TWXFiles.LongNameOf(@FileRec(F).Name))
+  else
+    System.Erase(F); // lint:file-ok wrapper: the caller resolved the file name in AssignFile
   if TraceOn then
     TraceDelphiIO('Erase', @FileRec(F).Name, Pending, InOutRes, TRUE);
   DelphiIOEnd(Pending);

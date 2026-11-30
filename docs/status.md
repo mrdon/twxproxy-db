@@ -174,9 +174,9 @@ Not covered: Mombot commands (Mombot 4.7's re-login fails the same way on both p
 | Tier 2 on the merged tree | green | `make check-full` on `d89b6e5` (`test-results/merge/check-full-trayicon.log`) |
 | Tier 3 on `09a1413` | headless 230 of 230, GUI 230 of 230, scripts 24 of 27 | `test-results/merge/check-live-09a1413.log`, `verify-gui-09a1413.log`, `test-results/phase3/scripts-09a1413` |
 | The 3 script cases that failed | test artifacts, comparison fixed (`402ada8`) | `1_ZTM`: server split its last reply differently per run (packet seq 12557-12560 vs 12569); `2_MassUpgrade`: ANSI sequences split across packets, side flips per run; `1_Trade`: key totals follow the random number of ports met. Named normalisations `LATE_PROMPT_SPLIT`, `ANSI_SPLIT`, `ROAM_ALIENS`, `TRADES_AT_RANDOM`; self-test 27 cases, 0 mutations missed; stored captures pass on recompare; live re-runs pass (`test-results/phase3/flake-fix/`). `LATE_PROMPT_SPLIT` is verified on the stored capture only |
+| Long file names (backlog) | fixed | no name is cut at 255 bytes; names over 260 characters refused as the oracle (`docs/decisions.md`); `TestLongPaths.pas`, `TestDelphiIO.pas` `TestLongNamesAreNotCut`, `tests/fuzz/regressions/long_names.ts` same on both sides |
 
 Backlog (test weaknesses and known gaps; these do not fail the phase):
-- Paths over 255 bytes: the port truncates the file name on `write`; the original fails the write. Port bug, not fixed.
 - `NUL` as a file name and the `a:` directory side effect are not emulated (`docs/decisions.md`).
 - Fuzz: 14 single scripts differed once and did not reproduce; put down to the original restarting after a hang; two were not individually confirmed.
 - Truncated `.xdb` (run 2 finding 9): undefined in both programs.

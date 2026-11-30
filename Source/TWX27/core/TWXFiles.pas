@@ -133,6 +133,24 @@ procedure SaveTextFile(List: TStrings; const FileName: string);
 
 procedure UseCRLF(var F: Text);
 
+// File names longer than the RTL's file variables hold (255 characters: Assign cuts the rest off without
+// a word). TWXDelphiIO.inc's AssignFile gives such a name to LongNameHold and assigns the stand-in it
+// returns, a name nothing can open; its Reset, Rewrite, Append and Erase get the name back with
+// LongNameOf (RecName is the Name field of the file variable; '' when that is no stand-in) and open the
+// file themselves with LongNameOpen, which opens as the RTL does (no locks) and sets InOutRes when it
+// fails (the result is then THandle(-1)). LongNameErase is Erase for such a name.
+const
+  lnRead = 0;        // must exist
+  lnWrite = 1;
+  lnReadWrite = 2;
+  lnCreate = 3;      // made, or emptied
+  lnCreateWrite = 4;
+  lnAppend = 5;      // must exist; positioned at the end
+function LongNameHold(const Name: string): string;
+function LongNameOf(RecName: Pointer): string;
+function LongNameOpen(const Name: string; How: Integer): THandle;
+procedure LongNameErase(const Name: string);
+
 function OSErrorToWin(OSError: Integer; const RealPath: string = ''): Integer;
 function WinErrorMessage(WinCode: Integer): string;
 function OSErrorMessage(OSError: Integer; const RealPath: string = ''): string;
@@ -349,13 +367,31 @@ const
   // too, and the prefix survives the RTL's cut of long text-file names at 255 bytes, so nothing is
   // created, renamed or found; ShownPath takes it out of messages
   INVALID_PREFIX = '/dev/null/:refused:/';
+  // the same for a name that is too long (TooLong)
+  TOOLONG_PREFIX = '/dev/null/:too-long:/';
 
 function ShownPath(const Real: string): string;
 begin
   if (Copy(Real, 1, Length(INVALID_PREFIX)) = INVALID_PREFIX) then
     Result := Copy(Real, Length(INVALID_PREFIX) + 1, MaxInt)
+  else if (Copy(Real, 1, Length(TOOLONG_PREFIX)) = TOOLONG_PREFIX) then
+    Result := Copy(Real, Length(TOOLONG_PREFIX) + 1, MaxInt)
   else
     Result := Real;
+end;
+
+// A name longer than the oracle's file functions take. The original hands every name to the ANSI
+// Windows API, and the oracle's (Wine's) takes at most 260 characters there: with 261 `write` and
+// `writeEx` fail with their error, `fileExists` and `dirExists` give 0, `read` gives EOF, `readToArray`
+// an empty array, `getFileList` nothing, and `makeDir`, `removeDir`, `delete` and a `rename` of such a
+// file do nothing (oracle probes 2026-11-29, docs/decisions.md). The length is that of the name as it
+// was given, before `.` and `..` are taken out, whatever the length of the real path it stands for.
+// Only a relative name, the kind the original has too, is measured: a rooted name is a native path
+// here (the program directory in front of an internal name, a path from the command line), with no
+// counterpart in the original, and may be as long as the system allows.
+function TooLong(const Path: string): Boolean;
+begin
+  Result := (Length(Path) > 260) and not ((Path[1] = '\') or (Path[1] = '/'));
 end;
 {$ELSE}
 function ShownPath(const Real: string): string;
@@ -403,6 +439,8 @@ var
 begin
   if (Copy(RealPath, 1, Length(INVALID_PREFIX)) = INVALID_PREFIX) and (OSError <> 0) then
     Exit(123); // a refused name: ERROR_INVALID_NAME
+  if (Copy(RealPath, 1, Length(TOOLONG_PREFIX)) = TOOLONG_PREFIX) and (OSError <> 0) then
+    Exit(206); // ERROR_FILENAME_EXCED_RANGE
   case OSError of
     0: Result := 0;
     ESysENOENT:
@@ -706,6 +744,8 @@ function ResolvePath(const Path: string): string;
 {$IFDEF UNIX}
 begin
   Result := ResolveRaw(DosNormalize(Path));
+  if TooLong(Path) then
+    Result := TOOLONG_PREFIX + ShownPath(Result);
 end;
 {$ELSE}
 begin
@@ -713,8 +753,18 @@ begin
 end;
 {$ENDIF}
 
-function ResolveCreatePath(const Path: string): string;
 {$IFDEF UNIX}
+// ResolveCreatePath without the length limit
+function ResolveCreateAny(const Path: string): string; forward;
+
+function ResolveCreatePath(const Path: string): string;
+begin
+  Result := ResolveCreateAny(Path);
+  if TooLong(Path) then
+    Result := TOOLONG_PREFIX + ShownPath(Result);
+end;
+
+function ResolveCreateAny(const Path: string): string;
 var
   I: Integer;
   P: string;
@@ -738,6 +788,7 @@ begin
     Result := INVALID_PREFIX + Result;
 end;
 {$ELSE}
+function ResolveCreatePath(const Path: string): string;
 begin
   Result := Path;
 end;
@@ -748,7 +799,7 @@ begin
   // SysUtils.FileExists is false for directories on every target, as on Windows
 {$IFDEF UNIX}
   // a DOS device exists (it cannot be opened: DeviceSeg); Windows says so itself
-  if (FileName <> '') and DeviceSeg(LastSeg(DosNormalize(FileName))) then
+  if (FileName <> '') and not TooLong(FileName) and DeviceSeg(LastSeg(DosNormalize(FileName))) then
     Exit(TRUE);
 {$ENDIF}
   Result := SysUtils.FileExists(ResolvePath(FileName));
@@ -950,6 +1001,8 @@ begin
     Dir := ''
   else
     Dir := ResolvePath(Copy(Path, 1, I));
+  if (Path <> '') and TooLong(Path) then
+    Dir := TOOLONG_PREFIX; // the whole mask counts, not only its directory part: nothing is found
   if (Dir <> '') and (Dir[Length(Dir)] <> '/') then
     Dir := Dir + '/';
   Mask := Copy(Path, I + 1, Length(Path));
@@ -1084,12 +1137,14 @@ var
 begin
   // rename(2) silently replaces an existing destination; MoveFile does not (tests/traps t_file2 C7)
   Src := ResolvePath(OldName);
-  Dst := ResolvePath(NewName);
+  // the new name may be longer than 260 characters: the oracle's MoveFile takes it (the only file
+  // function that does; the file can then be listed, but not read, renamed or deleted, by that name)
+  Dst := ResolveRaw(DosNormalize(NewName));
   if (fpLStat(PChar(Dst), B) = 0) then
   begin
     if (fpLStat(PChar(Src), A) <> 0) or (A.st_dev <> B.st_dev) or (A.st_ino <> B.st_ino) then
       Exit(FALSE);
-    Dst := ResolveCreatePath(NewName); // the same file: a change of case
+    Dst := ResolveCreateAny(NewName); // the same file: a change of case
   end;
   Result := SysUtils.RenameFile(Src, Dst);
 end;
@@ -1246,6 +1301,121 @@ begin
     FileClose(H);
   end;
 end;
+
+const
+  // a name that cannot be opened on any system, for the file variable of a long name
+  LONG_STANDIN = {$IFDEF UNIX}'/dev/null/:long-name:/'{$ELSE}'<long-name>\'{$ENDIF};
+
+var
+  // the last long names handed out, by their number modulo the length: a file variable is opened
+  // right after it is assigned, so a slot that was taken again only makes a stale variable fail
+  LongNames: array[0..63] of record
+    Id: Integer;
+    Name: string;
+  end;
+  LongNameCount: Integer = 0;
+
+function LongNameHold(const Name: string): string;
+begin
+  Inc(LongNameCount);
+  LongNames[LongNameCount mod Length(LongNames)].Id := LongNameCount;
+  LongNames[LongNameCount mod Length(LongNames)].Name := Name;
+  Result := LONG_STANDIN + IntToStr(LongNameCount);
+end;
+
+function LongNameOf(RecName: Pointer): string;
+var
+  Shown: string;
+  Id: Integer;
+begin
+  Result := '';
+  // TFileTextRecChar is a Char or a UnicodeChar, as the RTL was built
+  if (SizeOf(TFileTextRecChar) = 1) then
+    Shown := StrPas(PAnsiChar(RecName))
+  else
+    Shown := UTF8Encode(UnicodeString(PUnicodeChar(RecName)));
+  if (Copy(Shown, 1, Length(LONG_STANDIN)) <> LONG_STANDIN) then
+    Exit;
+  Id := StrToIntDef(Copy(Shown, Length(LONG_STANDIN) + 1, MaxInt), 0);
+  if (Id > 0) and (LongNames[Id mod Length(LongNames)].Id = Id) then
+    Result := LongNames[Id mod Length(LongNames)].Name;
+end;
+
+{$IFDEF UNIX}
+procedure LongNameError;
+begin
+  case fpGetErrno of
+    ESysENOENT: InOutRes := 2;
+    ESysENOTDIR, ESysENAMETOOLONG: InOutRes := 3;
+    ESysEMFILE, ESysENFILE: InOutRes := 4;
+  else
+    InOutRes := 5;
+  end;
+end;
+
+function LongNameOpen(const Name: string; How: Integer): THandle;
+const
+  Flags: array[lnRead..lnAppend] of cint = (O_RDONLY, O_WRONLY, O_RDWR, O_RDWR or O_CREAT or O_TRUNC,
+    O_WRONLY or O_CREAT or O_TRUNC, O_RDWR);
+var
+  Fd: cint;
+  Info: Stat;
+begin
+  repeat
+    Fd := fpOpen(PChar(Name), Flags[How], 438); // lint:file-ok the resolved name of AssignFile, opened as the RTL's Reset/Rewrite do
+  until (Fd <> -1) or (fpGetErrno <> ESysEINTR);
+  if (Fd = -1) then
+  begin
+    LongNameError;
+    Exit(THandle(-1));
+  end;
+  if (fpFStat(Fd, Info) = 0) and fpS_ISDIR(Info.st_mode) then
+  begin
+    fpClose(Fd);
+    InOutRes := 5;
+    Exit(THandle(-1));
+  end;
+  fpFcntl(Fd, F_SETFD, 1); // FD_CLOEXEC: not handed on to a program that is started
+  if (How = lnAppend) then
+    fpLSeek(Fd, 0, SEEK_END);
+  Result := THandle(Fd);
+end;
+
+procedure LongNameErase(const Name: string);
+begin
+  if (fpUnlink(PChar(Name)) <> 0) then // lint:file-ok the resolved name of AssignFile, as the RTL's Erase
+    LongNameError;
+end;
+{$ELSE}
+function LongNameOpen(const Name: string; How: Integer): THandle;
+const
+  Modes: array[lnRead..lnAppend] of Integer = (fmOpenRead, fmOpenWrite, fmOpenReadWrite, 0, 0, fmOpenReadWrite);
+begin
+  if (How = lnCreate) or (How = lnCreateWrite) then
+    Result := FileCreate(Name, fmShareDenyNone, 0) // lint:file-ok the resolved name of AssignFile
+  else
+    Result := FileOpen(Name, Modes[How] or fmShareDenyNone); // lint:file-ok the resolved name of AssignFile
+  if (Result = feInvalidHandle) then
+  begin
+    InOutRes := GetLastOSError;
+    if (InOutRes = 0) then
+      InOutRes := 5;
+    Exit(THandle(-1));
+  end;
+  if (How = lnAppend) then
+    FileSeek(Result, 0, fsFromEnd);
+end;
+
+procedure LongNameErase(const Name: string);
+begin
+  if not SysUtils.DeleteFile(Name) then // lint:file-ok the resolved name of AssignFile, as the RTL's Erase
+  begin
+    InOutRes := GetLastOSError;
+    if (InOutRes = 0) then
+      InOutRes := 5;
+  end;
+end;
+{$ENDIF}
 
 procedure UseCRLF(var F: Text);
 begin

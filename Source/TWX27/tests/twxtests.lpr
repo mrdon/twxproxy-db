@@ -21,6 +21,7 @@ uses
   TestTWXNet,
   TestTWXPlat,
   TestDelphiIO,
+  TestLongPaths,
   TestTrace,
   TestHeadless,
   TestScriptReload,
