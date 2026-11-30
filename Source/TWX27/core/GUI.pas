@@ -180,6 +180,9 @@ begin
   if (Value <> FConnected) then
   begin
     FConnected := Value;
+    // Port: the tray menu follows the state when it changes; the original set the item when the
+    // menu popped up (FormMain.popupShown), an event the Qt tray never raises
+    TWXGUIBackend.SetConnected(Value);
   end;
 end;
 

@@ -84,6 +84,8 @@ type
     procedure SetTrayHint(const Hint, Caption: string);
     procedure LoadTrayIcon(const IconFile: string);
     procedure SetRecording(Value: Boolean);
+    // Port: TModGUI.Connected changed (the connection to the game server opened or closed)
+    procedure SetConnected(Value: Boolean);
     procedure AddToHistory(HistoryType: THistoryType; const Value: string);
     procedure AddScriptMenu(Script: TObject);
     procedure RemoveScriptMenu(Script: TObject);
@@ -131,6 +133,7 @@ type
     procedure SetTrayHint(const Hint, Caption: string);
     procedure LoadTrayIcon(const IconFile: string);
     procedure SetRecording(Value: Boolean);
+    procedure SetConnected(Value: Boolean);
     procedure AddToHistory(HistoryType: THistoryType; const Value: string);
     procedure AddScriptMenu(Script: TObject);
     procedure RemoveScriptMenu(Script: TObject);
@@ -267,6 +270,12 @@ end;
 procedure TNullGUI.AddToHistory(HistoryType: THistoryType; const Value: string);
 begin
   NotPorted('GUI history window: no history form in headless');
+end;
+
+procedure TNullGUI.SetConnected(Value: Boolean);
+begin
+  // BY DESIGN (docs/not-ported.md "By design in headless"): only the tray menu's Connect /
+  // Disconnect item follows it; TModGUI keeps the state
 end;
 
 procedure TNullGUI.AddScriptMenu(Script: TObject);

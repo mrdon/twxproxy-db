@@ -160,6 +160,7 @@ const
     procedure SetTrayHint(const Value : string);
   public
     procedure LoadTrayIcon(const Value : string);
+    procedure RefreshMenuState;
     constructor Create(AOwner : TComponent); override;
     destructor Destroy; override;
 
@@ -249,8 +250,14 @@ begin
   if (TestClockNotice <> '') then
     SetTrayHint(trayIcon.Hint);
 
+{$IFDEF WINDOWS}
   // Port: the .lfm's default item (Connect) bold where the widgetset ignores Default
   ShowMenuDefault(miConnect);
+{$ELSE}
+  // Port: the menu items that follow the program's state, set as the original set them whenever
+  // the menu popped up; off Windows also now and when the state changes (RefreshMenuState)
+  RefreshMenuState;
+{$ENDIF}
 
   // Port: the trace note item exists only while tracing is on (docs/trace.md; tracing starts
   // before the forms are made): without a trace the menu is the original's. Made here, not when
@@ -1264,6 +1271,16 @@ begin
 end;
 
 procedure TfrmMain.popupShown(Sender: TObject);
+begin
+  RefreshMenuState;
+end;
+
+// Port: the body of the original's popupShown. Where the tray shows its menu without OnPopup
+// (Qt: the menu is handed to the system tray) nothing ran it, and the menu kept the .lfm's
+// "Connect" while connected. Off Windows it now also runs when the form is made and when the
+// connection opens or closes (TLclGUI.SetConnected), so the menu is right whenever it is shown.
+// Windows is left as the original: OnPopup only.
+procedure TfrmMain.RefreshMenuState;
 var
   IniFile   : TIniFile;
 begin
@@ -1277,7 +1294,7 @@ begin
   end;
 
   // MB - Moved from GUI to prevent menu filcker cause when a server is down
-  if (TWXGUI.Connected) then
+  if ((Owner as TModGUI).Connected) then
   begin
     miConnect.Caption := 'Dis&connect';
     miConnect.Default := FALSE;

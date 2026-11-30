@@ -23,6 +23,7 @@ One line per `NotPorted(...)` call: name, location, reason, plan.
 Not `NotPorted`: these have no counterpart without a GUI, nothing is lost, so they are silent no-ops in `TNullGUI` (each carries a `BY DESIGN` comment). The GUI build implements them (`gui/LclGUI.pas`).
 
 - Script menu maintenance: `TNullGUI.AddScriptMenu`/`RemoveScriptMenu` (core/TWXGUIIntf.pas), called by Script on every script load and stop. They keep the main form's per-script menu entries in step with the running scripts; headless has no main menu, and the running scripts are listed and stopped through the `$` menu as in the original.
+- Connection state for the menu: `TNullGUI.SetConnected` (core/TWXGUIIntf.pas), called by `TModGUI.SetConnected` when the server connection opens or closes. The GUI uses it to keep the tray menu's Connect / Disconnect item current; `TModGUI.Connected` keeps the state itself.
 
 ## Known deviations (no NotPorted call)
 

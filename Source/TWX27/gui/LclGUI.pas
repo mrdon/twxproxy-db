@@ -12,6 +12,7 @@ forwards every GUI action here; this unit does what the original TModGUI and the
   SetTrayHint          frmMain.TrayHint := Hint; frmMain.Caption := DatabaseName
   LoadTrayIcon         frmMain.LoadTrayIcon
   SetRecording         frmMain.miRecording.Checked (TModGUI keeps the state)
+  SetConnected         frmMain.RefreshMenuState (Connect / Disconnect, the default item)
   AddToHistory         frmHistory.AddToHistory (creates the History form, as the original did)
   Add/RemoveScriptMenu frmMain.AddScriptMenu / RemoveScriptMenu
   MessageDlg           Dialogs.MessageDlg (same type, buttons and result values)
@@ -42,6 +43,7 @@ type
     procedure SetTrayHint(const Hint, Caption: string);
     procedure LoadTrayIcon(const IconFile: string);
     procedure SetRecording(Value: Boolean);
+    procedure SetConnected(Value: Boolean);
     procedure AddToHistory(HistoryType: THistoryType; const Value: string);
     procedure AddScriptMenu(Script: TObject);
     procedure RemoveScriptMenu(Script: TObject);
@@ -195,6 +197,16 @@ end;
 procedure TLclGUI.SetRecording(Value: Boolean);
 begin
   TfrmMain(GUIForm(gfMain)).miRecording.Checked := Value;
+end;
+
+procedure TLclGUI.SetConnected(Value: Boolean);
+begin
+{$IFNDEF WINDOWS}
+  // Windows sets the menu when it pops up, as the original (TfrmMain.popupShown); a main form
+  // made later sets its menu itself (TfrmMain.Create)
+  if Assigned(FForms[gfMain]) then
+    TfrmMain(FForms[gfMain]).RefreshMenuState;
+{$ENDIF}
 end;
 
 procedure TLclGUI.AddToHistory(HistoryType: THistoryType; const Value: string);
