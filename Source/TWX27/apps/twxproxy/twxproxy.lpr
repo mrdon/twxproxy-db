@@ -597,6 +597,18 @@ begin
       Result := TRUE;
 end;
 
+// one message on stderr and in a box, then exit status 2
+procedure Refuse(const Msg: string);
+begin
+  WriteLn(StdErr, 'twxp: ' + Msg);
+  Flush(StdErr);
+  // MessageDlg is the core's: stderr only until the LCL backend is installed (it is not yet, when
+  // --user-data fails before the event loop is set up)
+  SetTWXGUIBackend(LclGUIBackend);
+  MessageDlg(Msg, mtError, [mbOk], 0);
+  Halt(2);
+end;
+
 procedure EnterUserDataDir;
 var
   Dir, Err: string;
@@ -611,9 +623,46 @@ begin
     Err := 'cannot enter the data directory ' + Dir;
   if (Err = '') then
     Exit;
-  WriteLn(StdErr, 'twxp: --user-data: ' + Err);
-  MessageDlg(ProductName + ': --user-data: ' + Err, mtError, [mbOk], 0);
-  Halt(2);
+  Refuse('--user-data: ' + Err);
+end;
+
+// Port: the program directory must be writable (settings, data\, logs\, twxp.cfg). The original
+// starts anyway and crashes (EExternalException boxes); here one message names the directory.
+function DirWritable(const Dir: string): Boolean;
+var
+  F: string;
+  H: THandle;
+begin
+  F := IncludeTrailingPathDelimiter(Dir) + '.twxp-write-test-' + IntToStr(GetProcessID);
+  H := FileCreate(F); // lint:file-ok a native probe file in the program directory
+  Result := (H <> THandle(-1));
+  if Result then
+  begin
+    FileClose(H);
+    DeleteFile(F); // lint:file-ok
+  end;
+end;
+
+procedure CheckProgramDir;
+var
+  Dir, Msg: string;
+begin
+  Dir := GetCurrentDir; // lint:file-ok the program directory itself
+  if DirWritable(Dir) then
+    Exit;
+  if UserDataWanted then
+    Msg := 'Cannot write to the data directory ' + Dir + '.'
+  else
+  begin
+    Msg := 'Cannot write to the program directory ' + Dir + '.';
+{$IFNDEF WINDOWS}
+    Msg := Msg + endl + endl + 'Start it with --user-data to keep its settings and data in your own data directory' +
+      ' (' + UserDataDir + '), or run it from a directory you can write to.';
+{$ELSE}
+    Msg := Msg + endl + endl + 'Install it in a directory you can write to.';
+{$ENDIF}
+  end;
+  Refuse(Msg);
 end;
 
 var
@@ -651,6 +700,7 @@ begin
   InstallLclEventLoop;
   InstallStopSignals; // Unix: SIGTERM/SIGHUP/SIGINT leave through the normal exit path
   SetTWXGUIBackend(LclGUIBackend);
+  CheckProgramDir;
 
   InitProgram;
 

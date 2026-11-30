@@ -38,6 +38,10 @@ menu's Exit. Nothing is compared with the original here: these are the port's ow
   signals     SIGTERM, SIGHUP and SIGINT (one program run each, Setup open, as a desktop logout finds it)
               end the program through the normal exit path: status 0 and the settings file written
               (as the tray Exit); SIGUSR1, SIGUSR2, SIGALRM and SIGPIPE are ignored (still running).
+  ro-dir      a program directory the user cannot write to: one error box that names the directory
+              and (not on Windows) points to --user-data, the same line on stderr, exit status 2.
+  user-data-fail  --user-data with an unwritable data home: the same box and line, exit status 2.
+
 Screenshots of every step are kept in the output directory. --bin with the GTK2 build runs the
 cases that do not depend on Qt's window geometry (menu-state, trace-note).
 """
@@ -229,6 +233,11 @@ def case_user_data(out, name, by_env):
     return ok, r
 
 
+def as_nobody(argv):
+    """run as an unprivileged user: root, which this container runs as, can write anywhere"""
+    return ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups'] + argv
+
+
 def case_signals(out, name):
     r = {}
     ok = True
@@ -254,6 +263,48 @@ def case_signals(out, name):
         r[sig + '_saved'] = (prog / 'TWX2401.dat').is_file() and (prog / 'twxp.cfg').is_file()
         ok = ok and r[sig + '_ignored_ok'] and rc == 0 and r[sig + '_saved']
     return ok, r
+
+
+def refusal(out, name, argv, env, cwd, must):
+    r = {}
+    p = start(out, name, cwd, as_nobody(argv), dict(env, HOME='/tmp/nobody-home'))
+    w = wait_win('Error', 15)
+    r['box'] = bool(w)
+    shot(out, name + '-box')
+    if w:
+        activate(w)
+        key('Return')
+    try:
+        r['rc'] = p.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        r['rc'] = 'killed'
+    log = (out / (name + '.log')).read_text(errors='replace')
+    r['stderr_lines'] = sum(1 for ln in log.splitlines() if ln.startswith('twxp: '))
+    r['stderr_names'] = all(m in log for m in must)
+    ok = r['box'] and r['rc'] == 2 and r['stderr_lines'] == 1 and r['stderr_names']
+    return ok, r
+
+
+def case_ro_dir(out, name):
+    prog = fresh_dir(Path('/tmp/prog'))
+    os.chmod(prog, 0o555)
+    os.chmod(prog / 'twxp', 0o755)
+    return refusal(out, name, ['./twxp'], {}, prog, ['/tmp/prog', '--user-data'])
+
+
+def case_user_data_fail(out, name):
+    inst = fresh_dir(Path('/tmp/inst'))
+    xdg = Path('/tmp/xdg-ro')
+    shutil.rmtree(xdg, ignore_errors=True)
+    xdg.mkdir()
+    os.chmod(xdg, 0o555)
+    cwd = Path('/tmp/elsewhere')
+    cwd.mkdir(exist_ok=True)
+    os.chmod(cwd, 0o777)
+    os.chmod(inst, 0o755)
+    return refusal(out, name, [str(inst / 'twxp'), '--user-data'], {'XDG_DATA_HOME': str(xdg)}, cwd,
+                   ['--user-data', '/tmp/xdg-ro/twxproxy'])
 
 
 def notes(trace):
@@ -449,6 +500,8 @@ CASES = {
     'trace-note': lambda out: case_trace_note(out, 'trace-note'),
     'menu-state': lambda out: case_menu_state(out, 'menu-state'),
     'signals': lambda out: case_signals(out, 'signals'),
+    'ro-dir': lambda out: case_ro_dir(out, 'ro-dir'),
+    'user-data-fail': lambda out: case_user_data_fail(out, 'user-data-fail'),
 }
 
 
