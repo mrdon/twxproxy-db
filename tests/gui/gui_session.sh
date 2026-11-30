@@ -83,7 +83,7 @@ fi
 # fixed rows. The port's menu items are 22 px high under Wine (the LCL owner-draws items of a
 # menu with Images), the original's 19 px (tests/gui/reference/take_reference.sh).
 MENU_STATE=idle
-declare -A KEYS=([connect]=o [load]=l [stop]=s [stopall]=a [quick]=q [bot]=b [view]=v [data]=d
+declare -A KEYS=([connect]=c [load]=l [stop]=s [stopall]=a [quick]=q [bot]=b [view]=v [data]=d
                  [help]=h [setup]=e [exit]=x)
 declare -A ROW_idle=([connect]=52 [load]=82 [quick]=104 [bot]=126 [view]=155 [data]=177 [help]=199
                      [setup]=221 [exit]=250)

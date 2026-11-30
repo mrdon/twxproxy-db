@@ -26,8 +26,17 @@ menu's Exit. Nothing is compared with the original here: these are the port's ow
               input box; a typed note confirmed with Enter is one `note` record with source `gui`
               and the text; a second one cancelled with Escape, and an empty one confirmed, write
               nothing.
+  menu-state  the tray menu follows the program's state whenever it is shown (the original sets
+              it when the menu pops up, FormMain.popupShown; the Qt tray never raises that event).
+              A database is made through Setup (server = tests/gui/fake_server.py). The first
+              menu row (Connect) is pictured before connecting, after a terminal connected with
+              `$ c`, and after choosing the row by its mnemonic c (Disconnect): it must change,
+              and change back, and the server connection must be gone. Then a script is started
+              from a terminal: the menu grows by the two Stop rows, and is the first size again
+              after Stop All Scripts > All.
 
-Screenshots of every step are kept in the output directory.
+Screenshots of every step are kept in the output directory. --bin with the GTK2 build runs the
+cases that do not depend on Qt's window geometry (menu-state, trace-note).
 """
 import argparse
 import json
@@ -288,12 +297,127 @@ def case_trace_note(out, name):
     return ok, r
 
 
+def menu_shot(out, name, then=None):
+    """open the tray menu and picture it: (signature of its first row, its height). `then`: a key
+    to press in the open menu instead of closing it"""
+    base = shot(out, name + '-base')
+    sh('xdotool', 'mousemove', '12', '12', 'click', '3')
+    time.sleep(1.2)
+    p = out / (name + '.png')
+    sh('import', '-window', 'root', str(p))
+    g = sh('convert', str(base), str(p), '-compose', 'difference', '-composite', '-threshold', '0', '-trim',
+           '-format', '%w %h %X %Y', 'info:').replace('+', ' ').split()
+    if then:
+        key(then)
+        time.sleep(1)
+    key('Escape')
+    if len(g) != 4:
+        return '', 0
+    w, h, x, y = (int(v) for v in g)
+    row = sh('convert', str(p), '-crop', '%dx20+%d+%d' % (w, x, y + 2), '+repage', '-format', '%#', 'info:').strip()
+    return row, h
+
+
+def server_connections():
+    """established TCP connections to the fake server's port"""
+    n = 0
+    for ln in open('/proc/net/tcp').read().splitlines()[1:]:
+        f = ln.split()
+        if f[3] == '01' and int(f[2].split(':')[1], 16) == 2002:
+            n += 1
+    return n
+
+
+def wait_for(cond, seconds):
+    for _ in range(int(seconds * 5)):
+        if cond():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def term(out, name, *steps):
+    return subprocess.Popen(['python3', str(REPO / 'tests/gui/term.py'), '--port', '2300', '--out',
+                             str(out / name)] + list(steps), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def case_menu_state(out, name):
+    r = {}
+    prog = fresh_dir(Path('/tmp/prog'))
+    shutil.copytree(REPO / 'tests/gui/scripts', prog / 'scripts')
+    srv = subprocess.Popen(['python3', str(REPO / 'tests/gui/fake_server.py'), '--port', '2002'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = start(out, name, prog, ['./twxp'], {})
+    terms = []
+    try:
+        w = wait_win('Information')
+        if w:
+            activate(w)
+            key('Return')
+        w = wait_win('Setup')
+        r['setup'] = bool(w)
+        if not w:
+            return False, r
+        activate(w)
+        # as tests/gui/gui_session.sh: Name, Server address, Server Port, (RLogin), Listening Port, Sectors
+        for keys, text in ((['ctrl+a'], 'test'), (['Tab', 'ctrl+a'], '127.0.0.1'), (['Tab', 'ctrl+a'], '2002'),
+                           (['Tab', 'Tab', 'ctrl+a'], '2300'), (['Tab', 'ctrl+a'], '1000')):
+            key(*keys)
+            sh('xdotool', 'type', '--delay', '60', text)
+        key('alt+o')
+        time.sleep(1)
+        key('alt+o')
+        r['database'] = (prog / 'data' / 'test.xdb').is_file()
+        r['setup_closed'] = gone('Setup', 10)
+        time.sleep(1)
+        # 1. not connected
+        row_a, h_a = menu_shot(out, name + '-1-idle')
+        r['menu_height_idle'] = h_a
+        # 2. connected (from a terminal: nothing here depends on the menu)
+        terms.append(term(out, name + '-term', 'recv:2', 'send:$', 'recv:1.5', 'send:c', 'recv:300'))
+        r['connected'] = wait_for(lambda: server_connections() >= 1, 15)
+        time.sleep(1)
+        row_b, h_b = menu_shot(out, name + '-2-connected')
+        r['row_changes_when_connected'] = bool(row_a) and bool(row_b) and row_a != row_b
+        # 3. the row's mnemonic c is Disconnect now
+        menu_shot(out, name + '-3-disconnect', then='c')
+        r['disconnected_by_menu'] = wait_for(lambda: server_connections() == 0, 10)
+        time.sleep(1)
+        row_c, h_c = menu_shot(out, name + '-4-idle-again')
+        r['row_back_when_disconnected'] = bool(row_c) and row_c == row_a
+        # 4. a running script: the Stop rows
+        terms.append(term(out, name + '-term2', 'recv:2', 'send:$', 'recv:1', 'send:s', 'recv:1', 'send:s', 'recv:1',
+                          'send:gui_window\\r', 'recv:300'))
+        r['script_window'] = bool(wait_win('Test Window', 20))
+        time.sleep(1)
+        row_d, h_d = menu_shot(out, name + '-5-script')
+        r['menu_height_script'] = h_d
+        sh('xdotool', 'mousemove', '12', '12', 'click', '3')
+        time.sleep(1)
+        key('a')
+        key('a')
+        r['script_stopped'] = gone('Test Window', 10)
+        time.sleep(1)
+        row_e, h_e = menu_shot(out, name + '-6-stopped')
+        r['menu_height_stopped'] = h_e
+        r['rc'] = tray_exit(p, out, name)
+    finally:
+        for t in terms:
+            t.kill()
+        srv.kill()
+    ok = (r['database'] and r['setup_closed'] and r['connected'] and r['row_changes_when_connected'] and
+          r['disconnected_by_menu'] and r['row_back_when_disconnected'] and r['script_window'] and
+          h_a > 0 and h_b == h_a and h_d > h_a and r['script_stopped'] and h_e == h_a and r['rc'] == 0)
+    return ok, r
+
+
 CASES = {
     'fresh': lambda out: case_plain(out, 'fresh', True),
     'no-dll': lambda out: case_plain(out, 'no-dll', False),
     'user-data': lambda out: case_user_data(out, 'user-data', False),
     'user-env': lambda out: case_user_data(out, 'user-env', True),
     'trace-note': lambda out: case_trace_note(out, 'trace-note'),
+    'menu-state': lambda out: case_menu_state(out, 'menu-state'),
 }
 
 
@@ -317,6 +441,8 @@ def inner(out):
             except Exception as e:  # a case that cannot run is a failed case, not a lost report
                 ok, detail = False, {'error': repr(e)}
             sh('pkill', '-x', 'twxp')
+            sh('pkill', '-f', 'fake_server.py')
+            sh('pkill', '-f', 'term.py')
             rows[name] = {'pass': ok, 'detail': detail}
             print('%s %-11s %s' % ('PASS' if ok else 'FAIL', name, json.dumps(detail)), flush=True)
         (out / 'report.json').write_text(json.dumps(rows, indent=1))
