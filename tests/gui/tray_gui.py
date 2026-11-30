@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tray icon, program files, --user-data and the trace-note dialog of the GUI program (Qt6).
+"""Tray icon, program files, --user-data, the trace-note dialog and script loading of the GUI
+program (Qt6).
 
     python3 tests/gui/tray_gui.py [--out test-results/phase4/tray-gui] [--bin out/bin/...] [--only CASE]
 
@@ -34,6 +35,19 @@ menu's Exit. Nothing is compared with the original here: these are the port's ow
               and change back, and the server connection must be gone. Then a script is started
               from a terminal: the menu grows by the two Stop rows, and is the first size again
               after Stop All Scripts > All.
+  load-script the tray menu's Load Script file dialog and Quick Load hand core the logical
+              (Windows-style) name of the file, as the original hands it the Windows path
+              (docs/decisions.md 2026-11-29 "Native paths"; the original's messages for
+              C:\\TWX27\\Scripts\\x.ts are in docs/status.md "Phase 4 verifier run 1"). The
+              program directory is /tmp/prog, its scripts tests/gui/scripts_load. A terminal is
+              connected and everything it receives is read. (1) The dialog opens with the
+              original's default name script.ts in it: Enter alone loads scripts/script.ts.
+              (2) mybot.ts typed with xdotool: a name with "bot" in it goes through the bot
+              loader. (3) Quick Load > Misc > first row (aquick.ts). Every "Loading and compiling
+              script:" line names \\tmp\\prog\\scripts\\<file>, the scripts run,
+              listActiveScripts gives the bare file names, and the run-time error of script.ts
+              names 'SCRIPT.TS'. The Stop Script submenu is pictured (it shows the same short
+              names).
 
   signals     SIGTERM, SIGHUP and SIGINT (one program run each, Setup open, as a desktop logout finds it)
               end the program through the normal exit path: status 0 and the settings file written
@@ -52,6 +66,7 @@ cases that do not depend on Qt's window geometry (menu-state, trace-note).
 import argparse
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -447,6 +462,13 @@ def menu_shot(out, name, then=None):
     return row, h
 
 
+def diff_box(a, b):
+    """[w, h, x, y] of the box around everything that differs between two screenshots ([] = nothing)"""
+    g = sh('convert', str(a), str(b), '-compose', 'difference', '-composite', '-threshold', '0', '-trim',
+           '-format', '%w %h %X %Y', 'info:').replace('+', ' ').split()
+    return [int(v) for v in g] if len(g) == 4 else []
+
+
 def server_connections():
     """established TCP connections to the fake server's port"""
     n = 0
@@ -470,6 +492,19 @@ def term(out, name, *steps):
                              str(out / name)] + list(steps), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def make_database(w):
+    """in the Setup window w (first start): database `test`, server 127.0.0.1:2002, listening on 2300"""
+    activate(w)
+    # as tests/gui/gui_session.sh: Name, Server address, Server Port, (RLogin), Listening Port, Sectors
+    for keys, text in ((['ctrl+a'], 'test'), (['Tab', 'ctrl+a'], '127.0.0.1'), (['Tab', 'ctrl+a'], '2002'),
+                       (['Tab', 'Tab', 'ctrl+a'], '2300'), (['Tab', 'ctrl+a'], '1000')):
+        key(*keys)
+        sh('xdotool', 'type', '--delay', '60', text)
+    key('alt+o')
+    time.sleep(1)
+    key('alt+o')
+
+
 def case_menu_state(out, name):
     r = {}
     prog = fresh_dir(Path('/tmp/prog'))
@@ -487,15 +522,7 @@ def case_menu_state(out, name):
         r['setup'] = bool(w)
         if not w:
             return False, r
-        activate(w)
-        # as tests/gui/gui_session.sh: Name, Server address, Server Port, (RLogin), Listening Port, Sectors
-        for keys, text in ((['ctrl+a'], 'test'), (['Tab', 'ctrl+a'], '127.0.0.1'), (['Tab', 'ctrl+a'], '2002'),
-                           (['Tab', 'Tab', 'ctrl+a'], '2300'), (['Tab', 'ctrl+a'], '1000')):
-            key(*keys)
-            sh('xdotool', 'type', '--delay', '60', text)
-        key('alt+o')
-        time.sleep(1)
-        key('alt+o')
+        make_database(w)
         r['database'] = (prog / 'data' / 'test.xdb').is_file()
         r['setup_closed'] = gone('Setup', 10)
         time.sleep(1)
@@ -540,6 +567,126 @@ def case_menu_state(out, name):
     return ok, r
 
 
+def term_text(d):
+    """what a term.py session has received so far (its finished recv steps), escape sequences removed"""
+    raw = b''.join(f.read_bytes() for f in sorted(Path(d).glob('*-recv.bin')))
+    return re.sub(rb'\x1b\[[0-9;]*[A-Za-z]', b'', raw).decode('latin-1').replace('\r', '')
+
+
+def load_dialog(out, name, text=None):
+    """tray menu > Load Script; `text` typed over the file name (None: the name the dialog came up
+    with), Enter. TRUE when the dialog opened and closed again"""
+    tray_menu('l')
+    w = wait_win('Load Script', 10)
+    if not w:
+        shot(out, name + '-no-dialog')
+        return False
+    activate(w)
+    time.sleep(0.5)
+    if text is not None:
+        key('ctrl+a')
+        sh('xdotool', 'type', '--delay', '60', text)
+        time.sleep(0.3)
+    shot(out, name)
+    key('Return')
+    closed = gone('Load Script', 10)
+    if not closed:
+        shot(out, name + '-still-open')
+        key('Escape')
+        key('Escape')
+    return closed
+
+
+def case_load_script(out, name):
+    r = {}
+    prog = fresh_dir(Path('/tmp/prog'))
+    shutil.copytree(REPO / 'tests/gui/scripts_load', prog / 'scripts')
+    logical = '\\tmp\\prog\\scripts\\'
+    srv = subprocess.Popen(['python3', str(REPO / 'tests/gui/fake_server.py'), '--port', '2002'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = start(out, name, prog, ['./twxp'], {})
+    terms = []
+    tdir = out / (name + '-term')
+    shutil.rmtree(tdir, ignore_errors=True)
+
+    def seen(text, seconds=15):
+        return wait_for(lambda: text in term_text(tdir), seconds)
+
+    try:
+        w = wait_win('Information')
+        if w:
+            activate(w)
+            key('Return')
+        w = wait_win('Setup')
+        r['setup'] = bool(w)
+        if not w:
+            return False, r
+        make_database(w)
+        r['database'] = (prog / 'data' / 'test.xdb').is_file()
+        r['setup_closed'] = gone('Setup', 10)
+        time.sleep(1)
+        terms.append(term(out, name + '-term', *(['recv:1'] * 99)))
+        r['terminal'] = seen('Press $ to activate terminal menu')
+        # 1. the dialog's own default name
+        r['default_dialog'] = load_dialog(out, name + '-1-default')
+        r['default_loading'] = seen('Loading and compiling script: %sscript.ts\n' % logical)
+        r['default_ran'] = seen('script.ts running', 5)
+        r['default_listed'] = seen('[script.ts]', 5)
+        r['default_runtime_error'] = seen("Script run-time error in 'SCRIPT.TS': Division by zero", 5)
+        r['default_terminated'] = seen('Script terminated: %sscript.ts\n' % logical, 5)
+        # 2. a typed name with "bot" in it
+        r['bot_dialog'] = load_dialog(out, name + '-2-bot', 'mybot.ts')
+        r['bot_loading'] = seen('Loading and compiling script: %smybot.ts\n' % logical)
+        r['bot_ran'] = seen('mybot running', 5)
+        r['bot_listed'] = seen('[mybot.ts]', 5)
+        # the Stop Script submenu, for the record
+        sh('xdotool', 'mousemove', '12', '12', 'click', '3')
+        time.sleep(1)
+        key('s')
+        shot(out, name + '-3-stop-menu')
+        key('Escape')
+        key('Escape')
+        # 3. Quick Load > Misc > the first script
+        sh('xdotool', 'mousemove', '12', '12', 'click', '3')
+        time.sleep(1)
+        # (the keyboard opens the Quick Load submenu but does not get into it on Qt: the rows are
+        # found by what each step adds to the screen, and reached with the mouse as a user does)
+        menu = shot(out, name + '-4-menu')
+        key('q')
+        sub = shot(out, name + '-5-quick')
+        g = diff_box(menu, sub)            # the Quick Load row and, right of it, the one-row submenu (Misc)
+        r['quick_boxes'] = [g]
+        if g:
+            edge = g[2] + g[0]             # right edge of the Misc submenu
+            sh('xdotool', 'mousemove', str(edge - 40), str(g[3] + g[1] // 2))
+            time.sleep(1.5)
+            rows = out / (name + '-6-quick-misc.png')
+            sh('import', '-window', 'root', str(rows))
+            g = diff_box(sub, rows)        # the Misc row and, right of it, its scripts
+            r['quick_boxes'].append(g)
+            if g and g[2] + g[0] > edge:
+                sh('xdotool', 'mousemove', str((edge + g[2] + g[0]) // 2), str(g[3] + 11), 'click', '1')
+        r['quick_loading'] = seen('Loading and compiling script: %saquick.ts\n' % logical)
+        if not r['quick_loading']:   # leave no menu open for the exit below
+            key('Escape', 'Escape', 'Escape')
+        r['quick_ran'] = seen('aquick running', 5)
+        r['quick_listed'] = seen('{mybot.ts}', 5) and seen('{aquick.ts}', 5)
+        time.sleep(1)
+        r['loading_lines'] = [ln for ln in term_text(tdir).split('\n') if 'Loading and compiling script' in ln]
+        r['rc'] = tray_exit(p, out, name)
+    finally:
+        for t in terms:
+            t.kill()
+        srv.kill()
+        (out / (name + '-terminal.txt')).write_text(term_text(tdir))
+    ok = (all(r.get(k) for k in ('database', 'setup_closed', 'terminal', 'default_dialog', 'default_loading',
+                                 'default_ran', 'default_listed', 'default_runtime_error', 'default_terminated',
+                                 'bot_dialog', 'bot_loading', 'bot_ran', 'bot_listed', 'quick_loading', 'quick_ran',
+                                 'quick_listed')) and
+          len(r['loading_lines']) == 3 and not any('/' in ln for ln in r['loading_lines']) and r['rc'] == 0)
+    return ok, r
+
+
 CASES = {
     'fresh': lambda out: case_plain(out, 'fresh', True),
     'no-dll': lambda out: case_plain(out, 'no-dll', False),
@@ -551,6 +698,7 @@ CASES = {
     'signals': lambda out: case_signals(out, 'signals'),
     'ro-dir': lambda out: case_ro_dir(out, 'ro-dir'),
     'user-data-fail': lambda out: case_user_data_fail(out, 'user-data-fail'),
+    'load-script': lambda out: case_load_script(out, 'load-script'),
 }
 
 
