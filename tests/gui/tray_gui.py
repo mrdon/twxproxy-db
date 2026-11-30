@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Tray icon, program files, --user-data and the trace-note dialog of the GUI program (Qt6).
+
+    python3 tests/gui/tray_gui.py [--out test-results/phase4/tray-gui] [--bin out/bin/...] [--only CASE]
+
+One twxg/gui-test container (Xvfb, openbox, stalonetray at +0+0 with 24 px icons); per case a
+fresh program directory, the program started, driven with xdotool and left through the tray
+menu's Exit. Nothing is compared with the original here: these are the port's own rules
+(docs/decisions.md 2026-11-29).
+
+  fresh       binary and twxp.dll, nothing else: the Welcome box, then Setup. The tray slot shows
+              an icon (more than one colour; the empty slot before the start is one flat colour,
+              which is what the program showed before commit d89b6e5), and Setup shows the icon
+              of twxp.dll. XDG_DATA_HOME is set and stays untouched (no --user-data: the program
+              directory is the executable's).
+  no-dll      the same without twxp.dll: the program starts, the tray shows the program's own
+              icon (TWXP.res), Setup's icon box stays empty.
+  user-data   binary and twxp.dll in an install directory, started from another directory with
+              --user-data: the Welcome box; data/, scripts/, logs/ and on exit TWX2401.dat and
+              twxp.cfg are made in $XDG_DATA_HOME/twxproxy (mode 0700); the install directory
+              gets nothing new; the tray shows an icon and Setup the icon of the install
+              directory's twxp.dll.
+  user-env    the same install and data directory again with TWXP_USER_DATA=1 instead of the
+              option: no Welcome box (data/ is there), the settings file is written there again.
+  trace-note  TWXP_TRACE=trace.jsonl: the tray menu's "Add trace note..." (mnemonic n) opens the
+              input box; a typed note confirmed with Enter is one `note` record with source `gui`
+              and the text; a second one cancelled with Escape, and an empty one confirmed, write
+              nothing.
+
+Screenshots of every step are kept in the output directory.
+"""
+import argparse
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / 'tests' / 'lib'))
+import slots  # noqa: E402  (host-wide limit on Xvfb containers)
+BIN = 'out/bin/linux-x86_64/twxp-qt6'
+DLL = REPO / 'Source/TWX27/TWXP.dll'
+TRAY = '24x24+0+0'             # stalonetray's one slot
+# Setup's TrayImage (32x32 at 249,272 of the Setup window's client area on Qt6, measured on a
+# screenshot; gui/FormSetup.lfm: 224,167 on its page), with a margin of 2
+SETUP_ICON = '36x36+247+270'
+NOTE = 'tray note 4711: looks wrong here'
+ENV = dict(TWXP_FAKE_NOW='2026-03-14 12:00:00', TWXP_TEST_MODE='1', NO_AT_BRIDGE='1')
+
+
+def sh(*c):
+    return subprocess.run(list(c), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True).stdout
+
+
+def key(*k):
+    sh('xdotool', 'key', '--delay', '120', *k)
+    time.sleep(0.4)
+
+
+def wait_win(title, seconds=20):
+    """the id of a visible window with exactly this title, or ''"""
+    for _ in range(int(seconds * 5)):
+        w = sh('xdotool', 'search', '--onlyvisible', '--name', '^%s$' % title).split()
+        if w:
+            return w[-1]
+        time.sleep(0.2)
+    return ''
+
+
+def gone(title, seconds=5):
+    for _ in range(int(seconds * 5)):
+        if not sh('xdotool', 'search', '--onlyvisible', '--name', '^%s$' % title).split():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def activate(w):
+    sh('xdotool', 'windowactivate', '--sync', w)
+    time.sleep(0.3)
+
+
+def colours(png, crop):
+    """number of different colours in a crop of a screenshot"""
+    return int(sh('convert', str(png), '-crop', crop, '+repage', '-format', '%k', 'info:').strip() or 0)
+
+
+def shot(out, name):
+    sh('xdotool', 'mousemove', '1200', '1000')
+    time.sleep(0.5)
+    p = out / (name + '.png')
+    sh('import', '-window', 'root', str(p))
+    return p
+
+
+def setup_icon_colours(out, name, w):
+    """colours in the Setup form's tray icon box (1 = empty)"""
+    x = sh('xwininfo', '-id', w)
+    qx = int(x.split('Absolute upper-left X:')[1].split()[0])
+    qy = int(x.split('Absolute upper-left Y:')[1].split()[0])
+    p = shot(out, name + '-setup')
+    cw, ch, cx, cy = SETUP_ICON.replace('x', '+').split('+')
+    return colours(p, '%sx%s+%d+%d' % (cw, ch, qx + int(cx), qy + int(cy)))
+
+
+def tray_menu(k):
+    sh('xdotool', 'mousemove', '12', '12', 'click', '3')
+    time.sleep(1)
+    key(k)
+
+
+def tray_exit(p, out, name):
+    tray_menu('x')
+    try:
+        return p.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        shot(out, name + '-stuck')
+        p.kill()
+        return 'killed'
+
+
+def start(out, name, cwd, argv, env):
+    logf = open(out / (name + '.log'), 'w')
+    return subprocess.Popen(argv, cwd=str(cwd), env=dict(os.environ, **ENV, **env), stdout=logf,
+                            stderr=subprocess.STDOUT)
+
+
+def fresh_dir(path, dll=True):
+    shutil.rmtree(path, ignore_errors=True)
+    path.mkdir(parents=True)
+    shutil.copy(REPO / ARGS.bin, path / 'twxp')
+    if dll:
+        shutil.copy(DLL, path / 'twxp.dll')
+    return path
+
+
+def listing(path):
+    return sorted(str(f.relative_to(path)) for f in path.rglob('*'))
+
+
+def case_plain(out, name, dll):
+    """fresh / no-dll: the program directory is the executable's"""
+    r = {}
+    prog = fresh_dir(Path('/tmp/prog'), dll)
+    xdg = Path('/tmp/xdg-unused')
+    shutil.rmtree(xdg, ignore_errors=True)
+    r['empty_tray_colours'] = colours(shot(out, name + '-before'), TRAY)
+    p = start(out, name, prog, ['./twxp'], {'XDG_DATA_HOME': str(xdg)})
+    w = wait_win('Information')
+    r['welcome'] = bool(w)
+    if w:
+        activate(w)
+        key('Return')
+    w = wait_win('Setup')
+    r['setup'] = bool(w)
+    time.sleep(1)
+    r['tray_colours'] = colours(shot(out, name + '-tray'), TRAY)
+    r['setup_icon_colours'] = setup_icon_colours(out, name, w) if w else 0
+    r['rc'] = tray_exit(p, out, name)
+    r['data_dir'] = (prog / 'data').is_dir()
+    r['settings_saved'] = (prog / 'TWX2401.dat').is_file()
+    r['xdg_untouched'] = not xdg.exists()
+    ok = (r['empty_tray_colours'] == 1 and r['welcome'] and r['setup'] and r['tray_colours'] > 1 and r['rc'] == 0 and
+          r['data_dir'] and r['settings_saved'] and r['xdg_untouched'] and
+          ((r['setup_icon_colours'] > 1) if dll else (r['setup_icon_colours'] == 1)))
+    return ok, r
+
+
+def case_user_data(out, name, by_env):
+    """user-data / user-env: a read-only style install, the data in $XDG_DATA_HOME/twxproxy"""
+    r = {}
+    inst = Path('/tmp/inst')
+    xdg = Path('/tmp/xdg')
+    data = xdg / 'twxproxy'
+    if not by_env:
+        fresh_dir(inst)
+        shutil.rmtree(xdg, ignore_errors=True)
+    before = listing(inst)
+    cwd = Path('/tmp/elsewhere')
+    cwd.mkdir(exist_ok=True)
+    env = {'XDG_DATA_HOME': str(xdg)}
+    argv = [str(inst / 'twxp')]
+    if by_env:
+        env['TWXP_USER_DATA'] = '1'
+        os.utime(data / 'TWX2401.dat', (0, 0))    # proves below that the program wrote it again
+    else:
+        argv.append('--user-data')
+    p = start(out, name, cwd, argv, env)
+    if by_env:
+        r['welcome'] = bool(wait_win('Information', 3))
+        w = wait_win('Setup')
+    else:
+        w = wait_win('Information')
+        r['welcome'] = bool(w)
+        if w:
+            activate(w)
+            key('Return')
+        w = wait_win('Setup')
+    r['setup'] = bool(w)
+    time.sleep(1)
+    r['tray_colours'] = colours(shot(out, name + '-tray'), TRAY)
+    r['setup_icon_colours'] = setup_icon_colours(out, name, w) if w else 0
+    r['rc'] = tray_exit(p, out, name)
+    r['data_listing'] = listing(data) if data.is_dir() else []
+    r['data_mode'] = oct(stat.S_IMODE(data.stat().st_mode)) if data.is_dir() else ''
+    r['install_unchanged'] = listing(inst) == before
+    r['cwd_untouched'] = listing(cwd) == []
+    r['settings_written'] = (data / 'TWX2401.dat').is_file() and (data / 'TWX2401.dat').stat().st_mtime > 0
+    ok = (r['welcome'] == (not by_env) and r['setup'] and r['tray_colours'] > 1 and r['setup_icon_colours'] > 1 and
+          r['rc'] == 0 and r['install_unchanged'] and r['cwd_untouched'] and r['settings_written'] and
+          r['data_mode'] == '0o700' and
+          all(n in r['data_listing'] for n in ('data', 'scripts', 'logs', 'TWX2401.dat', 'twxp.cfg')))
+    return ok, r
+
+
+def notes(trace):
+    got = []
+    if trace.is_file():
+        for line in trace.read_text(errors='replace').splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if rec.get('ev') == 'note':
+                got.append(rec)
+    return got
+
+
+def open_note_box(out, name):
+    tray_menu('n')
+    w = wait_win('Add trace note', 10)
+    shot(out, name)
+    if w:
+        activate(w)
+    return w
+
+
+def case_trace_note(out, name):
+    r = {}
+    prog = fresh_dir(Path('/tmp/prog'))
+    (prog / 'data').mkdir()
+    trace = prog / 'trace.jsonl'
+    p = start(out, name, prog, ['./twxp'], {'TWXP_TRACE': 'trace.jsonl'})
+    w = wait_win('Setup')
+    r['setup'] = bool(w)
+    time.sleep(1)
+    # 1. a note, confirmed
+    w = open_note_box(out, name + '-box')
+    r['box'] = bool(w)
+    if w:
+        sh('xdotool', 'type', '--delay', '40', NOTE)
+        time.sleep(0.3)
+        shot(out, name + '-typed')
+        key('Return')
+        r['box_closed'] = gone('Add trace note')
+    time.sleep(0.5)
+    got = notes(trace)
+    r['notes_after_ok'] = got
+    ok = (r['setup'] and r['box'] and r.get('box_closed') and len(got) == 1 and got[0].get('source') == 'gui' and
+          got[0].get('text') == NOTE and got[0].get('len') == len(NOTE))
+    # 2. a note, cancelled
+    w = open_note_box(out, name + '-box2')
+    r['box2'] = bool(w)
+    if w:
+        sh('xdotool', 'type', '--delay', '40', 'never written')
+        time.sleep(0.3)
+        key('Escape')
+        r['box2_closed'] = gone('Add trace note')
+    time.sleep(0.5)
+    r['notes_after_cancel'] = len(notes(trace))
+    # 3. an empty note, confirmed
+    w = open_note_box(out, name + '-box3')
+    r['box3'] = bool(w)
+    if w:
+        key('Return')
+        r['box3_closed'] = gone('Add trace note')
+    time.sleep(0.5)
+    r['notes_after_empty'] = len(notes(trace))
+    r['rc'] = tray_exit(p, out, name)
+    if trace.is_file():
+        shutil.copy(trace, out / (name + '.jsonl'))
+    ok = bool(ok and r['box2'] and r.get('box2_closed') and r['notes_after_cancel'] == 1 and r['box3'] and
+              r.get('box3_closed') and r['notes_after_empty'] == 1 and r['rc'] == 0)
+    return ok, r
+
+
+CASES = {
+    'fresh': lambda out: case_plain(out, 'fresh', True),
+    'no-dll': lambda out: case_plain(out, 'no-dll', False),
+    'user-data': lambda out: case_user_data(out, 'user-data', False),
+    'user-env': lambda out: case_user_data(out, 'user-env', True),
+    'trace-note': lambda out: case_trace_note(out, 'trace-note'),
+}
+
+
+def inner(out):
+    out = Path(out)
+    os.environ['DISPLAY'] = ':99'
+    subprocess.Popen(['Xvfb', ':99', '-screen', '0', '1280x1024x24', '-nolisten', 'tcp'],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    subprocess.Popen(['openbox'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(['stalonetray', '--geometry', '1x1+0+0', '-i', '24', '--kludges=force_icons_size'],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    rows = {}
+    try:
+        for name, fn in CASES.items():
+            if ARGS.only and name not in ARGS.only:
+                continue
+            try:
+                ok, detail = fn(out)
+            except Exception as e:  # a case that cannot run is a failed case, not a lost report
+                ok, detail = False, {'error': repr(e)}
+            sh('pkill', '-x', 'twxp')
+            rows[name] = {'pass': ok, 'detail': detail}
+            print('%s %-11s %s' % ('PASS' if ok else 'FAIL', name, json.dumps(detail)), flush=True)
+        (out / 'report.json').write_text(json.dumps(rows, indent=1))
+    finally:
+        uid, gid = (int(x) for x in os.environ.get('HOST_IDS', '0:0').split(':'))
+        for f in out.iterdir():
+            os.lchown(f, uid, gid)
+        os.lchown(out, uid, gid)
+    return bool(rows) and all(r['pass'] for r in rows.values())
+
+
+def main():
+    global ARGS
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out', default='test-results/phase4/tray-gui')
+    ap.add_argument('--bin', default=BIN, help='the Qt6 GUI binary, relative to the repo')
+    ap.add_argument('--only', action='append', choices=sorted(CASES), help='run only this case (repeatable)')
+    ap.add_argument('--inner', action='store_true')
+    ARGS = ap.parse_args()
+    if ARGS.inner:
+        sys.exit(0 if inner('/work/' + ARGS.out) else 1)
+    os.makedirs(ARGS.out, exist_ok=True)
+    cmd = ['python3', '-u', '/work/tests/gui/tray_gui.py', '--inner', '--out', ARGS.out, '--bin', ARGS.bin]
+    for c in ARGS.only or []:
+        cmd += ['--only', c]
+    with slots.slots(1, 'gui tray'):
+        r = subprocess.run(['docker', 'run', '--rm', '--name', 'twxg-tray-%d' % os.getpid(), '-v', '%s:/work' % REPO,
+                            '-w', '/work', '-e', 'HOST_IDS=%d:%d' % (os.getuid(), os.getgid()), 'twxg/gui-test'] + cmd)
+    print('GUI tray, user data and trace note: %s -> %s' % ('PASS' if r.returncode == 0 else 'FAIL', ARGS.out))
+    sys.exit(r.returncode)
+
+
+if __name__ == '__main__':
+    main()

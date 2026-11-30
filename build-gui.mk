@@ -89,7 +89,8 @@ docker-all:
 #   test-replay-gui-win64  the same with twxp.exe under Wine
 #   check-clipping         every caption fits its control (Qt6, tests/gui/check_clipping.py)
 #   test-t4-gui            T4 settings goldens loaded and saved by the GUI program (Qt6)
-.PHONY: test-replay-gui test-replay-gui-win64 check-clipping test-t4-gui
+#   test-tray-gui          tray icon (also without twxp.dll), --user-data, the trace-note dialog (Qt6)
+.PHONY: test-replay-gui test-replay-gui-win64 check-clipping test-t4-gui test-tray-gui
 test-replay-gui:
 	python3 tests/gui/replay_gui.py run --target linux --out out/replay-gui/linux-run
 test-replay-gui-win64:
@@ -98,6 +99,8 @@ check-clipping:
 	python3 tests/gui/check_clipping.py
 test-t4-gui:
 	python3 tests/gui/t4_gui.py
+test-tray-gui:
+	python3 tests/gui/tray_gui.py
 
 # macOS (Cocoa), HOST build on a Mac like build.mk's NATIVE=1 (rule 8: CI or the owner's Mac, no
 # Docker). LAZ must be a Lazarus tree whose LCL and LazUtils are built for cocoa (CI:

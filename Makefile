@@ -75,11 +75,12 @@ check: image-toolchain ## TIER 1 (about 3 min): unit + golden tests, then the re
 	$(MAKE) -o image-toolchain test-replay-port
 
 # Tier 2, before pushing core or GUI changes: tier 1 plus Windows unit tests under Wine and the GUI build and replays.
-check-full: check ## TIER 2 (about 10 min): tier 1 + Windows unit tests under Wine + GUI build, GUI replay and settings goldens
+check-full: check ## TIER 2 (about 10 min): tier 1 + Windows unit tests under Wine + GUI build, GUI replay, settings goldens, tray tests
 	$(MAKE) -f build.mk test-win64-wine
 	$(RUN_TC) make -f build-gui.mk all
 	$(MAKE) -f build-gui.mk test-replay-gui
 	$(MAKE) -f build-gui.mk test-t4-gui
+	$(MAKE) -f build-gui.mk test-tray-gui
 
 # Tier 3, the failsafe before closing a phase: live sessions against the dockerized game server (random, slow).
 check-live: ## TIER 3 (about 30 min): live comparison and scenario script tests, oracle vs twxpd
