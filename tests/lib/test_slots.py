@@ -114,7 +114,7 @@ class TestLimiter(Base):
         a.stdin.flush()
         tb = float(self.line(b, 'GOT')[2])
         tc = float(self.line(c, 'GOT')[2])
-        self.assertLess(tb, tc)
+        self.assertLessEqual(tb, tc)   # GOT times have 1 ms resolution
 
     def test_fifo(self):
         first = self.holder(4, -1, 'first')
