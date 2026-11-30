@@ -43,7 +43,7 @@ NORMS = {
     'DUP_PROMPT@oracle': 'DUP_PROMPT drops on the oracle side',
     'DUP_PROMPT@port': 'DUP_PROMPT drops on the port side',
     'WARP_ANIM': 'the warp animation frames (box-drawing bars) are cosmetic and timing dependent; removed',
-    'PROGDIR': 'each side\'s program directory (oracle C:\\TWX27 under Wine, port /port/prog) in an absolute path inside a message is replaced by <PROGDIR> and the separators of that path become "/"; the owner decided the port keeps the native absolute path with the original\'s wording (docs/decisions.md 2026-11-29)',
+    'PROGDIR': 'each side\'s program directory (oracle C:\\TWX27 under Wine, port /port/prog in file error texts and its logical name \\port\\prog in script names) in an absolute path inside a message is replaced by <PROGDIR> and the separators of that path become "/"; the owner decided the port keeps the native absolute path with the original\'s wording in file error texts (docs/decisions.md 2026-11-29)',
     'START_PAD': 'the game pads its status line to a fixed width, so the trailing blanks of " Sect <N>|Turns ..." depend on how many digits the random sector has: trailing blanks of that line are removed',
     'LIVE_NPC_TAIL': 'a Federation NPC event ("X warps into/out of the sector.") that the side\'s OWN game server sent (the line is in its recording tap) arrived during the step on one or both sides; the proxy redraws its menu prompt around it differently per timing: both texts are compared line by line only up to the first such event line, and after it must still be equal without the event lines and bare menu prompt lines; an event line its own server never sent does not fire the rule (counted per run; it fired 0 times in the 11 recorded honest runs)',
     'CLOCK24': 'wall-clock times without AM/PM (hh:mm:ss, as scripts print them in their own output and variables; the TL=00:00:00 turn clock of the prompt is kept)',
@@ -80,7 +80,7 @@ def norm_clock(t: str) -> str:
     return t
 
 
-_PROGDIR = re.compile(r'(?:C:\\TWX27|/port/prog)((?:[\\/][^\s"\']*)?)')
+_PROGDIR = re.compile(r'(?:C:\\TWX27|/port/prog|\\port\\prog)((?:[\\/][^\s"\']*)?)')
 
 
 def norm_progdir(t: str) -> str:

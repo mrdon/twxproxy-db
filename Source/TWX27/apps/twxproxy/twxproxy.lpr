@@ -140,7 +140,7 @@ var
   S         : TSearchRec;
 begin
   Randomize;
-  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+  ProgramDir := LogicalPath(GetCurrentDir); // lint:file-ok the program directory itself
 
   TWXGlobalVars := TList.Create;
   TWXTimers := TList.Create;
@@ -377,7 +377,7 @@ var
    IniFile     : TIniFile;
    Upgrade     : String;
 begin
-  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+  ProgramDir := LogicalPath(GetCurrentDir); // lint:file-ok the program directory itself
 
   if not FileExists(ProgramDir + '\twxp.cfg') then
   begin

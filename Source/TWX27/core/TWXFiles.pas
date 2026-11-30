@@ -10,6 +10,13 @@ Inside the program, paths stay the Windows-style logical names the original used
                         A segment with no match, and everything after it, is kept as given.
   ResolveCreatePath(P)  for files about to be created: resolves the directory part like
                         ResolvePath and keeps the final component exactly as given.
+  LogicalPath(P)        the other way, for a real path that comes from outside the program (the
+                        current directory, a file dialog): '/' becomes '\', so '/home/u/twx' is
+                        '\home\u\twx' (there is no drive letter; a leading '\' is the root for
+                        ResolvePath), and a segment is given as the ANSI API shows it (AnsiFileName)
+                        when cp1252 has all of it, else left as it is (ResolvePath finds a segment
+                        by its own bytes first). ResolvePath(LogicalPath(P)) names the file P names.
+                        A '\' inside a real name cannot be told from a separator.
 
 High-bit bytes (Unix only; tests/traps/README.md "File names" has the oracle evidence). Logical names
 are the original's ANSI names, code page 1252 bytes; on Windows the ANSI API maps them to Unicode, and
@@ -97,6 +104,8 @@ uses
 
 function ResolvePath(const Path: string): string;
 function ResolveCreatePath(const Path: string): string;
+// The logical (Windows-style) name of a native path (see the header). Windows: the path itself.
+function LogicalPath(const NativePath: string): string;
 
 function FileExists(const FileName: string): Boolean;
 
@@ -791,6 +800,40 @@ end;
 function ResolveCreatePath(const Path: string): string;
 begin
   Result := Path;
+end;
+{$ENDIF}
+
+function LogicalPath(const NativePath: string): string;
+{$IFDEF UNIX}
+var
+  I, Start: Integer;
+  Seg, Ansi: string;
+  Rep: Boolean;
+begin
+  Result := '';
+  I := 1;
+  while (I <= Length(NativePath)) do
+  begin
+    if (NativePath[I] = '/') then
+    begin
+      Result := Result + '\';
+      Inc(I);
+      Continue;
+    end;
+    Start := I;
+    while (I <= Length(NativePath)) and (NativePath[I] <> '/') do
+      Inc(I);
+    Seg := Copy(NativePath, Start, I - Start);
+    Ansi := AnsiFileName(Seg, Rep);
+    if Rep then
+      Result := Result + Ansi
+    else
+      Result := Result + Seg;
+  end;
+end;
+{$ELSE}
+begin
+  Result := NativePath;
 end;
 {$ENDIF}
 

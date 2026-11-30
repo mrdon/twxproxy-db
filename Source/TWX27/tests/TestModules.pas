@@ -8,7 +8,8 @@ uses
   SysUtils,
   Classes;
 
-// Create the nine modules in the original order with ProgramDir = Dir (also made the cwd).
+// Create the nine modules in the original order with ProgramDir = Dir (also made the cwd), as its
+// logical name (TWXFiles.LogicalPath), which is what the programs set.
 procedure CreateModules(const Dir: string);
 // Free them in twxproxy.lpr FinaliseProgram's order and restore the cwd.
 procedure FreeModules;
@@ -37,7 +38,8 @@ uses
   Menu,
   TCP,
   Script,
-  Log;
+  Log,
+  TWXFiles;
 
 type
   TModuleClass = class of TTWXModule;
@@ -66,7 +68,7 @@ begin
   begin
     Module := ModuleClasses[M].Create(nil, PersistenceManager);
     if Module.GetInterface(ITWXGlobals, Globals) then
-      Globals.ProgramDir := Dir;
+      Globals.ProgramDir := LogicalPath(Dir); // as the programs set it
     Globals := nil;
     case M of
       mtMenu: TWXMenu := Module as TModMenu;

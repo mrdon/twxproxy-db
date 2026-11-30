@@ -1100,7 +1100,7 @@ begin
 
   if (OpenDialog.Execute) then
   begin
-    lbAutoRun.Items.Append(OpenDialog.Filename);  
+    lbAutoRun.Items.Append(LogicalPath(OpenDialog.Filename)); // Port: the logical name
   end;
 
   SetCurrentDir(ResolvePath(FProgramDir));

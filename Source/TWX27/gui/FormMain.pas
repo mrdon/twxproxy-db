@@ -592,7 +592,8 @@ begin
 
   if (OpenDialog.Execute) then
   begin
-    Filename := OpenDialog.Filename;
+    // Port: core gets the logical name (on Windows the dialog's own path, as in the original)
+    Filename := LogicalPath(OpenDialog.Filename);
     CompleteFileName(Filename, 'ts');
 
     // MB - Catch when a user is loading a bot without
@@ -699,7 +700,7 @@ begin
   OpenDialog.Title := 'Play Capture File';
 
   if (OpenDialog.Execute) then
-    TWXLog.BeginPlayLog(OpenDialog.Filename);
+    TWXLog.BeginPlayLog(LogicalPath(OpenDialog.Filename));
 end;
 
 procedure TfrmMain.AddWarp(var S : TSector; W : Word);
@@ -979,7 +980,7 @@ begin
         Exit;
 
     try
-      ExportTWXFile(SaveDialog.Filename);
+      ExportTWXFile(LogicalPath(SaveDialog.Filename));
     except
       MessageDlg('An error occured while attempting to export data from the selected database', mtError, [mbOK], 0);
       Exit;
@@ -1014,7 +1015,7 @@ begin
     Errored := FALSE;
 
     try
-      ImportTWXFile(OpenDialog.Filename, KeepRecent);
+      ImportTWXFile(LogicalPath(OpenDialog.Filename), KeepRecent);
     except
       MessageDlg('An error occured while attempting to import data from the selected file', mtError, [mbOK], 0);
       Errored := TRUE;

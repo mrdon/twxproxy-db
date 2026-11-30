@@ -55,12 +55,16 @@ type
     procedure TestDosPathNormalization;
     procedure TestMasksAsFindFirstFile;
     procedure TestDeviceNames;
+    procedure TestLogicalPath;
+    procedure TestLogicalPathRoundTrip;
+    procedure TestLogicalPathIsIdentityOnWindows;
   end;
 
 implementation
 
 uses
   StrUtils,
+  Utility,
   TWXFiles;
 
 
@@ -982,6 +986,65 @@ begin
   end;
   // a device name as a directory is an ordinary (missing) directory
   AssertFalse(TWXFiles.FileExists(Win(FRoot) + '\w\con\f.txt'));
+end;
+
+// A native path as the logical name core works with (GUI file dialogs, the program directory)
+procedure TTestTWXFiles.TestLogicalPath;
+var
+  L: string;
+begin
+  SkipOnWindows;
+  L := LogicalPath('/tmp/prog/scripts/mybot.ts');
+  AssertEquals('\tmp\prog\scripts\mybot.ts', L);
+  // what core does with a script's name: the short name, and the bot loader's test
+  AssertEquals('mybot.ts', ShortFilename(L));
+  AssertTrue(Pos('scripts\', LowerCase(L)) > 0);
+  AssertEquals('', LogicalPath(''));
+  AssertEquals('\', LogicalPath('/'));
+  AssertEquals('scripts\x.ts', LogicalPath('scripts/x.ts'));
+  AssertEquals('\a\b\', LogicalPath('/a/b/'));
+  AssertEquals('\a\\b', LogicalPath('/a//b'));
+  AssertEquals('\a\My Scripts\x y.ts', LogicalPath('/a/My Scripts/x y.ts'));
+  // a UTF-8 name is the cp1252 name the Windows ANSI API shows
+  AssertEquals('\a\caf' + #$E9 + '\x' + #$80 + '.ts', LogicalPath('/a/caf' + #$C3#$A9 + '/x' + #$E2#$82#$AC + '.ts'));
+  // a segment cp1252 cannot show stays as it is (it still resolves by its own bytes), the others are converted
+  AssertEquals('\a\' + #$E4#$B8#$AD + '\caf' + #$E9 + '.ts', LogicalPath('/a/' + #$E4#$B8#$AD + '/caf' + #$C3#$A9 + '.ts'));
+  // bytes that are not UTF-8 (a raw cp1252 name on disk) stay
+  AssertEquals('\a\caf' + #$E9, LogicalPath('/a/caf' + #$E9));
+end;
+
+procedure TTestTWXFiles.TestLogicalPathRoundTrip;
+const
+  Names: array[0..3] of string = ('Scripts/Sub Dir/MyBot.ts', 'Scripts/caf' + #$C3#$A9 + '/x' + #$E2#$82#$AC + '.ts',
+    'Scripts/' + #$E4#$B8#$AD + '/caf' + #$C3#$A9 + '.ts', 'Scripts/plain.ts');
+var
+  I: Integer;
+  L: string;
+begin
+  SkipOnWindows;
+  for I := Low(Names) to High(Names) do
+  begin
+    MakeFile(Names[I], 'x');
+    L := LogicalPath(FRoot + '/' + Names[I]);
+    AssertEquals('no native separator in ' + L, 0, Pos('/', L));
+    AssertPath(FRoot + '/' + Names[I], ResolvePath(L));
+    AssertTrue('exists ' + L, TWXFiles.FileExists(L));
+    AssertEquals(L, LogicalPath(FRoot) + '\' + LogicalPath(Names[I]));
+  end;
+  // a file that is not there yet is created under the name that was given
+  AssertPath(FRoot + '/Scripts/new' + #$C3#$A9 + '.txt', ResolveCreatePath(LogicalPath(FRoot + '/Scripts/new' + #$C3#$A9 + '.txt')));
+end;
+
+procedure TTestTWXFiles.TestLogicalPathIsIdentityOnWindows;
+begin
+{$IFDEF MSWINDOWS}
+  AssertEquals('C:\TWX27\Scripts\x.ts', LogicalPath('C:\TWX27\Scripts\x.ts'));
+  AssertEquals('C:/TWX27/Scripts\x.ts', LogicalPath('C:/TWX27/Scripts\x.ts'));
+  AssertEquals('\\server\share\caf' + #$E9 + '.ts', LogicalPath('\\server\share\caf' + #$E9 + '.ts'));
+{$ELSE}
+  WriteLn('  SKIPPED: TWXFiles TestLogicalPathIsIdentityOnWindows: Windows only');
+  Ignore('Windows only');
+{$ENDIF}
 end;
 
 initialization

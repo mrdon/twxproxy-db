@@ -223,7 +223,7 @@ var
   S         : TSearchRec;
 begin
   Randomize;
-  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+  ProgramDir := LogicalPath(GetCurrentDir); // lint:file-ok the program directory itself
 
   // Create dirs if they aren't there
   if not (DirectoryExists(ResolvePath(ProgramDir + '\data'))) then
@@ -389,7 +389,7 @@ var
    IniFile     : TIniFile;
    Upgrade     : String;
 begin
-  ProgramDir := GetCurrentDir; // lint:file-ok the program directory itself
+  ProgramDir := LogicalPath(GetCurrentDir); // lint:file-ok the program directory itself
 
   if not TWXFiles.FileExists(ProgramDir + '\twxp.cfg') then
   begin
@@ -937,7 +937,7 @@ begin
     Exit;
   end;
   SetCurrentDir(Dir); // lint:file-ok real temp path, not a logical name
-  ProgramDir := Dir;
+  ProgramDir := LogicalPath(Dir);
 
   CreateModules;
   try

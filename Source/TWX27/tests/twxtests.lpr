@@ -25,6 +25,7 @@ uses
   TestTrace,
   TestHeadless,
   TestScriptReload,
+  TestScriptPaths,
   TestQuickText,
   TestBigText
 {$IFDEF UNIX}
