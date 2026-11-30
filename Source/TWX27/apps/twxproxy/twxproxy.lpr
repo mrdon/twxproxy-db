@@ -649,6 +649,7 @@ begin
   // the forms inside GUI.pas)
   StartTrace;
   InstallLclEventLoop;
+  InstallStopSignals; // Unix: SIGTERM/SIGHUP/SIGINT leave through the normal exit path
   SetTWXGUIBackend(LclGUIBackend);
 
   InitProgram;

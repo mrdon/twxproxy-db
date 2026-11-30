@@ -88,9 +88,20 @@ type
 // install a TLclEventLoop as the core's event loop (before the modules are created)
 function InstallLclEventLoop: TLclEventLoop;
 
+// Unix: SIGINT, SIGTERM and SIGHUP end the program through the normal exit path (EventLoop.Terminate,
+// as the tray menu's Exit); SIGUSR1, SIGUSR2, SIGALRM and SIGPIPE are ignored, as twxpd does. The
+// handler only writes a byte to a pipe whose read end the LCL main loop watches (AddEventHandler,
+// like the eventer's handle); no threads. Call after Application.Initialize and
+// InstallLclEventLoop. Elsewhere it does nothing (Windows: the console of a GUI program is none).
+procedure InstallStopSignals;
+
 implementation
 
 uses
+{$IFDEF UNIX}
+  BaseUnix,
+  Unix,
+{$ENDIF}
   SysUtils,
   LCLIntf,
   Forms,
@@ -121,6 +132,77 @@ begin
   SetEventLoop(Intf);
   LoopExceptionHandler := LclLoopException;
 end;
+
+{$IFDEF UNIX}
+const
+  FD_CLOEXEC = 1;
+
+type
+  TStopWatcher = class
+    procedure Readable(AData: PtrInt; AFlags: dword);
+  end;
+
+var
+  StopPipe: TFilDes = (-1, -1);
+  StopWatch: PEventHandler = nil;
+  StopWatcher: TStopWatcher = nil;
+
+procedure OnStopSignal(Sig: cint); cdecl;
+var
+  B: Byte;
+begin
+  // async-signal-safe: one write to the self-pipe, errno kept for the interrupted code
+  B := Byte(Sig);
+  fpWrite(StopPipe[1], B, 1);
+end;
+
+procedure TStopWatcher.Readable(AData: PtrInt; AFlags: dword);
+var
+  B: array[0..15] of Byte;
+begin
+  while (fpRead(StopPipe[0], B, SizeOf(B)) > 0) do
+    ;
+  if (EventLoop <> nil) then
+    EventLoop.Terminate;
+end;
+
+procedure InstallStopSignals;
+var
+  Act: SigActionRec;
+begin
+  if (StopPipe[0] >= 0) then
+    Exit;
+  if (fpPipe(StopPipe) <> 0) then
+  begin
+    WriteStdErr('twxp: no signal pipe (' + IntToStr(fpGetErrno) + '): SIGTERM/SIGHUP/SIGINT keep their default action');
+    StopPipe[0] := -1;
+    Exit;
+  end;
+  fpFcntl(StopPipe[0], F_SETFL, fpFcntl(StopPipe[0], F_GETFL) or O_NONBLOCK);
+  fpFcntl(StopPipe[1], F_SETFL, fpFcntl(StopPipe[1], F_GETFL) or O_NONBLOCK);
+  fpFcntl(StopPipe[0], F_SETFD, FD_CLOEXEC);
+  fpFcntl(StopPipe[1], F_SETFD, FD_CLOEXEC);
+  StopWatcher := TStopWatcher.Create;
+  StopWatch := AddEventHandler(StopPipe[0], IO_READ, StopWatcher.Readable, 0);
+  FillChar(Act, SizeOf(Act), 0);
+  Act.sa_handler := SigActionHandler(@OnStopSignal);
+  Act.sa_flags := SA_RESTART;
+  fpSigAction(SIGINT, @Act, nil);
+  fpSigAction(SIGTERM, @Act, nil);
+  fpSigAction(SIGHUP, @Act, nil);  // the session ends / the terminal closes: a clean stop
+  FillChar(Act, SizeOf(Act), 0);
+  Act.sa_handler := SigActionHandler(SIG_IGN);
+  fpSigAction(SIGPIPE, @Act, nil);
+  // their default action ends the process with nothing saved; the program gives them no meaning
+  fpSigAction(SIGUSR1, @Act, nil);
+  fpSigAction(SIGUSR2, @Act, nil);
+  fpSigAction(SIGALRM, @Act, nil);
+end;
+{$ELSE}
+procedure InstallStopSignals;
+begin
+end;
+{$ENDIF}
 
 constructor TLclEventLoop.Create;
 begin

@@ -35,6 +35,9 @@ menu's Exit. Nothing is compared with the original here: these are the port's ow
               from a terminal: the menu grows by the two Stop rows, and is the first size again
               after Stop All Scripts > All.
 
+  signals     SIGTERM, SIGHUP and SIGINT (one program run each, Setup open, as a desktop logout finds it)
+              end the program through the normal exit path: status 0 and the settings file written
+              (as the tray Exit); SIGUSR1, SIGUSR2, SIGALRM and SIGPIPE are ignored (still running).
 Screenshots of every step are kept in the output directory. --bin with the GTK2 build runs the
 cases that do not depend on Qt's window geometry (menu-state, trace-note).
 """
@@ -223,6 +226,33 @@ def case_user_data(out, name, by_env):
           r['rc'] == 0 and r['install_unchanged'] and r['cwd_untouched'] and r['settings_written'] and
           r['data_mode'] == '0o700' and
           all(n in r['data_listing'] for n in ('data', 'scripts', 'logs', 'TWX2401.dat', 'twxp.cfg')))
+    return ok, r
+
+
+def case_signals(out, name):
+    r = {}
+    ok = True
+    for sig in ('TERM', 'HUP', 'INT'):
+        prog = fresh_dir(Path('/tmp/prog'))
+        (prog / 'data').mkdir()
+        p = start(out, name + '-' + sig, prog, ['./twxp'], {})
+        w = wait_win('Setup')
+        time.sleep(1)
+        alive = p.poll() is None
+        for ign in ('USR1', 'USR2', 'ALRM', 'PIPE'):
+            sh('kill', '-' + ign, str(p.pid))
+        time.sleep(1)
+        r[sig + '_ignored_ok'] = alive and p.poll() is None and bool(w)
+        sh('kill', '-' + sig, str(p.pid))
+        try:
+            rc = p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            shot(out, name + '-' + sig + '-stuck')
+            p.kill()
+            rc = 'killed'
+        r[sig + '_rc'] = rc
+        r[sig + '_saved'] = (prog / 'TWX2401.dat').is_file() and (prog / 'twxp.cfg').is_file()
+        ok = ok and r[sig + '_ignored_ok'] and rc == 0 and r[sig + '_saved']
     return ok, r
 
 
@@ -418,6 +448,7 @@ CASES = {
     'user-env': lambda out: case_user_data(out, 'user-env', True),
     'trace-note': lambda out: case_trace_note(out, 'trace-note'),
     'menu-state': lambda out: case_menu_state(out, 'menu-state'),
+    'signals': lambda out: case_signals(out, 'signals'),
 }
 
 
