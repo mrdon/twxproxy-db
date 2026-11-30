@@ -27,6 +27,7 @@ NORMS = {
     'START': 'the start sector of the new player is random per login (replaced by <START> in start-dependent steps only)',
     'SHAPE': 'start-dependent sector displays are compared by structure: digits -> #, names -> <N>, warp lists collapsed, optional lines (Ports, Planets, Traders, Ships, Fighters, Beacon) dropped, planet class names generalised, new-planet resource table dropped',
     'LIVE_NPC': 'live game events: Federation NPC ships move ("Federals:" blocks, "X warps into/out of the sector." messages with the prompt they reprint) and the game announces recovered turns; in the live comparison (test_live_compare) an event line is removed only when the side\'s OWN game server sent that line (recording tap), see LIVE_NPC_NO_EVIDENCE',
+    'ALIEN_ONE_SIDED': 'a live alien trader (a roaming NPC, "Aliens :" block of a sector display) that only ONE side\'s own game server showed: the block is dropped only where the side\'s own recording tap shows its server sent that "Aliens :" line and the other side\'s server never sent that line anywhere; an Aliens line both servers sent is compared like any other text; counted',
     'LIVE_NPC_NO_EVIDENCE': 'LIVE_NPC event lines left in place because the side\'s own server never sent them (they are then compared like any other text); counted',
     'SHIPMAKER': 'the manufacturer name of the new player ship ("Martin Ind", "Provornyy", ...) is random per login',
     'VISITCOUNT': 'sector counts in the data-menu total depend on how many sectors the random start walk visited (checked against the run\'s own visit count instead)',
@@ -129,13 +130,14 @@ _NPC_EVENT = re.compile(r'\n*[^\n]*\b(warps into|warps out of|enters|leaves) the
 _FED_BLOCK = re.compile(r'^Federals: [^\n]*\n(?:[ ]{5,}[^\n]*\n)*', re.M)
 
 
-NPC_CTX: dict = {'srv': None}
+NPC_CTX: dict = {'srv': None, 'other': None}
 
 
-def npc_context(server_lines: set | None):
+def npc_context(server_lines: set | None, other_lines: set | None = None):
     """LIVE_NPC evidence for the next normalise() calls: the lines of the side's own server text (an event line is
     removed only when that server sent it), or None (no evidence available: the rule fires as before)."""
     NPC_CTX['srv'] = {x.strip() for x in server_lines} if server_lines is not None else None
+    NPC_CTX['other'] = {x.strip() for x in other_lines} if other_lines is not None else None
 
 
 def _npc_sub(rx, rep, t, line_of):
@@ -158,6 +160,24 @@ _NPC_RECOVER = re.compile(r'\n(You recover \d+ of your turns\.)\n(?:\n(?:Command
 _NPC_ANIM = re.compile(r'(│[█ ]*│)\n([^\n]*\b(?:warps into|warps out of) the sector\.)\n\n\n\1')
 
 
+_ALIEN_BLOCK = re.compile(r'^(Aliens\s*:[^\n]*)\n(?:[ ]{5,}[^\n]*\n)*', re.M)
+
+
+def _alien_sub(t: str):
+    """ALIEN_ONE_SIDED: the "Aliens :" block of a sector display is dropped only when the side's OWN server sent its first
+    line and the other side's server never did (NPC_CTX); without evidence for both sides it is left alone."""
+    srv, other = NPC_CTX['srv'], NPC_CTX['other']
+    n = 0
+
+    def f(m):
+        nonlocal n
+        if srv is None or other is None or m.group(1).strip() not in srv or m.group(1).strip() in other:
+            return m.group(0)
+        n += 1
+        return ''
+    return _ALIEN_BLOCK.sub(f, t), n
+
+
 def norm_npc(t: str) -> str:
     t, n = _npc_sub(_NPC_EVENT, '', t, lambda m: m.group(0).strip('\n').split('\n')[0])
     hit('LIVE_NPC', n)
@@ -169,6 +189,8 @@ def norm_npc(t: str) -> str:
     hit('LIVE_NPC', n2)
     t, n = _npc_sub(_FED_BLOCK, '', t, lambda m: m.group(0).split('\n')[0])
     hit('LIVE_NPC', n)
+    t, n = _alien_sub(t)
+    hit('ALIEN_ONE_SIDED', n)
     t, n = re.subn(r'(Ship Info\s*:\s*)[^\n]*?( Merchant Cruiser Ported)', r'\1<MAKER>\2', t)
     hit('SHIPMAKER', n)
     t, n = re.subn(r'(christen your new )[^\n]*?( Merchant Cruiser)', r'\1<MAKER>\2', t)

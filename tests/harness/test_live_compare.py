@@ -60,7 +60,8 @@ RUNS: dict = {}          # side -> Run of the comparison in progress (LIVE_NPC e
 
 def _npc_evidence(side):
     r = RUNS.get(side)
-    C.npc_context(_server_lines(r) if r is not None else None)
+    ro = RUNS.get('port' if side == 'oracle' else 'oracle')
+    C.npc_context(_server_lines(r) if r is not None else None, _server_lines(ro) if ro is not None else None)
 
 
 def n_text(t, heap=True, raw=None, side=None):
