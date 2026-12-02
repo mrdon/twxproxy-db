@@ -6,6 +6,8 @@ It is meant as a drop-in replacement. Your scripts, bots, databases and settings
 
 TWX Proxy was originally written by Remco Mulder and Elder Prophit, and later maintained by MicroBlaster and others. This fork adds no game features.
 
+![TWX Proxy DB on Linux: the tray menu and the proxy's terminal menu](docs/images/terminal-menu.png)
+
 ## Status
 
 Preview. The current release is [2.7.00a-db.0.1.1](https://github.com/mrdon/twxproxy-db/releases): the original's version it is compatible with, followed by this fork's own number.
@@ -28,6 +30,8 @@ Packages are on the [releases page](https://github.com/mrdon/twxproxy-db/release
 - **Windows:** unzip and run `twxp.exe`, or copy the programs into an existing TWX Proxy folder.
 
 Then point your terminal program at the proxy's listening port, as with the original, and press `$` for the proxy menu.
+
+![The Setup window next to a terminal connected through the proxy](docs/images/setup.png)
 
 ## What changed from TWX Proxy 2.7
 
