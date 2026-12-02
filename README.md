@@ -79,3 +79,9 @@ See [`PORTING.md`](PORTING.md) and [`docs/port-plan.md`](docs/port-plan.md) for 
 - [TWX Proxy 2.05](https://github.com/TW2002/twxp/tree/master/Source/TWX25): the last version released by Elder Prophit.
 - [TWX Proxy 2.04 / 2.03](https://github.com/erikh/twxproxy): older versions by Elder Prophit and Remco Mulder.
 - [TWX Proxy PRO](https://sourceforge.net/projects/twxproxy/): the fork maintained by the TWX Proxy Group.
+
+## License
+
+GNU General Public License, version 2 or (at your option) any later version. See [`LICENSE`](LICENSE).
+
+Remco Mulder released the TWX Proxy source under the GPL in 2005 (version 2.03), and every later version, this port included, carries that license. An earlier `LICENSE` file in this repository (MIT, inherited from the upstream fork) did not apply to this code and has been replaced.

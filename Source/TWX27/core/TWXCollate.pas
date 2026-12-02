@@ -1,4 +1,23 @@
 {
+Copyright (C) 2026  Don Brown
+
+Part of twxproxy-db, a port of TWX Proxy (Copyright (C) 2005 Remco Mulder
+and later contributors).
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the LICENSE file in the root of the source.
+}
+{
 TWXCollate: the original's locale-dependent string RTL, as a 32-bit ANSI Delphi 2007 program sees
 it on Windows with code page 1252 and the en-US user locale, in pure Pascal (no OS calls), so it
 gives the same results on every platform, Windows included (owner decision 2026-11-28: script

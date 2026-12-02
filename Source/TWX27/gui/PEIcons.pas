@@ -1,4 +1,23 @@
 {
+Copyright (C) 2026  Don Brown
+
+Part of twxproxy-db, a port of TWX Proxy (Copyright (C) 2005 Remco Mulder
+and later contributors).
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the LICENSE file in the root of the source.
+}
+{
 PEIcons: ExtractIconEx for every OS. The original took the tray icons from icon resources of a
 Windows PE file (by default twxp.dll next to the program, or the "file:index" the database header
 names) with ExtractIconEx, which returns the Index-th RT_GROUP_ICON in resource order. This unit

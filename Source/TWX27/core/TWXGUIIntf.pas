@@ -1,4 +1,23 @@
 {
+Copyright (C) 2026  Don Brown
+
+Part of twxproxy-db, a port of TWX Proxy (Copyright (C) 2005 Remco Mulder
+and later contributors).
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the LICENSE file in the root of the source.
+}
+{
 TWXGUIIntf: the only way core reaches a user interface (CLAUDE.md rule 5: no LCL in core).
 
 The original core units called forms, Dialogs and Application directly (docs/research/phase1/
